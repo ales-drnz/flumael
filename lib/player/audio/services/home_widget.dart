@@ -103,11 +103,14 @@ class HomeWidget {
   /// opened instead.
   Future<bool> _pressed(MethodCall call) async {
     if (_service.current.value == null && !await _hasQueue()) {
-      return call.method == 'play' && await _playMix();
+      if (call.method != 'play' || !await _playMix()) return false;
+      await _heard();
+      return true;
     }
     switch (call.method) {
       case 'play':
         _controller.play();
+        await _heard();
       case 'pause':
         _controller.pause();
       case 'next':
@@ -117,6 +120,20 @@ class HomeWidget {
     }
     return true;
   }
+
+  /// Until sound comes out. Once a press is answered the system may put an app
+  /// that nobody hears to sleep, before its song has begun.
+  Future<void> _heard() async {
+    if (_service.snapshot.value.playing) return;
+    await _service.snapshot.stream
+        .firstWhere((s) => s.playing, orElse: () => _service.snapshot.value)
+        .timeout(sounding, onTimeout: () => _service.snapshot.value);
+  }
+
+  /// With the queue's own wait it stays within what a press is given: 20
+  /// seconds on Android, 30 on iOS.
+  @visibleForTesting
+  static Duration sounding = const Duration(seconds: 8);
 
   /// The press may have started the app: the queue left is on its way back.
   Future<bool> _hasQueue() async {

@@ -25,10 +25,15 @@ import 'package:path_provider/path_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final music = Directory(
-    p.join((await getApplicationDocumentsDirectory()).path, 'Music'),
-  );
+  final documents = await getApplicationDocumentsDirectory();
+  final music = Directory(p.join(documents.path, 'Music'));
   final first = !music.existsSync();
+  // Where it has got to: an iPhone's console does not always have what is
+  // printed.
+  void at(String step) => File(
+    p.join(documents.path, 'home_widget.txt'),
+  ).writeAsStringSync('${DateTime.now()} $step\n', mode: FileMode.append);
+  at('started');
   if (first) {
     music.createSync(recursive: true);
     // Each in its folder, with a cover of its own.
@@ -61,6 +66,7 @@ Future<void> main() async {
     WidgetsBinding.instance.rootElement?.visitChildren(look);
   }
   final container = found!;
+  at('app found');
   await container.read(musicServiceControllerProvider.future);
   await container
       .read(musicServiceControllerProvider.notifier)
@@ -71,6 +77,7 @@ Future<void> main() async {
         password: '',
         type: 'local',
       );
+  at('library added');
   var songs = const <dynamic>[];
   while (songs.length < 3) {
     await _wait(1000);
@@ -78,13 +85,16 @@ Future<void> main() async {
         .read(ownMusicServiceProvider)
         .getSongs(limit: 10, sortBy: SortField.name);
   }
+  at('songs read');
   final player = container.read(playerControllerProvider.notifier);
   await player.playAlbum(songs.cast());
+  at('playing');
   await _wait(3000);
   player.seek(const Duration(seconds: 42));
   await _wait(1500);
   player.pause();
   await _wait(3000);
+  at('HOME_WIDGET_READY');
   // ignore: avoid_print
   print('HOME_WIDGET_READY');
 }

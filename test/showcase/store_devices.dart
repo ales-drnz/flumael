@@ -38,32 +38,18 @@ const _iPhoneBars = EdgeInsets.only(top: 62, bottom: 34);
 
 /// Every screen that has pictures. The sizes are in tool/store/README.md.
 const storeDevices = [
-  StoreDevice(
-    // A Pixel 10 Pro XL: 1344×2992 at 480 dpi.
-    'google-play_phone',
-    Size(448, 2992 / 3),
-    3,
-    bars: EdgeInsets.only(top: 53, bottom: 24),
-    shots: _all,
-  ),
+  // As wide as a large phone, and as tall as the room under the words.
+  StoreDevice('google-play_phone', Size(448, 816), 4, shots: _all),
   StoreDevice('google-play_tablet-7', Size(675, 1200), 2),
-  // A Pixel Tablet: 2560×1600 at 320 dpi.
-  StoreDevice(
-    'google-play_tablet-10',
-    Size(1280, 800),
-    2,
-    bars: EdgeInsets.only(top: 24, bottom: 32),
-  ),
+  StoreDevice('google-play_tablet-10', Size(1280, 720), 3),
   StoreDevice('google-play_foldable-outer', Size(440, 704), 3, shots: [1, 2]),
   StoreDevice('google-play_foldable-square', Size(840, 840), 2, shots: [1, 5]),
   StoreDevice('google-play_foldable-wide', Size(920, 690), 2, shots: [4, 6]),
   StoreDevice(
-    // An iPhone 18 Pro: 1206×2622.
     'app-store_iphone',
-    Size(402, 874),
-    3,
+    Size(440, 988),
+    2.5,
     platform: TargetPlatform.iOS,
-    bars: _iPhoneBars,
     shots: _all,
   ),
   StoreDevice(
@@ -86,7 +72,6 @@ const storeDevices = [
     Size(1376, 1032),
     2,
     platform: TargetPlatform.iOS,
-    bars: EdgeInsets.only(top: 32, bottom: 20),
   ),
   // The whole screen, one set for macOS, Windows and Linux.
   StoreDevice(

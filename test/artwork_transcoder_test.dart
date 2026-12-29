@@ -1,10 +1,11 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flumael/infrastructure/servers/shared/artwork/artwork_transcoder.dart';
 import 'package:flumael/shared/utils/cover_color.dart';
 import 'package:flumael/shared/utils/engine_pictures.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -62,6 +63,18 @@ void main() {
       () => transcodeArtwork(Uint8List.fromList(List.filled(64, 7))),
     );
     expect(out, isNull);
+  });
+
+  test('an app started by the widget is out of sight', () {
+    for (final ios in [true, false]) {
+      expect(phoneDecodesIn(null, ios: ios), isFalse);
+      expect(phoneDecodesIn(AppLifecycleState.paused, ios: ios), isFalse);
+      expect(phoneDecodesIn(AppLifecycleState.resumed, ios: ios), isTrue);
+    }
+    // What iOS says to a window that it made and nobody sees.
+    expect(phoneDecodesIn(AppLifecycleState.inactive, ios: true), isFalse);
+    // Beside another app, on Android.
+    expect(phoneDecodesIn(AppLifecycleState.inactive, ios: false), isTrue);
   });
 
   group('with the app out of sight, without the engine', () {

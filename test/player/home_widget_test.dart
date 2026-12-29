@@ -80,6 +80,7 @@ void main() {
   setUp(() async {
     HomeWidget.debugSupported = true;
     HomeWidget.patience = const Duration(milliseconds: 100);
+    HomeWidget.sounding = const Duration(milliseconds: 600);
     told = [];
     cover = () async => _cover;
     color = () async => _blue;
@@ -232,6 +233,22 @@ void main() {
     saved.back.complete();
     expect(await answer, true);
     expect(player.calls, ['play']);
+  });
+
+  test('Play is answered once it is heard, or after a while', () async {
+    playback.current.add(_track('1'));
+    saved.back.complete();
+    var answered = false;
+    final heard = press('play').whenComplete(() => answered = true);
+    await settle();
+    expect(player.calls, ['play']);
+    expect(answered, isFalse, reason: 'the system would put the app to sleep');
+    playback.snapshot.add(playing);
+    expect(await heard, true);
+
+    // One that takes too long is on its way all the same.
+    playback.snapshot.add(paused);
+    expect(await press('play'), true);
   });
 
   test('where a pause left it is told, and not while it plays', () async {

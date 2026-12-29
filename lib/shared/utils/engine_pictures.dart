@@ -12,11 +12,19 @@ bool get engineDecodes {
   final forced = debugEngineDecodes;
   if (forced != null) return forced;
   if (!Platform.isIOS && !Platform.isAndroid) return true;
-  final now = WidgetsBinding.instance.lifecycleState;
-  return now == null ||
-      now == AppLifecycleState.resumed ||
-      now == AppLifecycleState.inactive;
+  return phoneDecodesIn(
+    WidgetsBinding.instance.lifecycleState,
+    ios: Platform.isIOS,
+  );
 }
+
+/// Null is out of sight: started by the widget, the app may be told of no state
+/// until it is opened. On iOS so is inactive: the system makes such an app its
+/// window all the same, unseen, and says no more than that.
+@visibleForTesting
+bool phoneDecodesIn(AppLifecycleState? now, {required bool ios}) =>
+    now == AppLifecycleState.resumed ||
+    (now == AppLifecycleState.inactive && !ios);
 
 @visibleForTesting
 bool? debugEngineDecodes;

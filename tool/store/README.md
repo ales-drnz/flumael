@@ -1,6 +1,6 @@
 # The stores
 
-What each store asks for, ready to paste, in English and in Italian. The sizes were checked on the stores' own pages on 24 December 2026, Google's and Apple's again on the 27th.
+What each store asks for, ready to paste, in English and in Italian. The sizes were checked on the stores' own pages on 24 December 2026, Apple's again on the 27th and Google's on the 29th.
 
 | Store | Pictures | Video | Package |
 | :--- | :--- | :--- | :--- |
@@ -79,6 +79,12 @@ What each store asks for, ready to paste, in English and in Italian. The sizes w
 - en: `player,library,offline,lyrics,flac,gapless,replaygain,equalizer,server,nas,samba,album,mix,friends`
 - it: `lettore,libreria,offline,testi,flac,gapless,replaygain,equalizzatore,server,nas,samba,album,amici`
 
+**Microsoft, keywords (7, of 40 characters and 21 words in all):**
+- en: `music player`, `offline music`, `FLAC player`, `NAS music`, `music server`, `synced lyrics`, `equaliser`
+- it: `player musicale`, `musica offline`, `lettore FLAC`, `musica dal NAS`, `server musicale`, `testi sincronizzati`, `equalizzatore`
+
+**Microsoft, title of the video:** `Flumael on Windows`, `Flumael su Windows`
+
 **App Store, promotional text (170 characters):**
 - en: `Plays the music on your Plex or Jellyfin server, your NAS or your device. You can download albums for offline listening, and there are new mixes every day.`
 - it: `Riproduce la musica del tuo server Plex o Jellyfin, del NAS o del dispositivo. Puoi scaricare gli album per ascoltarli offline, e ogni giorno ci sono nuovi mix.`
@@ -95,16 +101,17 @@ The full description is the same on Google Play and the App Store. The Microsoft
 | Library | The albums in the library | Gli album della libreria |
 | Friends | Friends, with what they are playing | Gli amici, con quello che stanno ascoltando |
 | Album | The page of a downloaded album | La pagina di un album scaricato |
+| Feature graphic | The name Flumael beside a player in the blue of its album cover | Il nome Flumael accanto a un player nel blu della copertina |
 
 ## Answers
 
 - **Privacy policy:** a public address. `tool/store/privacy.py` writes [privacy.html](privacy.html) from [PRIVACY.md](../../PRIVACY.md), one file to put on any site.
-- **Data safety (Play):** not "no data". The author receives none, but for [Google](https://support.google.com/googleplay/android-developer/answer/10787469) what leaves the device counts as collected wherever it goes, and what a library sends too. So: *Yes*, all of it optional, for *App functionality*, none shared, since each transfer is one the user asks for. Name, user IDs and email address (the sign-in to plex.tv, the name in a room or on Discord), and other actions (what is played, told to the server and to Discord). Not all of it is encrypted in transit: a server may be on plain HTTP, and a room's audio and pictures are. What Discord's SDK sends by itself is still to be checked with Discord.
+- **Data safety (Play):** not "no data". The author receives none, but for [Google](https://support.google.com/googleplay/android-developer/answer/10787469) what leaves the device counts as collected wherever it goes, and what a library sends too. So: *Yes*, all of it optional, for *App functionality*, none shared, since each transfer is one the user asks for. Name, email address and user IDs (the sign-in to plex.tv or to a server, the name in a room or on Discord), photos and music files (the picture and the audio of a room, which are not encrypted), search history and other actions (what is searched and played, told to the server, and to Discord what plays), device or other IDs (the one each installation gives a server). What goes between friends is encrypted from end to end and is not counted. Not all of it is encrypted in transit: a server may be on plain HTTP. What Discord's SDK sends by itself is still to be checked with Discord. The internal test does not need the form; the closed one does.
 - **Foreground service, media playback:** "Plays music while the app is in the background, started by the user pressing Play and stopped from the notification." A short video of that is asked for.
 - **User-initiated data transfer (Play), background processing (Apple):** "Finishes the downloads the user asked for when the app is left, with their progress and a way to stop them." Nothing else runs there.
 - **Content rating:** a music player, no content of its own. Users can see each other's name, picture and music, only after both accept.
 - **`runFullTrust` (Microsoft):** "A Win32 desktop app built with Flutter. It needs full trust to run its native audio library and to show media controls."
-- **For the reviewers, en:** "No account is needed to open the app. To hear music: on the first screen press *On this device* and pick a folder with audio files; *Later* passes over the questions that follow. To test a server, use the address, user and password below." (a test server has to be added here)
+- **For the reviewers, en:** "No account is needed to open the app. On the first screen press *Jellyfin*, type https://demo.jellyfin.org/stable and press *Continue*. The username is demo: leave the password empty and press *Connect*. It is the public demo server of the Jellyfin project, with a few songs. *Later* passes over the questions that follow. For music on the device, press *On this device* and pick a folder with audio files. Friends and rooms need two devices on the same network." (username `demo`, no password. The server is [Jellyfin's own](https://demo.jellyfin.org/stable), tried on 29 December 2026: five songs, and their files open. The app itself was not tried on it. It is reset every day and is not ours, so it may be away: a server of our own would be safer for the closed test. The Play Console takes these details only with the box that says they open the whole app)
 
 ## Versions
 
@@ -117,35 +124,37 @@ The full description is the same on Google Play and the App Store. The Microsoft
 
 | Files | Size | For |
 | :--- | :--- | :--- |
-| `google-play/phone_1` to `6` | 2160×3840 | Phones, in a Pixel 10 Pro XL |
+| `google-play/phone_1` to `6` | 2160×3840 | Phones |
 | `google-play/tablet-7_1` to `5` | 1350×2400 | Tablets of 7 inches, upright |
-| `google-play/tablet-10_1` to `5` | 3840×2160 | Tablets of 10 inches, and Chromebooks, in a Pixel Tablet |
+| `google-play/tablet-10_1` to `5` | 3840×2160 | Tablets of 10 inches, and Chromebooks |
 | `google-play/foldable-outer_1` and `2` | 1320×2112 | Foldables, closed |
 | `google-play/foldable-square_1` and `2` | 1680×1680 | Foldables, open, square |
 | `google-play/foldable-wide_1` and `2` | 1840×1380 | Foldables, open, wide |
-| `google-play/feature` | 1024×500 | Feature graphic. Its generator is kept outside this repository |
-| `app-store/iphone_1` to `6` | 1320×2868 | iPhone, large display, in an iPhone 18 Pro. Apple scales it for the others |
+| `google-play/feature` | 1024×500 | Feature graphic, with no white ground and no icon, as Google advises. Its generator is kept outside this repository |
+| `app-store/iphone_1` to `6` | 1320×2868 | iPhone, large display. Apple scales it for the others |
 | `app-store/iphone-duo-outer_1` to `3` | 1398×2034 | iPhone Duo, closed |
 | `app-store/iphone-duo-inner_1` to `3` | 2007×2853 | iPhone Duo, open |
-| `app-store/ipad_1` to `5` | 2752×2064 | iPad, 13 inches, in an iPad Pro. Apple scales it for the others |
+| `app-store/ipad_1` to `5` | 2752×2064 | iPad, 13 inches. Apple scales it for the others |
 | `desktop/screen_1` to `5` | 2880×1800 | Mac, Microsoft and Linux: the app on the whole screen, one set for all |
 
 `images/all` has no words, so it serves both languages:
 
 | File | Size | For |
 | :--- | :--- | :--- |
-| `google-play_icon` | 512×512 | Play, icon |
-| `microsoft-store_tile` | 300×300 | Microsoft, app tile icon |
+| `google-play_icon` | 512×512 | Play, icon, in 32 bits. Play rounds the corners |
+| `microsoft-store_tile` | 300×300 | Microsoft, 1:1 app tile icon, the logo of an app in the Store |
+| `microsoft-store_poster` | 1440×2160 | Microsoft, poster art, called 9:16 there. Optional for an app |
+| `microsoft-store_box` | 2160×2160 | Microsoft, 1:1 box art. Optional for an app |
 | `microsoft-store_hero` | 1920×1080 | Microsoft, 16:9 super hero art. Without it the video is not at the top |
 | `linux_banner` | 1920×640 | Snap Store, banner |
 | `app-store_header` | 3840×1646 | App Store, header of the product page, still |
 | `app-store_universal` | 5244×2950 | App Store, universal asset: for the header, the search results and where the app is featured |
 
+The foldables' have a section of their own in the Play Console, *Foldable screenshots*: all six go there, and one of each shape is the least it takes.
+
 Only the phones' have words over them: Google wants none on large screens, Microsoft none at all.
 
-**The Android devices** are Google's own pictures of them, from Android's sources, which `render.sh` fetches once into `~/.cache/flumael-store-frames` and checks. The app is drawn at the device's real size and density, and nothing is resized: a pixel of the picture is one of the screen's. The status bars in `system/` were taken from Android 17 on the same two devices, with the clock at 9:41. Google publishes no picture of a phone later than the Pixel 10 Pro XL, whose screen has the pixels of the Pixel 11 Pro XL's.
-
-**The iPhone and the iPad** are Apple's own frames, with the app at the 1206×2622 pixels of an iPhone 18 Pro and the 2752×2064 of an iPad Pro of 13 inches. The whole is then made smaller to stand in the picture. Apple's frames may be used only by who accepts its terms, [the licence](https://developer.apple.com/design/resources/) in the download and [the marketing guidelines](https://developer.apple.com/app-store/marketing/guidelines/): for the Apple version of the app alone, never beside another maker's device, never changed, and never put in this repository. `APPLE_TERMS=accepted tool/store/render.sh` fetches them once into the same folder. Without them these pictures stay as they are. The status bar and the line at the foot are Apple's too, from its [iOS 27 kit](https://developer.apple.com/design/resources/) on Sketch, whose terms are to be accepted as well. Exported as PNG and put beside the frames, they are `iphone_18_pro_status.png` (Status Bars, iPhone 18 Pro, Dark Background) and `iphone_18_pro_home.png` (Home Indicators, Portrait, Dark) at 3x, `ipad_pro_13_status.png` (Status Bars, iPad, Dark Background, Full Screen, Menu Collapsed) and `ipad_pro_13_home.png` (Home Indicators, Landscape, Dark) at 2x. Without them the bar stays empty.
+**No picture shows a device.** [Google's advice](https://support.google.com/googleplay/android-developer/answer/9866151) is to leave it out, since it ages and is not everybody's, and an app that does not follow it may be put forward less. Apple neither asks for one nor forbids it: it wants [the app in use](https://developer.apple.com/help/app-review/guideline-reference/2-3-3-screenshots) to be seen. So both stores have the app alone, drawn at the size of the picture: a phone's under its words, the others from edge to edge. They are not the same files, for the sizes differ and the open player has AirPlay on Apple's alone.
 
 ## Videos
 
@@ -165,6 +174,7 @@ Only the phones' have words over them: Google wants none on large screens, Micro
 - Apple's show the app alone, since a preview may hold only what is captured from it. The others have a line of text above.
 - **The header** stands over the name of the app on an iPhone or an iPad with iOS 27 or later. The covers pass one after another over a slower row of shapes, and everything takes the colour of the one in the middle, as in the app. It has no words, lasts 24 seconds at 60 frames per second and starts again without a jump. What counts is inside the 1646×661 pixels in the middle, which [Apple's specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/creative-assets-specifications/) keep in sight on every screen. Its generator is kept outside this repository. In App Store Connect it goes in *Product Page Information*, *Header and Search Results*, *Header*; *Preview* shows it on each device. Leave *Search Results* empty: the preview and the pictures of the app stand there instead.
 - Google Play takes a YouTube address, not a file: public or unlisted, with no advertising and no age limit. One for each language.
+- [Play Shorts](https://support.google.com/googleplay/android-developer/answer/17165227) is a feed of upright videos inside Google Play, uploaded as files of 10 to 60 seconds. On 29 December 2026 it is only for the partners Google chooses, and only in the United States. `google-play/phone.mp4` in English has the right shape and length, should *Play Shorts* appear under *Store presence*.
 - The frames come from the real interface, drawn on a computer over the invented library. Apple asks for footage captured on a device: if a reviewer objects, record the same walk on an iPhone.
 
 ## Steps
@@ -172,7 +182,7 @@ Only the phones' have words over them: Google wants none on large screens, Micro
 ### Before any of them
 
 - Put `privacy.html` at a public address.
-- Prepare a test server for the reviewers, with a user of its own and music that may be shared.
+- Better than the public demo: a test server for the reviewers, with a user of its own and music that may be shared.
 - Install the signed build on a real phone, a real tablet and a real PC, and try sign-in, downloads and playback in the background.
 
 ### Google Play

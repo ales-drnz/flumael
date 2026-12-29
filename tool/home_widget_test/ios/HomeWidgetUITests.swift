@@ -36,8 +36,13 @@ final class HomeWidgetUITests: XCTestCase {
 
     // It goes on by itself, with nobody looking.
     Thread.sleep(forTimeInterval: 12)
+    keep("2 playing")
     XCTAssertTrue(pause.exists, "it stopped by itself")
     XCTAssertEqual(app.state, .runningBackground)
+    let ground = try colour(above: pause)
+    XCTAssertGreaterThan(
+      ground.max()! - ground.min()!, 40, "the widget has not the cover's colour: \(ground)"
+    )
 
     // Opened, it is the same app: the song goes on.
     app.activate()
@@ -66,9 +71,9 @@ final class HomeWidgetUITests: XCTestCase {
     search.tap()
     search.typeText("Flumael")
     keep("0 gallery")
-    let found = home.descendants(matching: .any)
-      .matching(NSPredicate(format: "label BEGINSWITH 'Flumael' AND elementType != 45"))
-      .element(boundBy: 0)
+    // The row of the gallery: the app's own icon is under it, with the same name.
+    let found = home.cells
+      .matching(NSPredicate(format: "label BEGINSWITH 'Flumael'")).firstMatch
     XCTAssertTrue(found.waitForExistence(timeout: 15), home.debugDescription)
     found.tap()
     let place = home.buttons
@@ -79,6 +84,24 @@ final class HomeWidgetUITests: XCTestCase {
     let done = home.buttons["Done"].firstMatch
     if done.waitForExistence(timeout: 10) { done.tap() }
     Thread.sleep(forTimeInterval: 3)
+  }
+
+  /// The widget's ground, red, green and blue, just over one of its buttons.
+  private func colour(above button: XCUIElement) throws -> [Int] {
+    let screen = XCUIScreen.main.screenshot().image
+    let whole = try XCTUnwrap(screen.cgImage)
+    let scale = CGFloat(whole.width) / screen.size.width
+    let one = try XCTUnwrap(whole.cropping(to: CGRect(
+      x: button.frame.midX * scale, y: (button.frame.minY - 8) * scale, width: 1, height: 1
+    )))
+    var pixel = [UInt8](repeating: 0, count: 4)
+    let context = try XCTUnwrap(CGContext(
+      data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+      space: CGColorSpaceCreateDeviceRGB(),
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ))
+    context.draw(one, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+    return pixel.prefix(3).map(Int.init)
   }
 
   private func keep(_ name: String) {

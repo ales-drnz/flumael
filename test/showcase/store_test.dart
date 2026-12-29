@@ -1,10 +1,7 @@
 @Tags(['showcase'])
 library;
 
-import 'dart:io';
-
 import 'package:flumael/infrastructure/models/media_entity.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/showcase/showcase.dart';
@@ -16,7 +13,7 @@ import 'store_gestures.dart';
 
 /// The stores' screenshots: six screens, of which each device has some, one
 /// picture a test. `tool/store/render.sh` runs them in both languages and
-/// frames the phones'.
+/// puts the words over the phones'.
 void main() {
   setUpAll(loadShowcaseFonts);
 
@@ -57,16 +54,6 @@ void main() {
         await scene.wait(1200);
         if (showcaseOut == null) return;
         await scene.still(name);
-        // The ink the app asks of the status bar, which is drawn over it later.
-        if (device.touch) {
-          final style = SystemChrome.latestStyle;
-          final light = device.platform == TargetPlatform.iOS
-              ? style?.statusBarBrightness == Brightness.dark
-              : style?.statusBarIconBrightness == Brightness.light;
-          File(
-            '$showcaseOut/$name.ink',
-          ).writeAsStringSync(light ? 'white' : 'black');
-        }
       }, variant: TargetPlatformVariant.only(device.platform));
     }
 
