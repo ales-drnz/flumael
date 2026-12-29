@@ -203,7 +203,12 @@ void main() {
         ],
       );
       c.listen(friendsControllerProvider, (_, _) {});
-      addTearDown(c.dispose);
+      final controller = c.read(friendsControllerProvider.notifier);
+      addTearDown(() async {
+        c.dispose();
+        // The last save is still being written: the folder goes after it.
+        await controller.flush();
+      });
       return (c, playback, id);
     }
 
@@ -365,8 +370,11 @@ void main() {
         ],
       );
       c.listen(friendsControllerProvider, (_, _) {});
-      addTearDown(c.dispose);
       final sara = c.read(friendsControllerProvider.notifier);
+      addTearDown(() async {
+        c.dispose();
+        await sara.flush();
+      });
       await _until(() => sara.nodePort > 0);
 
       // Eight devices with fresh keys, all on one address.
