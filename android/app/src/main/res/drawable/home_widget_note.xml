@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's own glyph, from assets/icons/AppIcons.ttf. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp"
+    android:height="40dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <group
+        android:scaleY="-1"
+        android:translateY="960">
+        <path
+            android:fillColor="#99FFFFFF"
+            android:pathData="M397 442Q419 442 437 437Q455 432 472 423V804Q472 823 485 836Q498 849 517 849H683Q702 849 715 836Q728 823 728 804V724Q728 704 715 691Q702 678 683 678H563V276Q563 208 514.5 159.5Q466 111 397.5 111Q329 111 280.5 159.5Q232 208 232 276.5Q232 345 280.5 393.5Q329 442 397 442Z" />
+    </group>
+</vector>

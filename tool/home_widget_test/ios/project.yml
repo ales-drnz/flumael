@@ -1,0 +1,29 @@
+# A bundle of UI tests with an app of its own to stand in: the app itself needs
+# no target for them. `xcodegen` writes the project from this.
+name: HomeWidgetTest
+options:
+  bundleIdPrefix: io.github.ales-drnz.home-widget-test
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  GENERATE_INFOPLIST_FILE: YES
+  SWIFT_VERSION: "5.0"
+targets:
+  Host:
+    type: application
+    platform: iOS
+    sources: [Host.swift]
+  HomeWidgetUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [HomeWidgetUITests.swift]
+    dependencies:
+      - target: Host
+schemes:
+  HomeWidgetTest:
+    build:
+      targets:
+        Host: all
+        HomeWidgetUITests: [test]
+    test:
+      targets: [HomeWidgetUITests]

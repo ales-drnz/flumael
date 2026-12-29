@@ -1,0 +1,27 @@
+name: Set up Discord's SDK
+description: >-
+  Takes the Discord Social SDK from its private repository and puts it where
+  the build looks for it. Does nothing without the key.
+inputs:
+  key:
+    description: The private repository's deploy key, read-only.
+    required: false
+runs:
+  using: composite
+  steps:
+    - if: inputs.key != ''
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: ales-drnz/flumael-discord-sdk
+        # The SDK's version, a tag there.
+        ref: "1.11.25943"
+        ssh-key: ${{ inputs.key }}
+        path: discord_social_sdk
+        persist-credentials: false
+    # Shown on the licences page, as Discord's terms ask.
+    - if: inputs.key != ''
+      shell: bash
+      run: cp discord_social_sdk/License-Notices.txt assets/licenses/DiscordSocialSDK.txt
+    - if: inputs.key == ''
+      shell: bash
+      run: echo "::warning::No DISCORD_SDK_DEPLOY_KEY, building without Discord"

@@ -1,0 +1,48 @@
+# Checks every pull request and every push to main: the analyzer (from the
+# project root: `flutter analyze` does not run the riverpod_lint rules), the
+# format, generated code in step with its sources, and the tests.
+#
+# Linux only, to stay quick: build.yml builds the platforms, and calls this
+# workflow too, so a version tag is released only if these checks pass in the
+# same run.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+# Called from build.yml, github.workflow is the caller's name: the group
+# then differs from the caller's own and from a push to main.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config \
+            libgtk-3-dev libsecret-1-dev libjsoncpp-dev libasound2-dev \
+            liblzma-dev libstdc++-12-dev
+      # Flutter (the version pinned in the action) and flutter pub get.
+      - uses: ./.github/actions/setup
+      - name: Generated code is up to date
+        run: |
+          flutter gen-l10n
+          dart run build_runner build --delete-conflicting-outputs
+          git diff --exit-code
+      - run: dart analyze
+      - run: dart format --output=none --set-exit-if-changed lib test tool
+      # Native assets are built on the first test run; tests need no audio.
+      - run: flutter test

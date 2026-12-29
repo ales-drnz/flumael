@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by tool/app_icon/make.py: change it there. -->
+<resources>
+    <color name="icon_ground">#24282D</color>
+    <color name="icon_note">#FFFFFF</color>
+    <color name="icon_ring">#BFBFBF</color>
+</resources>

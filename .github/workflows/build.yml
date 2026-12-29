@@ -1,0 +1,431 @@
+# Builds Flumael for every platform it ships on.
+#
+# Runs only on demand (Actions → Build → Run workflow) or when a version
+# tag is pushed (`git tag v0.1.0 && git push origin v0.1.0`), never on every
+# push: a full run takes hours of runner time. Pull requests and pushes to
+# main are checked by ci.yml, which this workflow calls too.
+#
+# A tag also publishes a GitHub Release with every build attached (the
+# release job at the end), but only when the checks and every build of this
+# same run passed, the tag names pubspec.yaml's version (without its
+# +build) and CHANGELOG.md has a section for it, whose text becomes the
+# notes.
+#
+# Native libraries need no setup here: mpv_audio_kit and dart_smb2 download
+# their prebuilt libmpv / libsmb2 for each target during the build.
+# Discord's SDK is not in this repository, nor may it be: its terms let it ship
+# only inside an app. Each build takes it from a private repository, with the
+# read-only key in the DISCORD_SDK_DEPLOY_KEY secret. Without the key (a fork)
+# the builds have no Discord.
+# The Android APKs are signed with the release key when the repository has
+# the four ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD /
+# ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD secrets, else with the debug key
+# (see android/app/build.gradle.kts). A tag needs all five secrets: nobody
+# could update from a release signed with a debug key. The Windows, macOS and iOS builds are
+# unsigned (to sideload, or to sign later).
+name: Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: "Platforms (comma-separated: linux,windows,macos,android,ios)"
+        default: "linux,windows,macos,android,ios"
+        required: true
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+# Read-only by default; only the release job can write (it publishes).
+permissions:
+  contents: read
+
+jobs:
+  # Analyze, format, generated code and tests: ci.yml, run here so that the
+  # release below can wait for it.
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  # On a tag, before hours of builds: the tag must name pubspec.yaml's
+  # version and CHANGELOG.md must have its section. The notes are kept for
+  # the release job.
+  notes:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Check the tag against pubspec.yaml
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          declared=$(sed -n 's/^version: *\([^+ ]*\).*/\1/p' pubspec.yaml)
+          if [ "$version" != "$declared" ]; then
+            echo "::error::tag $GITHUB_REF_NAME, but pubspec.yaml says $declared"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Check the secrets
+        env:
+          COMPLETE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' && secrets.DISCORD_SDK_DEPLOY_KEY != '' }}
+        run: |
+          if [ "$COMPLETE" != true ]; then
+            echo "::error::a release needs the four ANDROID_* secrets and DISCORD_SDK_DEPLOY_KEY"
+            exit 1
+          fi
+      - name: Release notes from CHANGELOG.md
+        run: |
+          mkdir notes
+          awk -v v="$VERSION" '
+            index($0, "## [" v "]") == 1 { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > notes/notes.md
+          if ! grep -q '[^[:space:]]' notes/notes.md; then
+            echo "::error::no section for $VERSION in CHANGELOG.md"
+            exit 1
+          fi
+          cat >> notes/notes.md <<EOF
+
+          ### Downloads
+          | System | File |
+          | --- | --- |
+          | Linux | \`linux-x64.AppImage\`, or \`linux-arm64.AppImage\` on Arm. The same as a folder: \`.tar.gz\` |
+          | Windows 10 (version 1809 or later) and 11 | \`windows-x64.zip\`, or \`windows-arm64.zip\` on Arm |
+          | macOS 12.4 or later | \`macos-universal.zip\`, for Intel and Apple silicon |
+          | Android 8.0 or later | \`android-arm64-v8a.apk\`; \`armeabi-v7a\` for old 32-bit devices, \`x86_64\` for Chromebooks |
+          | iOS and iPadOS 15.6 or later | \`ios-unsigned.ipa\` |
+
+          The Windows, macOS and iOS files are not signed, so the system warns before opening them. [How to install each file](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/doc/guide.md#installing).
+          EOF
+          cat notes/notes.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: release-notes, path: notes/notes.md, if-no-files-found: error }
+
+  # The builds wait for the notes, which are skipped when there is no tag.
+  linux:
+    name: linux (${{ matrix.arch }})
+    needs: notes
+    if: ${{ !failure() && !cancelled() && (github.event_name == 'push' || contains(inputs.platforms, 'linux')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    # What is built here opens on systems with its glibc (2.35) or a later one.
+    container: ubuntu:22.04
+    timeout-minutes: 60
+    defaults:
+      run: { shell: bash }
+    steps:
+      # Before the checkout, which without git takes the sources as an archive.
+      - name: System libraries
+        env: { DEBIAN_FRONTEND: noninteractive }
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git curl jq \
+            unzip zip xz-utils openssh-client file binutils patchelf zsync clang \
+            cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev \
+            libjsoncpp-dev libasound2-dev liblzma-dev libstdc++-12-dev \
+            openjdk-17-jdk-headless
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      # package:jni (pulled in by a plugin) builds against a JDK: Ubuntu's own,
+      # so that the build waits for no other download server. The container's
+      # user does not own the folders, and git would refuse them.
+      - name: Java and git
+        run: |
+          echo "JAVA_HOME=/usr/lib/jvm/java-17-openjdk-$(dpkg --print-architecture)" >> "$GITHUB_ENV"
+          git config --global --add safe.directory '*'
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/discord
+        with: { key: "${{ secrets.DISCORD_SDK_DEPLOY_KEY }}" }
+      - run: flutter build linux --release ${{ env.BUILD_ARGS }}
+      # The build hook must have bundled libmpv, and the binary must be the
+      # runner's architecture (Flutter builds Linux for the host).
+      - name: Check the bundle
+        run: |
+          bundle=build/linux/${{ matrix.arch }}/release/bundle
+          test -f "$bundle/lib/libmpv_audio_kit.so"
+          # Discord makes no SDK for Linux on Arm.
+          if [ -d discord_social_sdk ] && [ "${{ matrix.arch }}" = x64 ]; then
+            test -f "$bundle/lib/libdiscord_partner_sdk.so"
+          fi
+          want=$([ "${{ matrix.arch }}" = arm64 ] && echo aarch64 || echo x86-64)
+          file "$bundle/flumael" | tee /dev/stderr | grep -q "$want"
+          # Nothing in it may ask for a later glibc than the guide says.
+          newest=$(find "$bundle" -type f \( -name '*.so*' -o -name flumael \) -exec objdump -T {} + |
+            grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sort -Vu | tail -1)
+          echo "needs $newest"
+          test "$(printf '%s\n' "$newest" GLIBC_2.35 | sort -V | tail -1)" = GLIBC_2.35
+      - name: Package
+        run: |
+          mkdir -p dist
+          tool/appimage.sh build/linux/${{ matrix.arch }}/release/bundle \
+            ${{ matrix.arch }} "$BUILD_NAME" dist
+          tar -C build/linux/${{ matrix.arch }}/release -czf "dist/Flumael-${BUILD_NAME}-linux-${{ matrix.arch }}.tar.gz" \
+            --transform 's,^bundle,Flumael,' bundle
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "build-linux-${{ matrix.arch }}", path: dist/*, if-no-files-found: error }
+
+  windows:
+    name: windows (${{ matrix.arch }})
+    needs: notes
+    if: ${{ !failure() && !cancelled() && (github.event_name == 'push' || contains(inputs.platforms, 'windows')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # mpv_audio_kit builds with Visual Studio 2026.
+          - arch: x64
+            runner: windows-latest
+            jdk: temurin
+          # Temurin has no JDK 17 for Windows on Arm; Microsoft's build does.
+          - arch: arm64
+            runner: windows-11-arm
+            jdk: microsoft
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: "${{ matrix.jdk }}", java-version: "17" }
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/discord
+        with: { key: "${{ secrets.DISCORD_SDK_DEPLOY_KEY }}" }
+      # Flutter builds Windows for the host's architecture.
+      - run: flutter build windows --release ${{ env.BUILD_ARGS }}
+      # The build hook must have bundled libmpv, and CMake the Visual C++
+      # runtime, which not every PC has (vcruntime140_1 is x64 only).
+      - name: Check the build
+        shell: bash
+        run: |
+          cd build/windows/${{ matrix.arch }}/runner/Release
+          test -f mpv_audio_kit.dll
+          if [ -d "$GITHUB_WORKSPACE/discord_social_sdk" ]; then test -f discord_partner_sdk.dll; fi
+          test -f msvcp140.dll
+          test -f vcruntime140.dll
+          if [ "${{ matrix.arch }}" = x64 ]; then test -f vcruntime140_1.dll; fi
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          $name = $env:BUILD_NAME
+          Copy-Item build\windows\${{ matrix.arch }}\runner\Release -Destination dist\Flumael -Recurse
+          Compress-Archive -Path dist\Flumael -DestinationPath "dist\Flumael-$name-windows-${{ matrix.arch }}.zip"
+          Remove-Item dist\Flumael -Recurse
+      # For Partner Center, which signs it: not part of a release.
+      - name: Package for the Microsoft Store
+        # msix draws every image from one logo: between its two steps, the ones
+        # for a dark taskbar take the dark icon.
+        run: |
+          $options = '--build-windows', 'false', '--architecture', '${{ matrix.arch }}', '--output-path', 'store', '--output-name', 'Flumael-${{ matrix.arch }}'
+          dart run msix:build @options
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($icon in Get-ChildItem tool\app_icon\store_dark\*.png) {
+            $image = "build\windows\${{ matrix.arch }}\runner\Release\Images\Square44x44Logo.altform-unplated_targetsize-$($icon.BaseName).png"
+            if (-not (Test-Path $image)) { throw "msix no longer writes $image" }
+            Copy-Item $icon.FullName $image
+          }
+          dart run msix:pack @options
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "store-windows-${{ matrix.arch }}", path: store/*.msix, if-no-files-found: error }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "build-windows-${{ matrix.arch }}", path: dist/*, if-no-files-found: error }
+
+  macos:
+    needs: notes
+    if: ${{ !failure() && !cancelled() && (github.event_name == 'push' || contains(inputs.platforms, 'macos')) }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/discord
+        with: { key: "${{ secrets.DISCORD_SDK_DEPLOY_KEY }}" }
+      - run: flutter build macos --release ${{ env.BUILD_ARGS }}
+      # One app for Intel and Apple silicon: the executable must carry both.
+      - name: Package (unsigned)
+        run: |
+          mkdir -p dist
+          app=$(ls -d build/macos/Build/Products/Release/*.app | head -1)
+          exe="$app/Contents/MacOS/$(defaults read "$PWD/$app/Contents/Info" CFBundleExecutable)"
+          lipo -archs "$exe" | tee /dev/stderr | grep -qw arm64
+          lipo -archs "$exe" | grep -qw x86_64
+          if [ -d discord_social_sdk ]; then
+            lipo -archs "$app/Contents/Frameworks/discord_partner_sdk.framework/discord_partner_sdk" | grep -w arm64 | grep -qw x86_64
+          fi
+          # Xcode adds it to a build made here: any program could then read the
+          # app's memory, tokens included.
+          if codesign -d --entitlements - "$app" 2>&1 | grep -q get-task-allow; then
+            echo "The app carries get-task-allow" >&2
+            exit 1
+          fi
+          ditto -c -k --keepParent "$app" "dist/Flumael-${BUILD_NAME}-macos-universal.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: build-macos, path: dist/*, if-no-files-found: error }
+
+  android:
+    needs: notes
+    if: ${{ !failure() && !cancelled() && (github.event_name == 'push' || contains(inputs.platforms, 'android')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      # The APKs and the bundle together need more than the runner has free:
+      # on a full disk the bundle comes out cut short, and signing it fails
+      # with "Location not within channel boundaries". Tools of the runner
+      # that no step uses go first.
+      - name: Make room on the disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/share/swift /usr/local/.ghcup \
+            /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/powershell
+          df -h /
+          test "$(df --output=avail -BG / | tail -1 | tr -dc 0-9)" -ge 15
+      # Gradle's downloads are cached: Maven Central answers runners that
+      # fetch the whole plugin tree on every build with 429 Too Many
+      # Requests.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+          cache-dependency-path: |
+            android/*.gradle*
+            android/**/gradle-wrapper.properties
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/discord
+        with: { key: "${{ secrets.DISCORD_SDK_DEPLOY_KEY }}" }
+      # The NDK the app builds with (Flutter's default, ndkVersion in
+      # android/app/build.gradle.kts) is installed before the build, with
+      # retries: the download Gradle makes of it breaks off now and then,
+      # and the build then fails on a truncated archive.
+      - name: Install the NDK
+        run: |
+          ndk=$(sed -n 's/.*val ndkVersion: String = "\(.*\)".*/\1/p' \
+            "$FLUTTER_ROOT/packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt")
+          test -n "$ndk"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          for try in 1 2 3; do
+            # yes feeds the license prompts; its SIGPIPE when sdkmanager
+            # ends is no failure, so it is not part of a pipeline.
+            "$sdkmanager" --install "ndk;$ndk" < <(yes) | tail -n 3 || true
+            if test -f "$ANDROID_HOME/ndk/$ndk/source.properties"; then
+              echo "NDK $ndk installed"
+              exit 0
+            fi
+            echo "::warning::NDK $ndk: attempt $try failed"
+            rm -rf "$ANDROID_HOME/ndk/$ndk"
+            sleep 20
+          done
+          exit 1
+      # One APK per ABI (smaller downloads). With all four secrets they are
+      # signed with the release key, which only this step can read; without
+      # them, with the debug key.
+      - name: Build the APKs
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/flumael-release.jks"
+            trap 'rm -f "$ANDROID_KEYSTORE_PATH"' EXIT
+            printf %s "$KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+          fi
+          flutter build apk --release --split-per-abi ${{ env.BUILD_ARGS }}
+          # Google Play takes a bundle, and never one signed with a debug key.
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            flutter build appbundle --release ${{ env.BUILD_ARGS }}
+          fi
+      # The build hook must have put libmpv in each APK.
+      - name: Package
+        run: |
+          mkdir -p dist
+          for f in build/app/outputs/flutter-apk/app-*-release.apk; do
+            abi=$(basename "$f" | sed -E 's/app-(.*)-release.apk/\1/')
+            unzip -l "$f" | grep -q "lib/$abi/libmpv_audio_kit.so"
+            if [ -d discord_social_sdk ]; then unzip -l "$f" | grep -q "lib/$abi/libdiscord_partner_sdk.so"; fi
+            cp "$f" "dist/Flumael-${BUILD_NAME}-android-$abi.apk"
+          done
+          test "$(ls dist | wc -l)" -eq 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: build-android, path: dist/*, if-no-files-found: error }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: store-android
+          path: build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: ${{ github.ref_type == 'tag' && 'error' || 'ignore' }}
+      # The build fills the runner's disk, and setup-java then has no room to
+      # save the Gradle cache.
+      - name: Make room for the cache
+        run: rm -rf build
+
+  ios:
+    needs: notes
+    if: ${{ !failure() && !cancelled() && (github.event_name == 'push' || contains(inputs.platforms, 'ios')) }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/discord
+        with: { key: "${{ secrets.DISCORD_SDK_DEPLOY_KEY }}" }
+      - run: flutter build ios --release --no-codesign ${{ env.BUILD_ARGS }}
+      - name: Package (unsigned IPA)
+        run: |
+          test -d build/ios/iphoneos/Runner.app/Frameworks/libmpv_audio_kit.framework
+          if [ -d discord_social_sdk ]; then test -d build/ios/iphoneos/Runner.app/Frameworks/discord_partner_sdk.framework; fi
+          test -d build/ios/iphoneos/Runner.app/PlugIns/FlumaelWidget.appex
+          mkdir -p dist/Payload
+          cp -R build/ios/iphoneos/Runner.app dist/Payload/
+          (cd dist && zip -qry "Flumael-${BUILD_NAME}-ios-unsigned.ipa" Payload && rm -rf Payload)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: build-ios, path: dist/*, if-no-files-found: error }
+
+  # A version tag's release. It waits for the checks, the notes and every
+  # build of this run, so a tag on a commit that fails any of them releases
+  # nothing.
+  release:
+    if: github.ref_type == 'tag'
+    needs: [checks, notes, linux, windows, macos, android, ios]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: "build-*", path: dist, merge-multiple: true }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: release-notes, path: notes }
+      - name: Sums of the files
+        run: |
+          cd dist
+          sha256sum -- * > ../SHA256SUMS
+          mv ../SHA256SUMS .
+          cat SHA256SUMS
+          # Two of each for Linux, with the .zsync of the AppImages, two for
+          # Windows, one for macOS and iOS, three for Android, and the sums.
+          test "$(ls | wc -l)" -eq 14
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Flumael ${GITHUB_REF_NAME#v}" \
+            --notes-file notes/notes.md \
+            --verify-tag

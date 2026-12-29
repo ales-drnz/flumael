@@ -1,0 +1,51 @@
+name: Set up Flumael
+description: >-
+  Installs Flutter (the version pinned here), names the build after
+  pubspec.yaml's version and runs flutter pub get. Used by ci.yml and
+  build.yml, so both build with one Flutter.
+inputs:
+  flutter-version:
+    description: >-
+      The Flutter release, as a tag of flutter/flutter. The one the project
+      is built and tested with locally; change it here and nowhere else.
+    required: false
+    default: "3.50.4"
+runs:
+  using: composite
+  steps:
+    # flutter-action installs the archives Flutter publishes, which are
+    # x64 only on Linux and Windows. On an Arm runner of those the SDK is a
+    # clone of the same release's tag instead: the flutter tool then fetches
+    # the Dart SDK and the engine for the host it runs on. One version on
+    # every runner, so an Arm build is the x64 build's code.
+    - if: runner.arch != 'ARM64' || runner.os == 'macOS'
+      uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+      with:
+        channel: stable
+        flutter-version: ${{ inputs.flutter-version }}
+        cache: true
+    - if: runner.arch == 'ARM64' && runner.os != 'macOS'
+      shell: bash
+      env:
+        VERSION: ${{ inputs.flutter-version }}
+      run: |
+        sdk="$RUNNER_TOOL_CACHE/flutter-$VERSION"
+        git clone --depth 1 --branch "$VERSION" https://github.com/flutter/flutter.git "$sdk"
+        echo "$sdk/bin" >> "$GITHUB_PATH"
+        echo "FLUTTER_ROOT=$sdk" >> "$GITHUB_ENV"
+        "$sdk/bin/flutter" config --no-analytics
+        "$sdk/bin/flutter" --version
+    # pubspec's version, plus the commit when not a tag: "0.1.0-1a2b3c4".
+    # The binaries get the bare version (iOS and Windows want x.y.z), and
+    # the number after its + as their build number: the stores take each once.
+    - name: Name
+      shell: bash
+      run: |
+        v=$(sed -nE 's/^version: *([^+]*).*/\1/p' pubspec.yaml)
+        b=$(sed -nE 's/^version:.*\+([0-9]+).*/\1/p' pubspec.yaml)
+        test -n "$b"
+        if [ "$GITHUB_REF_TYPE" = tag ]; then n="$v"; else n="$v-${GITHUB_SHA::7}"; fi
+        echo "BUILD_NAME=$n" >> "$GITHUB_ENV"
+        echo "BUILD_ARGS=--build-name=$v --build-number=$b" >> "$GITHUB_ENV"
+    - shell: bash
+      run: flutter pub get --enforce-lockfile

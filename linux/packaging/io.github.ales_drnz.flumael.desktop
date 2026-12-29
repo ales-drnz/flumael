@@ -1,0 +1,21 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Flumael
+GenericName=Music Player
+Comment=Music player for Plex, Jellyfin, SMB and local libraries
+# Exec is rewritten by install.sh to the bundle's binary, by its absolute
+# path. Keep the bare binary name here for packaged installs where `flumael`
+# lives on PATH.
+Exec=flumael %u
+Icon=io.github.ales_drnz.flumael
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+# A friend's link and a room's invite.
+MimeType=x-scheme-handler/flumael;
+Keywords=music;player;plex;jellyfin;audio;
+# Wayland matches a window to this entry by its xdg-shell app_id, which the
+# GTK runner sets to APPLICATION_ID via g_set_prgname(). Must equal the
+# .desktop basename. StartupWMClass covers the X11 (WM_CLASS) path too.
+StartupWMClass=io.github.ales_drnz.flumael
+StartupNotify=true

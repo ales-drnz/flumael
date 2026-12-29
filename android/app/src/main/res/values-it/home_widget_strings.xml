@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_widget_description">Il brano in riproduzione, con Riproduci e Brano successivo.</string>
+    <string name="home_widget_nothing">Ancora nessun brano</string>
+    <string name="home_widget_play">Riproduci</string>
+    <string name="home_widget_pause">Pausa</string>
+    <string name="home_widget_next">Brano successivo</string>
+    <string name="home_widget_resume">Riprendi da %1$s</string>
+    <string name="home_widget_starting">Avvio della musica</string>
+</resources>

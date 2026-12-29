@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget with no cover to take a colour from: the player's own, checked by
+     test/player/home_widget_test.dart. -->
+<resources>
+    <color name="home_widget_ground">#474747</color>
+    <color name="home_widget_ink">#E2E2E2</color>
+    <color name="home_widget_soft">#CBCBCB</color>
+    <color name="home_widget_action">#FFFFFF</color>
+    <color name="home_widget_on_action">#1B1B1B</color>
+    <color name="home_widget_fill">#5A5A5A</color>
+</resources>

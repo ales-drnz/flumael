@@ -1,0 +1,19 @@
+# The home screen's widget on an iPhone simulator: Play, with the app gone, must
+# play without opening it. By hand.
+name: Home widget
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: brew install xcodegen
+      - run: tool/home_widget_test/ios/run.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: home-widget-ios, path: build/home_widget, retention-days: 5 }

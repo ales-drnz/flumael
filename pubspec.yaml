@@ -1,0 +1,174 @@
+name: flumael
+description: "A music player for your own library: Plex, Jellyfin, Samba and local folders."
+publish_to: 'none'
+
+# The name, then the build number after the +, higher at every upload to a store.
+version: 0.1.0+20
+
+environment:
+  sdk: ^3.10.0
+  flutter: '>=3.50.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Audio & Media Playback. mpv_audio_kit also provides the OS media session
+  # (lockscreen, SMTC, MPRIS), the transport controls and the audio focus.
+  mpv_audio_kit: ^0.10.1
+  #mpv_audio_kit: {path: ../mpv_audio_kit}  # Local path override for development
+  flutter_volume_controller: ^2.0.2
+
+  # State Management
+  flutter_riverpod: ^3.5.0
+  riverpod_annotation: ^4.0.8
+
+  # Data Models & Serialization
+  freezed_annotation: ^3.1.0
+  json_annotation: ^4.12.0
+  uuid: ^4.7.0
+
+  # Networking & Connectivity. `http` is the transport dart_plex and
+  # dart_jellyfin run on (the tests answer them with an in-process
+  # http.Client); the server ping uses it too.
+  http: ^1.7.0
+  crypto: ^3.0.8
+  connectivity_plus: ^7.3.2
+
+  # Local Storage & System Info
+  shared_preferences: ^2.5.6
+  # Server passwords / access tokens live in the platform keychain
+  # (libsecret on Linux, DPAPI on Windows, Keychain on Apple, the Keystore on
+  # Android), never in the plaintext shared_preferences blob.
+  flutter_secure_storage: ^11.2.0
+  path_provider: ^2.1.6
+  path: ^1.9.1
+  package_info_plus: ^10.2.2
+
+  # Local Folder / Samba support
+  # SMB2/3 client (first-party), with its libsmb2 through a build hook.
+  dart_smb2: ^0.8.2
+  # Plex / Jellyfin clients (first-party).
+  dart_plex: ^0.6.0
+  dart_jellyfin: ^0.6.0
+  # Bundles an up-to-date SQLite on every platform through sqlite3 3.x, so
+  # sqlite3_flutter_libs is not needed.
+  drift: ^2.36.0
+  drift_flutter: ^0.3.1
+  image: ^4.15.1
+  file_picker: ^13.6.3
+
+  # UI, Theming & Fonts
+  infinite_scroll_pagination: ^6.0.0
+
+  # Navigation & Window Management
+  go_router: ^18.2.1
+  window_manager: ^0.7.2
+  windows_taskbar: ^1.1.2
+  device_info_plus: ^13.3.0
+  intl: ^0.20.3
+  # Discord's own SDK, bound in lib/shared/services/discord/. hook/build.dart
+  # puts it in the build when it is there (tool/discord_sdk.sh).
+  ffi: ^2.2.0
+  hooks: ^2.2.0
+  code_assets: ^2.2.0
+  # The tones of the album's colour over the app; the one Flutter uses.
+  material_color_utilities: ^0.13.0
+  material_ui: ^1.14.0
+  cryptography: ^2.9.0
+  bonsoir: ^7.1.6
+  flutter_local_notifications: ^23.2.0
+  # Its hints: whose a notification is, on a Linux desktop.
+  flutter_local_notifications_linux: ^9.0.0
+  # Opens the page where a Plex code is typed.
+  url_launcher: ^6.3.3
+
+dev_dependencies:
+  # Testing & Linting
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  # Profiling harness (integration_test/perf_test.dart): drives the real app
+  # in profile mode and reads frame timings + the dart:io HTTP profile.
+  integration_test:
+    sdk: flutter
+  vm_service: ^15.4.0
+  # Test-only: lets the tests that touch the file system install a
+  # PathProviderPlatform over a temporary directory
+  # (test/helpers/memory_path_provider.dart) instead of the real folders.
+  path_provider_platform_interface: ^2.1.3
+  # Test-only: the Cupertino half of localizations_delegates_test.dart.
+  cupertino_ui: ^1.1.8
+
+  # Code Generation
+  build_runner: ^2.17.1
+  riverpod_generator: ^4.0.10
+  freezed: ^4.0.3
+  json_serializable: ^6.15.2
+  drift_dev: ^2.36.0
+
+  msix: ^3.18.0
+  connectivity_plus_platform_interface: ^2.1.0
+
+# Microsoft Store Package
+msix_config:
+  display_name: Flumael
+  publisher_display_name: Alessandro Di Ronza
+  identity_name: AlessandroDiRonza.Flumael
+  publisher: CN=A66D4925-B28F-4FAB-B3AE-44B6F8C44802
+  # The Store refuses a version that starts with 0, and keeps the fourth
+  # number for itself: this one counts on its own, up at every submission.
+  msix_version: 1.0.0.0
+  logo_path: tool/app_icon/flumael.png
+  languages: en-us, it-it
+  # The servers and friends of a home network, and the rooms opened here.
+  # The GUID of NotificationBackend, or a click on a toast opens nothing.
+  toast_activator:
+    clsid: 6f3a2c1e-8b4d-4e7a-9c2f-5d1b7e8a3f60
+    display_name: Flumael
+  capabilities: internetClient, internetClientServer, privateNetworkClientServer
+  # A friend's link and a room's invite.
+  protocol_activation: flumael
+  store: true
+
+flutter:
+  # Required for `flutter gen-l10n` output to be importable — see l10n.yaml.
+  generate: true
+
+  uses-material-design: true
+
+  assets:
+    - assets/buttons/
+    # Shown on the licences page (AppLicenses): libsmb2's texts and the
+    # licence of the OpenSSL libcrypto inside it, from dart_smb2's releases
+    # of it, and the font's OFL.
+    - assets/licenses/
+    - assets/fonts/GoogleSansFlex-OFL.txt
+
+  fonts:
+    # Static cuts, so that FontWeight alone selects a real weight on every
+    # platform.
+    - family: GoogleSansFlex
+      fonts:
+        - asset: assets/fonts/GoogleSansFlex-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/GoogleSansFlex-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/GoogleSansFlex-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/GoogleSansFlex-Bold.ttf
+          weight: 700
+    # The cut for large sizes, which has only the weights titles use.
+    - family: GoogleSansFlexDisplay
+      fonts:
+        - asset: assets/fonts/GoogleSansFlexDisplay-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/GoogleSansFlexDisplay-Bold.ttf
+          weight: 700
+    - family: CustomIcons
+      fonts:
+        - asset: assets/icons/CustomIcons.ttf
+    # Written by tool/icon_font/make.py.
+    - family: AppIcons
+      fonts:
+        - asset: assets/icons/AppIcons.ttf

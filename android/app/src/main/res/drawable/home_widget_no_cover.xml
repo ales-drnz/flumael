@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- In the place of a cover, at any size. It takes the ink's colour. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape>
+            <solid android:color="#1FFFFFFF" />
+            <corners android:radius="20dp" />
+            <size
+                android:width="96dp"
+                android:height="96dp" />
+        </shape>
+    </item>
+    <item
+        android:drawable="@drawable/home_widget_note"
+        android:gravity="center" />
+</layer-list>

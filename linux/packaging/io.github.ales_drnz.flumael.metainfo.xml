@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What a Linux software centre shows. The pictures are found at these
+     addresses once the repository is public. -->
+<component type="desktop-application">
+  <id>io.github.ales_drnz.flumael</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-proprietary=https://github.com/ales-drnz/flumael/blob/main/LICENSE</project_license>
+  <name>Flumael</name>
+  <summary>Player for your own music library</summary>
+  <summary xml:lang="it">Player per la tua libreria musicale</summary>
+  <developer id="io.github.ales_drnz">
+    <name>Alessandro Di Ronza</name>
+  </developer>
+  <description>
+    <p>Flumael is a music player for your own collection. It plays from a Plex or Jellyfin server, a network share or a folder on this device. It does not include any music, and you do not need to register.</p>
+    <p xml:lang="it">Flumael è un player per la tua collezione musicale. Riproduce la musica da un server Plex o Jellyfin, da una cartella di rete o da una cartella di questo dispositivo. Non include musica e non richiede la registrazione.</p>
+    <ul>
+      <li>Several servers, each with its own library and downloads</li>
+      <li xml:lang="it">Più server, ognuno con la sua libreria e i suoi download</li>
+      <li>Daily mixes based on what you listen to, made on your device</li>
+      <li xml:lang="it">Mix quotidiani basati su ciò che ascolti, creati sul tuo dispositivo</li>
+      <li>Synced lyrics, gapless playback, ReplayGain and an equaliser</li>
+      <li xml:lang="it">Testi sincronizzati, riproduzione senza pause, ReplayGain ed equalizzatore</li>
+      <li>Friends and synced listening rooms, with direct connections between devices</li>
+      <li xml:lang="it">Amici e stanze d'ascolto sincronizzate, con connessioni dirette tra i dispositivi</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.ales_drnz.flumael.desktop</launchable>
+  <url type="homepage">https://github.com/ales-drnz/flumael</url>
+  <url type="bugtracker">https://github.com/ales-drnz/flumael/issues</url>
+  <url type="help">https://github.com/ales-drnz/flumael/blob/main/doc/guide.md</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Home, with the player beside it</caption>
+      <caption xml:lang="it">La Home, con il player accanto</caption>
+      <image>https://raw.githubusercontent.com/ales-drnz/flumael/main/tool/store/images/en/desktop/screen_1.png</image>
+      <image xml:lang="it">https://raw.githubusercontent.com/ales-drnz/flumael/main/tool/store/images/it/desktop/screen_1.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Synced lyrics</caption>
+      <caption xml:lang="it">Testi sincronizzati</caption>
+      <image>https://raw.githubusercontent.com/ales-drnz/flumael/main/tool/store/images/en/desktop/screen_2.png</image>
+      <image xml:lang="it">https://raw.githubusercontent.com/ales-drnz/flumael/main/tool/store/images/it/desktop/screen_2.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>The albums of the library</caption>
+      <caption xml:lang="it">Gli album della libreria</caption>
+      <image>https://raw.githubusercontent.com/ales-drnz/flumael/main/tool/store/images/en/desktop/screen_3.png</image>
+      <image xml:lang="it">https://raw.githubusercontent.com/ales-drnz/flumael/main/tool/store/images/it/desktop/screen_3.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Friends, with what they are playing</caption>
+      <caption xml:lang="it">Gli amici e cosa ascoltano</caption>
+      <image>https://raw.githubusercontent.com/ales-drnz/flumael/main/tool/store/images/en/desktop/screen_4.png</image>
+      <image xml:lang="it">https://raw.githubusercontent.com/ales-drnz/flumael/main/tool/store/images/it/desktop/screen_4.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>An album page</caption>
+      <caption xml:lang="it">La pagina di un album</caption>
+      <image>https://raw.githubusercontent.com/ales-drnz/flumael/main/tool/store/images/en/desktop/screen_5.png</image>
+      <image xml:lang="it">https://raw.githubusercontent.com/ales-drnz/flumael/main/tool/store/images/it/desktop/screen_5.png</image>
+    </screenshot>
+  </screenshots>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-29">
+      <description>
+        <p>The first release.</p>
+        <p xml:lang="it">La prima versione.</p>
+      </description>
+    </release>
+  </releases>
+</component>

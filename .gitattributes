@@ -1,0 +1,6 @@
+# Generated code stays tracked (a clone builds without codegen) but out of
+# diffs and language statistics.
+*.g.dart linguist-generated=true
+*.freezed.dart linguist-generated=true
+lib/l10n/app_localizations*.dart linguist-generated=true
+lib/shared/widgets/icons/custom_icons.dart linguist-generated=true
