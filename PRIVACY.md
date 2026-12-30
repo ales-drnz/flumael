@@ -2,7 +2,7 @@
 
 Last updated: 30 December 2026.
 
-Flumael does not collect any data and sends nothing to its author. It has no accounts and no server of its own, and it contains no analytics, crash reporting or advertising.
+Flumael itself does not collect any data and sends nothing to its author. It has no accounts and no server of its own, no crash reporting and no advertising, and no analytics of its own.
 
 ## What stays on your device
 
