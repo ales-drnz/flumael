@@ -28,7 +28,7 @@ song "Blue Hour" blue 2 "Evening Ferry" 494
 song "Red Road" red 1 "Long Bridge" 550
 song "Red Road" red 2 "Short Tunnel" 587
 
-# Xcode finds no simulator to build for until one is there.
+# It starts up before the app is built.
 runtime=$(xcrun simctl list runtimes -j | python3 -c '
 import json, sys
 all = [r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["platform"] == "iOS"]
@@ -36,14 +36,18 @@ print(max(all, key=lambda r: [int(n) for n in r["version"].split(".")])["identif
 phone=$(xcrun simctl create car "iPhone 17" "$runtime")
 echo "phone $phone, $runtime"
 xcrun simctl bootstatus "$phone" -b > /dev/null
-xcodebuild -project ios/Runner.xcodeproj -scheme Runner -showdestinations 2>&1 | grep platform: | head -20
-
+# The scheme starts the app in Release, which has no simulator: here it is Debug.
+scheme=ios/Runner.xcodeproj/xcshareddata/xcschemes/Runner.xcscheme
+cp "$scheme" "$out/scheme"
+sed '/<LaunchAction/,/>/s/"Release"/"Debug"/' "$out/scheme" > "$scheme"
 if ! flutter build ios -v --simulator --debug -t integration_test/car_app.dart \
   --dart-define=CAR_MUSIC="$music" > "$out/build.txt" 2>&1; then
   grep -nE "error:|rror |xcodebuild" "$out/build.txt" | cut -c1-400 | tail -40
   tail -60 "$out/build.txt" | cut -c1-400
+  cp "$out/scheme" "$scheme"
   exit 1
 fi
+cp "$out/scheme" "$scheme"
 codesign -d --entitlements - "$app" > "$out/entitlements.txt" 2>&1
 # The simulator reads them from the executable.
 otool -s __TEXT __entitlements "$app/Runner" | wc -l >> "$out/entitlements.txt"
