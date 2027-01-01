@@ -28,8 +28,12 @@ song "Blue Hour" blue 2 "Evening Ferry" 494
 song "Red Road" red 1 "Long Bridge" 550
 song "Red Road" red 2 "Short Tunnel" 587
 
-flutter build ios --simulator --debug -t integration_test/car_app.dart \
-  --dart-define=CAR_MUSIC="$music" || exit 1
+if ! flutter build ios -v --simulator --debug -t integration_test/car_app.dart \
+  --dart-define=CAR_MUSIC="$music" > "$out/build.txt" 2>&1; then
+  grep -nE "error:|rror |xcodebuild" "$out/build.txt" | cut -c1-400 | tail -40
+  tail -60 "$out/build.txt" | cut -c1-400
+  exit 1
+fi
 codesign -d --entitlements - "$app" > "$out/entitlements.txt" 2>&1
 # The simulator reads them from the executable.
 otool -s __TEXT __entitlements "$app/Runner" | wc -l >> "$out/entitlements.txt"
