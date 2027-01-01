@@ -1,13 +1,13 @@
 import 'package:flumael/shared/widgets/flumael/button_groups.dart';
-import 'package:flumael/shared/widgets/flumael/fill_level.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
+import 'package:flumael/shared/widgets/flumael/page_inset.dart';
 import 'package:flumael/shared/widgets/flumael/pressable.dart';
 import 'package:flumael/theme/flumael_shape.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// One of several values, or a value to switch on and off ([toggle]): an
-/// outlined box, filled when chosen.
+/// outlined box, filled and round when chosen.
 class FlumaelChip extends StatelessWidget {
   final String label;
   final bool selected;
@@ -40,8 +40,10 @@ class FlumaelChip extends StatelessWidget {
       toggled: toggle ? selected : null,
       selected: toggle ? null : selected,
       overlayColor: fg,
-      shape: const ControlShape.rounded(FlumaelTokens.controlM / 2),
-      pressedShape: const ControlShape.rounded(FlumaelShape.m),
+      shape: ControlShape.rounded(
+        selected ? FlumaelTokens.controlS / 2 : FlumaelShape.m,
+      ),
+      pressedShape: const ControlShape.rounded(FlumaelShape.s),
       fill: !selected
           ? Colors.transparent
           : enabled
@@ -51,14 +53,19 @@ class FlumaelChip extends StatelessWidget {
           ? BorderSide.none
           : BorderSide(color: enabled ? t.outlineVariant : t.disabledFill),
       child: Container(
-        constraints: const BoxConstraints(minHeight: FlumaelTokens.controlM),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        constraints: const BoxConstraints(minHeight: FlumaelTokens.controlS),
+        padding: EdgeInsetsDirectional.only(
+          start: icon == null ? 16 : 8,
+          end: 16,
+          top: 4,
+          bottom: 4,
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
               Icon(icon, size: 18, color: fg),
-              const SizedBox(width: FlumaelTokens.inlineGap),
+              const SizedBox(width: 4),
             ],
             Flexible(
               child: Text(
@@ -74,6 +81,24 @@ class FlumaelChip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Small controls on one line that scrolls sideways, on the page's line. It is
+/// as tall as a button, so that a finger has more than what is drawn.
+class ChipLine extends StatelessWidget {
+  final List<Widget> children;
+
+  const ChipLine({super.key, required this.children});
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    padding: EdgeInsets.symmetric(horizontal: PageInset.of(context)),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: FlumaelTokens.controlM),
+      child: Row(spacing: FlumaelTokens.inlineGap, children: children),
+    ),
+  );
 }
 
 /// A control that knows how wide it is on one line: a row puts it beside its
@@ -139,29 +164,4 @@ class FlumaelSegmented<T> extends StatelessWidget implements OneLineControl {
     onSelected: onSelected,
     expand: expand,
   );
-}
-
-/// A small label that cannot be pressed: a codec, a state.
-class FlumaelBadge extends StatelessWidget {
-  final String label;
-
-  const FlumaelBadge({super.key, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    final t = FlumaelTokens.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-      decoration: BoxDecoration(
-        color: FillLevel.control(context),
-        borderRadius: BorderRadius.circular(FlumaelShape.s),
-      ),
-      child: Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: FlumaelTokens.micro(color: t.inkMuted),
-      ),
-    );
-  }
 }

@@ -3,6 +3,8 @@ import 'package:flumael/player/models/listening_situation.dart';
 import 'package:flumael/player/models/playback_enums.dart';
 import 'package:flumael/player/models/playback_prefs.dart' show effectOn;
 import 'package:flumael/player/models/playback_settings.dart';
+import 'package:flumael/shared/widgets/icons/app_icons.dart';
+import 'package:flutter/widgets.dart' show IconData;
 import 'package:intl/intl.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart' show Device;
 
@@ -15,6 +17,23 @@ import 'package:mpv_audio_kit/mpv_audio_kit.dart' show Device;
 
 String qualityLabel(AppLocalizations l10n, AudioQuality q) =>
     q == AudioQuality.max ? l10n.qualityMax : q.label;
+
+/// What a quality uses in an hour of music: its most, a smaller file is left as
+/// it is. [ceiling] can only make it less.
+String qualityUse(
+  AppLocalizations l10n,
+  AudioQuality q,
+  TranscodingBitrate ceiling,
+) {
+  final most = q.bitrate;
+  if (most == null) return l10n.settingsQualityAsIs;
+  final sent = q.bitrateFor(most * 2, ceiling)!;
+  final megabytes = sent * 3600 / 8 / 1e6;
+  return l10n.settingsQualityUse(
+    qualityLabel(l10n, q),
+    '${(megabytes / 5).ceil() * 5} MB',
+  );
+}
 
 /// The step's text on the quality ladder: the number alone, the unit is
 /// the same for every step.
@@ -94,6 +113,25 @@ String situationLabel(AppLocalizations l10n, ListeningSituation situation) =>
       ListeningSituation.smallSpeakers => l10n.situationSmallSpeakers,
       ListeningSituation.oneEar => l10n.situationOneEar,
     };
+
+IconData situationIcon(ListeningSituation situation) => switch (situation) {
+  ListeningSituation.asRecorded => AppIcons.music_note,
+  ListeningSituation.headphones => AppIcons.headphones,
+  ListeningSituation.night => AppIcons.bedtime,
+  ListeningSituation.noise => AppIcons.directions_car,
+  ListeningSituation.smallSpeakers => AppIcons.speaker,
+  ListeningSituation.oneEar => AppIcons.hearing,
+};
+
+/// A figure with one decimal, as the reader writes it: "7,5" in Italian, and
+/// "+7,5" where [signed].
+String decimalLabel(String? locale, double value, {bool signed = false}) =>
+    '${signed && value > 0 ? '+' : ''}'
+    '${NumberFormat('0.0', locale).format(value)}';
+
+/// A speed in the reader's own figures: "1,25×" in Italian.
+String speedLabel(String? locale, double speed) =>
+    '${NumberFormat('0.##', locale).format(speed)}×';
 
 /// What a situation is for; [plain] while nothing is done to its sound.
 String situationBody(

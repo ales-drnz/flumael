@@ -71,26 +71,30 @@ class DownloadEntry {
     forPlaylist: row.forPlaylist,
   );
 
-  DownloadEntry _with({int? size, bool? automatic}) => DownloadEntry(
-    itemId: itemId,
-    trackJson: trackJson,
-    albumId: albumId,
-    format: format,
-    ext: ext,
-    bitrate: bitrate,
-    qualityLabel: qualityLabel,
-    codec: codec,
-    size: size ?? this.size,
-    downloadedAt: downloadedAt,
-    automatic: automatic ?? this.automatic,
-    forPlaylist: forPlaylist,
-  );
+  DownloadEntry _with({int? size, bool? automatic, bool? forPlaylist}) =>
+      DownloadEntry(
+        itemId: itemId,
+        trackJson: trackJson,
+        albumId: albumId,
+        format: format,
+        ext: ext,
+        bitrate: bitrate,
+        qualityLabel: qualityLabel,
+        codec: codec,
+        size: size ?? this.size,
+        downloadedAt: downloadedAt,
+        automatic: automatic ?? this.automatic,
+        forPlaylist: forPlaylist ?? this.forPlaylist,
+      );
 
   /// The same, with a file of [size].
   DownloadEntry sized(int size) => _with(size: size);
 
   /// The same, as if it had been asked for.
   DownloadEntry asked() => _with(automatic: false);
+
+  DownloadEntry here({required bool forPlaylist}) =>
+      _with(forPlaylist: forPlaylist);
 
   /// Whether a file of [bytes], less than recorded, is a song cut short: well
   /// under what its length and bitrate come to. A size alone does not say it,
@@ -249,6 +253,21 @@ class DownloadIndexStore {
           );
         }
       });
+
+  /// Says of [itemIds] whether only a playlist is why they are here.
+  Future<void> setForPlaylist(
+    String serverId,
+    Iterable<String> itemIds, {
+    required bool forPlaylist,
+  }) => _db.batch((b) {
+    for (final id in itemIds) {
+      b.update(
+        _db.downloads,
+        DownloadsCompanion(forPlaylist: Value(forPlaylist)),
+        where: (t) => t.serverId.equals(serverId) & t.itemId.equals(id),
+      );
+    }
+  });
 
   Future<DownloadEntry?> get(String serverId, String itemId) async {
     final row =

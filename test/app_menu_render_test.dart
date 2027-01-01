@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/shared/widgets/app_menu/app_menu.dart';
 import 'package:flumael/shared/widgets/app_menu/app_menu_region.dart';
@@ -7,6 +9,10 @@ import 'package:flumael/theme/flumael_tokens.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// The pictures are drawn on Linux, as CI does: another system smooths the edges
+/// of a letter its own way.
+final bool _notHere = !Platform.isLinux;
 
 /// The two menus, opened for real: a tap on a menu button, a
 /// right-click on a row — and the whole screen shot. The panel stands apart
@@ -41,7 +47,9 @@ void main() {
   for (final brightness in Brightness.values) {
     final name = brightness == Brightness.dark ? 'dark' : 'light';
 
-    testWidgets('a button\'s menu renders whole ($name)', (tester) async {
+    testWidgets('a button\'s menu renders whole ($name)', skip: _notHere, (
+      tester,
+    ) async {
       await pump(tester, brightness, const _ButtonScene());
       await tester.tap(find.byType(MenuButton));
       await tester.pumpAndSettle();
@@ -56,7 +64,9 @@ void main() {
       );
     });
 
-    testWidgets('right-click menu renders whole ($name)', (tester) async {
+    testWidgets('right-click menu renders whole ($name)', skip: _notHere, (
+      tester,
+    ) async {
       await pump(tester, brightness, const _ContextScene());
 
       final gesture = await tester.startGesture(

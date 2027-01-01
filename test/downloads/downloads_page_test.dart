@@ -14,9 +14,9 @@ import 'package:flumael/player/audio/models/playable_track.dart';
 import 'package:flumael/player/audio/providers/player_controller_provider.dart';
 import 'package:flumael/player/audio/providers/player_state_providers.dart';
 import 'package:flumael/shared/providers/shared_preferences_provider.dart';
-import 'package:flumael/shared/widgets/flumael/meter_bar.dart';
 import 'package:flumael/theme/app_theme.dart';
 import 'package:flumael/views/library/pages/downloads_page.dart';
+import 'package:flumael/views/library/widgets/selection_bar.dart';
 import 'package:flumael/views/settings/pages/storage/providers/storage_picker_providers.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -118,7 +118,7 @@ class _Downloads extends DownloadService {
   final removed = <String>[];
 
   @override
-  Future<void> deleteAlbum(List<MediaEntity> tracks) async =>
+  Future<void> deleteTracks(List<MediaEntity> tracks) async =>
       removed.addAll(tracks.map((t) => t.id));
 
   @override
@@ -161,7 +161,19 @@ void main() {
     final stored = await SharedPreferences.getInstance();
     final router = GoRouter(
       routes: [
-        GoRoute(path: '/', builder: (_, _) => const DownloadsPage()),
+        GoRoute(
+          path: '/',
+          builder: (_, _) => const Stack(
+            children: [
+              DownloadsPage(),
+              // As the shell has it.
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: SelectionBar(hug: true),
+              ),
+            ],
+          ),
+        ),
         GoRoute(
           path: '/library',
           builder: (_, _) => const Text('LIBRARY PAGE'),
@@ -228,9 +240,9 @@ void main() {
       tester,
       _Downloads(
         tracks: [
-          _song('a').copyWith(artist: 'Élan', productionYear: 2020),
+          _song('a').copyWith(artist: 'Élan', productionYear: 2001),
           _song('b').copyWith(album: 'Harbour', productionYear: 1990),
-          _song('c').copyWith(artist: 'elan', productionYear: 2001),
+          _song('c').copyWith(artist: 'elan', productionYear: 2020),
         ],
       ),
     );
@@ -247,7 +259,7 @@ void main() {
     await tester.pumpAndSettle();
     plays.clear();
     await tester.tap(find.text('Play'));
-    expect(plays.single.$1, ['c', 'a']);
+    expect(plays.single.$1, ['c', 'a'], reason: 'the newest first');
 
     await tester.enterText(find.byType(TextField), 'nothing like it');
     await tester.pumpAndSettle();
@@ -369,7 +381,7 @@ void main() {
 
   testWidgets('what is here is said by its size alone', (tester) async {
     await pump(tester, _Downloads());
-    expect(find.byType(MeterBar), findsNothing);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
     expect(find.textContaining(RegExp(r'^[^,]*, from Home$')), findsOneWidget);
     expect(find.textContaining(' of '), findsNothing);
   });

@@ -662,7 +662,7 @@ class _Foot extends ConsumerWidget {
     final t = FlumaelTokens.of(context);
     final l10n = AppLocalizations.of(context);
     final (name, color) = ref.watch(
-      roomSettingsControllerProvider.select((s) => (s.shownName, s.color)),
+      roomSettingsControllerProvider.select((s) => (s.displayName, s.color)),
     );
     final server = ref.watch(
       musicServiceControllerProvider.select((s) => s.value?.currentServer),

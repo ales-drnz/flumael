@@ -13,8 +13,16 @@ import 'package:flumael/player/room/room_guest.dart';
 import 'package:flumael/player/room/room_host.dart';
 import 'package:flumael/player/room/room_notices.dart';
 import 'package:flumael/shared/providers/app_notifications.dart';
+import 'package:flumael/shared/providers/permissions.dart';
 import 'package:flumael/shared/services/notifications/app_notification.dart';
+import 'package:flumael/shared/services/permissions/permission_backend.dart';
+import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_sheet.dart';
+import 'package:flumael/shared/widgets/icons/app_icons.dart';
+import 'package:flumael/shared/widgets/icons/icon_mark.dart';
+import 'package:flumael/shared/widgets/permissions/permission_words.dart';
+import 'package:flumael/shared/widgets/rows/setting_row.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -82,9 +90,7 @@ AppNotification? roomNoticeNotification(AppLocalizations l10n, RoomNotice n) =>
         kind: NotificationKind.guestAnswer,
         tag: n.roomName,
         title: l10n.notifyGuestRefusedTitle(n.roomName),
-        body: n.reason == RoomRejection.banned
-            ? l10n.roomRefusedBanned
-            : l10n.roomNoticeNotReadmitted,
+        body: l10n.roomNoticeNotReadmitted,
       ),
       _ => null,
     };
@@ -117,7 +123,11 @@ class _NotificationEventsState extends ConsumerState<NotificationEvents> {
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
     );
     _lifecycle = AppLifecycleListener(
-      onStateChange: (s) => c.setForeground(s == AppLifecycleState.resumed),
+      onStateChange: (s) {
+        c.setForeground(s == AppLifecycleState.resumed);
+        // The system's settings may have changed it.
+        if (s == AppLifecycleState.resumed) unawaited(c.refreshPermission());
+      },
     );
     _responses = c.responses.listen(_onResponse);
   }
@@ -144,17 +154,60 @@ class _NotificationEventsState extends ConsumerState<NotificationEvents> {
   /// to say: Friends turned on, a room opened or knocked at, a download that goes
   /// on out of sight.
   Future<void> _askOnce({bool downloads = false}) async {
+    // One question at a time.
+    if (!downloads) {
+      await ref
+          .read(permissionsProvider.notifier)
+          .ask(SystemPermission.localNetwork);
+      if (!mounted) return;
+    }
     final c = ref.read(appNotificationsProvider.notifier);
     if (!await c.takeFirstAsk() || !mounted) return;
     final l10n = AppLocalizations.of(context);
-    final yes = await showConfirmSheet(
+    final yes = await showFlumaelSheet<bool>(
       context,
-      title: l10n.notifyAskTitle,
-      message: downloads ? l10n.notifyAskDownloads : l10n.notifyAskBody,
-      confirmLabel: l10n.notifyPermissionAsk,
-      cancelLabel: l10n.notifyAskLater,
+      builder: (context) => FlumaelSheetBody(
+        title: l10n.notifyAskTitle,
+        message: l10n.notifyAskLine(deviceKind(context)),
+        body: RowGroup(
+          children: [
+            if (downloads)
+              SettingRow(
+                leading: const IconMark(AppIcons.download),
+                title: l10n.notifyAskDownloadsRow,
+                description: l10n.notifyAskDownloadsLine,
+              ),
+            SettingRow(
+              leading: const IconMark(AppIcons.group),
+              title: l10n.notifyGroupFriends,
+              description: l10n.notifyAskFriends,
+            ),
+            SettingRow(
+              leading: const IconMark(AppIcons.meeting_room),
+              title: l10n.notifyGroupHostRoom,
+              description: l10n.notifyAskRoom,
+            ),
+          ],
+        ),
+        actions: [
+          // Apple wants its question to follow, and no other way out.
+          if (defaultTargetPlatform == TargetPlatform.android)
+            FlumaelButton(
+              label: l10n.notifyAskLater,
+              style: FlumaelButtonStyle.soft,
+              onTap: () => Navigator.pop(context),
+            ),
+          FlumaelButton(
+            label: l10n.settingsAddContinue,
+            onTap: () => Navigator.pop(context, true),
+          ),
+        ],
+      ),
     );
-    if (yes) await c.requestPermission();
+    // Put away on an Apple device, it was read all the same.
+    if (yes ?? defaultTargetPlatform != TargetPlatform.android) {
+      await c.requestPermission();
+    }
   }
 
   void _notify(AppNotification n) =>

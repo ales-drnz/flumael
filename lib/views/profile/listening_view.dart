@@ -19,13 +19,15 @@ import 'package:flumael/views/profile/listening_chart.dart';
 import 'package:flumael/views/profile/listening_words.dart';
 import 'package:flumael/views/profile/page_column.dart';
 import 'package:flumael/views/profile/profile_providers.dart';
+import 'package:flumael/views/profile/recent_listens.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The user's listening on this device over a period: how long, how much,
 /// when, and what. From the listening log alone; the server only gives the
-/// names and covers of the few most listened.
+/// names and covers of the few most listened. A sliver.
 class ListeningView extends ConsumerStatefulWidget {
   const ListeningView({super.key});
 
@@ -73,48 +75,56 @@ class _ListeningViewState extends ConsumerState<ListeningView> {
     final s = _shown;
     if (s == null) {
       return read.hasError && !read.isLoading
-          ? PageMessage(
-              icon: AppIcons.bar_chart,
-              title: l10n.profileStatsFailed,
-              onAction: () => ref.invalidate(listeningStatsProvider(_period)),
+          ? SliverPageMessage(
+              child: PageMessage(
+                icon: AppIcons.bar_chart,
+                title: l10n.profileStatsFailed,
+                onAction: () => ref.invalidate(listeningStatsProvider(_period)),
+              ),
             )
-          : const PageColumn(child: _Loading());
+          : const SliverToBoxAdapter(child: PageColumn(child: _Loading()));
     }
     if (!s.everListened) {
-      return PageMessage(
-        icon: AppIcons.headphones,
-        title: l10n.profileEmptyTitle,
-        message: l10n.profileEmptyBody,
+      return SliverPageMessage(
+        child: PageMessage(
+          icon: AppIcons.headphones,
+          title: l10n.profileEmptyTitle,
+          message: l10n.profileEmptyBody,
+          actionLabel: l10n.downloadsBrowseLibrary,
+          onAction: () => context.go('/library'),
+        ),
       );
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        PageColumn(
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: FlumaelSegmented<ListeningPeriod>(
-              segments: [
-                for (final p in ListeningPeriod.values)
-                  (
-                    p,
-                    p.days == null
-                        ? l10n.profilePeriodYear
-                        : l10n.friendsDays(p.days!),
-                  ),
-              ],
-              selected: _period,
-              onSelected: (p) => setState(() => _period = p),
+    return SliverToBoxAdapter(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PageColumn(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FlumaelSegmented<ListeningPeriod>(
+                segments: [
+                  for (final p in ListeningPeriod.values)
+                    (
+                      p,
+                      p.days == null
+                          ? l10n.profilePeriodYear
+                          : l10n.friendsDays(p.days!),
+                    ),
+                ],
+                selected: _period,
+                onSelected: (p) => setState(() => _period = p),
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: FlumaelTokens.sectionGapDense),
-        SectionChange(
-          of: s.period,
-          place: s.period.index,
-          child: _Statistics(s),
-        ),
-      ],
+          const SizedBox(height: FlumaelTokens.sectionGapDense),
+          SectionChange(
+            of: s.period,
+            place: s.period.index,
+            child: _Statistics(s),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -133,6 +143,7 @@ class _Statistics extends StatelessWidget {
         PageColumn(child: _Figures(s)),
         const SizedBox(height: FlumaelTokens.sectionGap),
         PageColumn(child: ListeningChart(stats: s)),
+        const RecentListens(),
         ListenedCovers(kind: MediaItemType.artist, items: s.topArtists),
         ListenedCovers(kind: MediaItemType.album, items: s.topAlbums),
         _Tracks(s.topTracks),

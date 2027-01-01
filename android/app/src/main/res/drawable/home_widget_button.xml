@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A circle, or as long as its room: it is 40 high. -->
+<!-- A circle, or as long as its room: it is 48 high. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <solid android:color="#FFFFFFFF" />
-    <corners android:radius="20dp" />
+    <corners android:radius="24dp" />
 </shape>

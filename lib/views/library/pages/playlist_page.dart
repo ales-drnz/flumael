@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:flumael/infrastructure/collection/collection_finder.dart'
-    show foldedName;
 import 'package:flumael/infrastructure/domain/library_changes.dart';
 import 'package:flumael/infrastructure/domain/m3u.dart';
 import 'package:flumael/infrastructure/downloads/kept_playlists.dart';
@@ -17,6 +15,7 @@ import 'package:flumael/shared/controllers/paged_data_controller.dart';
 import 'package:flumael/shared/providers/library_cache.dart';
 import 'package:flumael/shared/providers/library_data_providers.dart';
 import 'package:flumael/shared/providers/live_library_updates.dart';
+import 'package:flumael/shared/providers/track_selection.dart';
 import 'package:flumael/shared/services/error_reporter.dart';
 import 'package:flumael/shared/utils/breakpoints.dart';
 import 'package:flumael/shared/widgets/detail/detail_actions.dart';
@@ -25,8 +24,6 @@ import 'package:flumael/shared/widgets/detail/detail_words.dart';
 import 'package:flumael/shared/widgets/dialogs/error_dialog.dart';
 import 'package:flumael/shared/widgets/dialogs/rename_playlist_dialog.dart';
 import 'package:flumael/shared/widgets/flumael/app_message.dart';
-import 'package:flumael/shared/widgets/flumael/page_parts.dart';
-import 'package:flumael/shared/widgets/flumael/search_pill.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
 import 'package:flumael/shared/widgets/library/leaving_rows.dart';
 import 'package:flumael/shared/widgets/library/selectable_track_row.dart';
@@ -47,9 +44,10 @@ import 'package:flumael/views/library/utils/picks_tracks.dart';
 import 'package:flumael/views/library/utils/pin_gone.dart';
 import 'package:flumael/views/library/utils/put_back.dart';
 import 'package:flumael/views/library/utils/saved_copy.dart';
+import 'package:flumael/views/library/utils/song_order.dart';
 import 'package:flumael/views/library/widgets/download_questions.dart';
 import 'package:flumael/views/library/widgets/reorderable_track_list.dart';
-import 'package:flumael/views/library/widgets/selection_actions.dart';
+import 'package:flumael/views/library/widgets/song_look_bar.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart'
@@ -85,13 +83,8 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage>
   /// The last entry of all while it folds: the list is not empty before.
   List<MediaEntity> _last = const [];
 
-  /// From how many songs on there is a field to find one.
-  static const int _findOver = 50;
-
   final TextEditingController _find = TextEditingController();
-
-  /// What is looked for, as [foldedName] writes it; empty for nothing.
-  String _wanted = '';
+  final SongLook _look = SongLook();
 
   /// Drops the list kept for the next time, also once the page is closed.
   late final VoidCallback _forget;
@@ -117,7 +110,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage>
       isLastPageCheck: (_) => true,
       fetchPage: (_) async {
         final tracks = await _read();
-        followPicks(tracks);
+        followPicks(_look.of(tracks));
         return _tracks = tracks;
       },
     );
@@ -133,7 +126,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage>
         const keys = ReorderableTrackList.keysOf;
         if (!listEquals(keys(tracks), keys(_tracks))) _leaving.nextAtOnce();
         _tracks = tracks;
-        followPicks(tracks);
+        followPicks(_look.of(tracks));
         _pager.replaceItems(tracks);
       },
     )..listen(ref);
@@ -173,7 +166,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage>
           ? _tracks
           : const [];
       _tracks = left;
-      followPicks(left);
+      followPicks(_look.of(left));
       _pager.replaceItems(left);
     }
     ref.invalidate(serverItemProvider(widget.id));
@@ -234,6 +227,22 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage>
     );
   }
 
+  @override
+  Future<Iterable<(int, MediaEntity)>> everySong() async =>
+      savedCopy ? const [] : _look.found(_look.of(_tracks));
+
+  @override
+  PickRemoval? get removal =>
+      (ref.read(playlistEntityProvider(widget.id)).value ?? widget.playlist)
+              ?.smart ??
+          false
+      ? null
+      : (
+          label: AppLocalizations.of(context).menuRemoveFromPlaylist,
+          icon: AppIcons.playlist_remove,
+          run: (tracks) => unawaited(_takeOut(tracks)),
+        );
+
   Future<void> _takeOut(List<MediaEntity> picked) async {
     final l10n = AppLocalizations.of(context);
     try {
@@ -257,20 +266,18 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage>
   }
 
   void _onFind(String words) {
-    // A line of signs alone looks for nothing.
-    final wanted = words.trim().isEmpty ? '' : foldedName(words);
-    if (wanted == _wanted) return;
+    if (!_look.look(words)) return;
     // Rows that are not shown have not left.
     _leaving.nextAtOnce();
-    setState(() => _wanted = wanted);
+    setState(() {});
   }
 
-  static bool _matches(MediaEntity t, String wanted) => [
-    t.name,
-    ...t.artistNames,
-    ?t.artist,
-    ?t.album,
-  ].any((words) => foldedName(words).contains(wanted));
+  void _onOrder(SongOrder order) {
+    if (order == _look.order) return;
+    _leaving.nextAtOnce();
+    setState(() => _look.order = order);
+    followPicks(_look.of(_tracks));
+  }
 
   Future<List<MediaEntity>> _read({bool orSaved = true}) {
     final tracks = playlistTracksProvider(widget.id);
@@ -317,8 +324,8 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage>
         MediaEntity(id: widget.id, name: '', type: MediaItemType.playlist);
     // A room host's playlist is read only.
     final host = watchHostLibrary(context, ref) != null;
-    final tracks = _tracks.isEmpty ? null : _tracks;
-    final picking = watchPicking() && !host;
+    // Play and Shuffle follow what is seen.
+    final tracks = _tracks.isEmpty ? null : _look.of(_tracks);
     final gone = watchPinGone(context, ref, entity, details);
 
     final linkAlign = context.isWide ? null : TextAlign.center;
@@ -336,7 +343,7 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage>
         tracks: tracks?.length,
         duration: totalDuration(_tracks),
       ),
-      links: entity.smart
+      note: entity.smart
           ? Text(
               M3u.isFile(widget.id)
                   ? l10n.playlistFromFile
@@ -363,24 +370,16 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage>
         onPlaylistDeleted: _deleted,
       ),
       onRefresh: _refresh,
-      foot: picking
-          ? SelectionActions(onRemove: entity.smart ? null : _takeOut)
-          : null,
       slivers: gone != null
           ? [gone]
           : [
-              if (_tracks.length > _findOver || _wanted.isNotEmpty)
-                PageSliver(
-                  child: Padding(
-                    padding: const EdgeInsets.only(
-                      bottom: FlumaelTokens.itemGap,
-                    ),
-                    child: SearchPill(
-                      controller: _find,
-                      hint: l10n.playlistFind(entity.name),
-                      onChanged: _onFind,
-                    ),
-                  ),
+              if (_look.shownFor(_tracks))
+                SongLookBar(
+                  controller: _find,
+                  name: entity.name,
+                  look: _look,
+                  onFind: _onFind,
+                  onOrder: _onOrder,
                 ),
               ValueListenableBuilder<isp.PagingState<int, MediaEntity>>(
                 valueListenable: _pager.raw,
@@ -398,9 +397,9 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage>
                     actionLabel: l10n.libraryAddTracks,
                   ),
                   onRetry: _reload,
-                  builder: (context) => _wanted.isEmpty
+                  builder: (context) => _look.plain
                       ? _rows(entity, state.items, host: host)
-                      : _found(entity, state.items, host: host),
+                      : _found(entity, _look.of(state.items), host: host),
                 ),
               ),
             ],
@@ -467,19 +466,16 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage>
     );
   }
 
-  /// The songs that match what is looked for, in their order, which cannot be
-  /// changed meanwhile. One that is pressed plays the playlist from there.
+  /// The songs that match what is looked for, in the order chosen, which cannot
+  /// be changed by hand meanwhile. One that is pressed plays the playlist from there.
   Widget _found(
     MediaEntity playlist,
     List<MediaEntity> tracks, {
     required bool host,
   }) {
-    final found = [
-      for (final (i, t) in tracks.indexed)
-        if (_matches(t, _wanted)) (i, t),
-    ];
+    final found = _look.found(tracks);
     if (found.isEmpty) {
-      return SliverToBoxAdapter(
+      return SliverPageMessage(
         child: PageMessage(
           icon: AppIcons.search,
           title: AppLocalizations.of(
@@ -521,7 +517,10 @@ class _PlaylistPageState extends ConsumerState<PlaylistPage>
   }) {
     final track = tracks[i];
     if (host) {
-      return TrackRow(track: track, place: place, onTap: onPlay);
+      return HostTrackDrag(
+        track: track,
+        child: TrackRow(track: track, place: place, onTap: onPlay),
+      );
     }
     return SelectableTrackRow(
       track: track,

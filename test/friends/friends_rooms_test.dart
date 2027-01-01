@@ -16,11 +16,13 @@ import 'package:flumael/infrastructure/models/media_entity.dart';
 import 'package:flumael/infrastructure/music_service_controller/providers/music_service_provider.dart';
 import 'package:flumael/infrastructure/room/room_client.dart';
 import 'package:flumael/infrastructure/room/room_identity.dart';
+import 'package:flumael/infrastructure/room/room_protocol.dart';
 import 'package:flumael/player/audio/core/playback_service.dart';
 import 'package:flumael/player/audio/models/playable_track.dart';
 import 'package:flumael/player/audio/models/playback_snapshot.dart';
 import 'package:flumael/player/audio/providers/player_state_providers.dart';
 import 'package:flumael/player/friends/friends_controller.dart';
+import 'package:flumael/player/friends/sharing_rules.dart';
 import 'package:flumael/player/room/room_guest.dart';
 import 'package:flumael/player/room/room_host.dart';
 import 'package:flumael/player/room/room_settings.dart';
@@ -217,6 +219,113 @@ void main() {
     await _until(() => sara.ctl.nodePort > 0 && alex.ctl.nodePort > 0);
     await befriend(sara, alex);
     expect(alex.st.data.ended, isEmpty);
+  });
+
+  group('blocked', () {
+    BlockedPerson as(_Device d, String name) => BlockedPerson(
+      id: d.id.id,
+      name: name,
+      color: 1,
+      device: 'iPhone',
+      atMs: 1000,
+    );
+
+    test('a friend is not told until they are unblocked', () async {
+      final alex = await device('Alex');
+      final sara = await device('Sara');
+      await befriend(alex, sara);
+      await alex.c
+          .read(roomSettingsControllerProvider.notifier)
+          .remember(
+            RememberedDevice(
+              id: sara.id.id,
+              name: 'Sara',
+              color: 1,
+              permissions: RoomPermissions.listenOnly,
+            ),
+          );
+      alex.ctl.setCanJoinWithoutAsking(sara.id.id, true);
+      expect(alex.ctl.admitsToRoom(sara.id.id), isTrue);
+
+      alex.ctl.block(as(sara, 'Sara'));
+      expect(alex.st.friends, isEmpty);
+      expect(alex.ctl.admitsToRoom(sara.id.id), isFalse);
+      expect(
+        alex.c
+            .read(roomSettingsControllerProvider)
+            .rememberedDevice(sara.id.id),
+        isNull,
+      );
+      await _until(() => sara.st.online.isEmpty, what: 'the link to close');
+
+      // They come back, and find nobody: still a friend to them.
+      final at = RoomAddress('127.0.0.1', alex.ctl.nodePort);
+      final node = FriendNode(identity: sara.id, onLink: (_) {});
+      await node.start(port: 0);
+      addTearDown(node.stop);
+      final link = (await node.connect(at))!;
+      final heard = <String>[];
+      link.messages.listen((m) => heard.add(m.type));
+      link.send('hi', {'n': 'Sara', 'friend': true});
+      await link.closed.timeout(const Duration(seconds: 3));
+      expect(heard, isEmpty);
+      expect(sara.st.data.friend(alex.id.id), isNotNull);
+
+      // It is on disk, and holds after a restart.
+      await alex.ctl.flush();
+      final kept = await FriendStore(File('${dir.path}/Alex.json')).load();
+      expect(kept.blocked, [as(sara, 'Sara')]);
+
+      alex.ctl.unblock(sara.id.id);
+      expect(alex.st.friends, isEmpty, reason: 'not friends again by itself');
+      final again = (await node.connect(at))!;
+      final told = <String>[];
+      again.messages.listen((m) => told.add(m.type));
+      again.send('hi', {'n': 'Sara', 'friend': true});
+      await _until(() => told.contains('unfriend'), what: 'the end of it');
+    });
+
+    test('whoever asks stays waiting, and asks for nothing', () async {
+      final alex = await device('Alex');
+      final sara = await device('Sara');
+      await _until(() => alex.ctl.nodePort > 0 && sara.ctl.nodePort > 0);
+      final at = RoomAddress('127.0.0.1', alex.ctl.nodePort);
+      await sara.ctl.sendRequest(at);
+      await _until(() => alex.st.data.incoming.isNotEmpty, what: 'the request');
+
+      alex.ctl.block(as(sara, 'Sara'));
+      expect(alex.st.data.incoming, isEmpty);
+      await sara.ctl.sendRequest(at);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(alex.st.data.incoming, isEmpty);
+      expect(sara.st.data.outgoing, hasLength(1), reason: 'no answer came');
+
+      // Nor is somebody blocked asked by mistake.
+      final link = await alex.ctl.sendRequest(
+        RoomAddress('127.0.0.1', sara.ctl.nodePort),
+      );
+      expect(link?.peerId, sara.id.id);
+      expect(alex.st.data.outgoing, isEmpty);
+
+      alex.ctl.unblock(sara.id.id);
+      await sara.ctl.sendRequest(at);
+      await _until(() => alex.st.data.incoming.isNotEmpty, what: 'a new one');
+    });
+  });
+
+  test('until the rules are accepted Friends stays off', () async {
+    await prefs.remove(SharingRules.prefKey);
+    final alex = await device('Alex');
+    await _until(() => alex.st.loaded);
+    expect(alex.st.settings.enabled, isFalse);
+    await alex.ctl.updateSettings(friendsOn);
+    expect(alex.st.settings.enabled, isFalse);
+    expect(alex.ctl.nodePort, 0);
+
+    alex.c.read(sharingRulesProvider.notifier).accept();
+    await alex.ctl.updateSettings(friendsOn);
+    expect(alex.ctl.nodePort, greaterThan(0));
+    expect(prefs.getBool(SharingRules.prefKey), isTrue);
   });
 
   test('a stranger who claims a friendship is told nothing', () async {

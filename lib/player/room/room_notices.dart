@@ -75,6 +75,12 @@ enum RoomNoticeKind {
   /// cannot play it.
   ownTracksInRoom,
 
+  /// The track the host plays cannot be opened from its device.
+  trackRefused,
+
+  /// The room's track does not arrive in time to be heard.
+  trackLate,
+
   /// Room mode: tracks of the host's library went into the room's queue
   /// ([RoomNotice.count] of them; [RoomNotice.next]: after the one
   /// playing).

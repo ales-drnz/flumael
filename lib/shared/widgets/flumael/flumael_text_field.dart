@@ -1,11 +1,11 @@
 import 'package:flumael/l10n/app_localizations.dart';
+import 'package:flumael/shared/widgets/flumael/field_decoration.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
-import 'package:flumael/theme/flumael_motion.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The app's text field: the label above, the field a filled box at least
+/// The app's text field, Material's own: the label above, the field a filled box at least
 /// [FlumaelTokens.controlXL] tall (it grows with the text size), a 2 pt
 /// border while focused and a danger one with the error under it. An optional
 /// button beside it (a folder picker) and help text below.
@@ -63,16 +63,7 @@ class _FlumaelTextFieldState extends State<FlumaelTextField> {
   late bool _hidden = widget.obscure;
 
   @override
-  void initState() {
-    super.initState();
-    _focus.addListener(_onFocus);
-  }
-
-  void _onFocus() => setState(() {});
-
-  @override
   void dispose() {
-    _focus.removeListener(_onFocus);
     if (widget.focusNode == null) _focus.dispose();
     super.dispose();
   }
@@ -81,11 +72,11 @@ class _FlumaelTextFieldState extends State<FlumaelTextField> {
   Widget build(BuildContext context) {
     final t = FlumaelTokens.of(context);
     final l10n = AppLocalizations.of(context);
-    final ring = widget.error != null
-        ? t.danger
-        : _focus.hasFocus
-        ? t.primary
-        : Colors.transparent;
+    final rest = widget.error != null ? t.danger : Colors.transparent;
+    OutlineInputBorder line(Color color) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(FlumaelTokens.radiusControl),
+      borderSide: BorderSide(color: color, width: 2),
+    );
     final ink = widget.enabled ? t.ink : t.inkDisabled;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -103,52 +94,61 @@ class _FlumaelTextFieldState extends State<FlumaelTextField> {
         Row(
           children: [
             Expanded(
-              child: AnimatedContainer(
-                duration: FlumaelMotion.state,
-                constraints: const BoxConstraints(
-                  minHeight: FlumaelTokens.controlXL,
-                ),
-                // With the line round it, a button at the end is 8 from every side.
-                padding: const EdgeInsets.only(left: 16, right: 6),
-                decoration: BoxDecoration(
-                  color: t.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(
-                    FlumaelTokens.controlXL / 2,
-                  ),
-                  border: Border.all(color: ring, width: 2),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: MergeSemantics(
-                        child: Semantics(
-                          label: widget.label,
-                          child: TextField(
-                            controller: widget.controller,
-                            focusNode: _focus,
-                            enabled: widget.enabled,
-                            obscureText: _hidden,
-                            readOnly: widget.readOnly,
-                            autofocus: widget.autofocus,
-                            keyboardType: widget.keyboardType,
-                            textInputAction: widget.textInputAction,
-                            onSubmitted: widget.onSubmitted,
-                            onChanged: widget.onChanged,
-                            autofillHints: widget.autofillHints,
-                            autocorrect: false,
-                            enableSuggestions: !widget.obscure,
-                            cursorColor: t.ink,
-                            style: FlumaelTokens.bodyL(color: ink),
-                            decoration: InputDecoration.collapsed(
-                              hintText: widget.placeholder,
-                              hintStyle: FlumaelTokens.bodyL(color: t.inkMuted),
+              child: Stack(
+                alignment: AlignmentDirectional.centerEnd,
+                children: [
+                  MergeSemantics(
+                    child: Semantics(
+                      label: widget.label,
+                      child: TextField(
+                        controller: widget.controller,
+                        focusNode: _focus,
+                        enabled: widget.enabled,
+                        obscureText: _hidden,
+                        readOnly: widget.readOnly,
+                        autofocus: widget.autofocus,
+                        keyboardType: widget.keyboardType,
+                        textInputAction: widget.textInputAction,
+                        onSubmitted: widget.onSubmitted,
+                        onChanged: widget.onChanged,
+                        autofillHints: widget.autofillHints,
+                        autocorrect: false,
+                        enableSuggestions: !widget.obscure,
+                        cursorColor: t.ink,
+                        style: FlumaelTokens.bodyL(color: ink),
+                        decoration:
+                            boxedField(
+                              context,
+                              style: FlumaelTokens.bodyL(color: ink),
+                              height: FlumaelTokens.controlXL,
+                              hint: widget.placeholder,
+                              hintColor: t.inkMuted,
+                              start: 16,
+                            ).copyWith(
+                              filled: true,
+                              fillColor: t.surfaceContainerHighest,
+                              border: line(Colors.transparent),
+                              enabledBorder: line(rest),
+                              disabledBorder: line(rest),
+                              focusedBorder: line(
+                                widget.error != null ? t.danger : t.primary,
+                              ),
+                              // The room of the button over its end.
+                              suffixIcon: widget.obscure
+                                  ? const SizedBox(
+                                      width: FlumaelTokens.controlXL,
+                                    )
+                                  : null,
+                              suffixIconConstraints: const BoxConstraints(),
                             ),
-                          ),
-                        ),
                       ),
                     ),
-                    if (widget.obscure)
-                      FlumaelIconButton(
+                  ),
+                  // Beside the field for a screen reader, not a part of it.
+                  if (widget.obscure)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 8),
+                      child: FlumaelIconButton(
                         tooltip: _hidden
                             ? l10n.settingsServersShowPassword
                             : l10n.settingsServersHidePassword,
@@ -159,8 +159,8 @@ class _FlumaelTextFieldState extends State<FlumaelTextField> {
                             ? AppIcons.visibility
                             : AppIcons.visibility_off,
                       ),
-                  ],
-                ),
+                    ),
+                ],
               ),
             ),
             if (widget.trailing != null) ...[

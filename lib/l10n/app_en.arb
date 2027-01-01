@@ -251,6 +251,103 @@
   "@settingsAppearanceTitle": {
     "description": "Settings destination covering theme, colour and styles."
   },
+  "settingsGroupListening": "Listening",
+  "@settingsGroupListening": {
+    "description": "Heading in the list of settings on a phone, over the quality and the sound"
+  },
+  "settingsGroupSpace": "Storage and friends",
+  "@settingsGroupSpace": {
+    "description": "Heading in the list of settings on a phone, over the storage and the sharing"
+  },
+  "settingsGroupApp": "App",
+  "@settingsGroupApp": {
+    "description": "Heading in the list of settings on a phone, over the look, the Home page, the notifications and the information about the app"
+  },
+  "settingsQualityTitle": "Quality and lyrics",
+  "@settingsQualityTitle": {
+    "description": "Settings on a phone: the page of the streaming quality and the lyrics, and its row"
+  },
+  "settingsQualityNow": "{wifi} on Wi-Fi, {mobile} on mobile data",
+  "@settingsQualityNow": {
+    "description": "Under the row of the quality: what is chosen, such as \"Max on Wi-Fi, 320 on mobile data\"",
+    "placeholders": {
+      "wifi": {
+        "type": "String"
+      },
+      "mobile": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsLookTitle": "Look and language",
+  "@settingsLookTitle": {
+    "description": "Settings on a phone: the page of the theme and the language, and its row"
+  },
+  "settingsLookNow": "{theme, select, light{Light theme} dark{Dark theme} other{System theme}}, {language}",
+  "@settingsLookNow": {
+    "description": "Under the row of the look: the theme and the language in use",
+    "placeholders": {
+      "theme": {
+        "type": "String"
+      },
+      "language": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsStorageNow": "{size} used",
+  "@settingsStorageNow": {
+    "description": "Under the row of the storage: what the app takes on the device",
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsHomeNow": "{count, plural, =0{No section} =1{1 section} other{{count} sections}}",
+  "@settingsHomeNow": {
+    "description": "Under the row of the Home page: how many sections it shows",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsFriendsNow": "{on, select, yes{Friends on} other{Friends off}}",
+  "@settingsFriendsNow": {
+    "description": "Under the row of the sharing: whether friends see what is played",
+    "placeholders": {
+      "on": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsDiscordNow": "{on, select, yes{Discord on} other{Discord off}}",
+  "@settingsDiscordNow": {
+    "description": "Under the row of the sharing, after the friends: whether Discord shows what is played",
+    "placeholders": {
+      "on": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsNotificationsNow": "{state, select, on{On} missing{The system has not allowed them} other{Off}}",
+  "@settingsNotificationsNow": {
+    "description": "Under the row of the notifications: whether they arrive",
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsAboutNow": "Version, guide and privacy",
+  "@settingsAboutNow": {
+    "description": "Under the row of the information about the app: what its page holds"
+  },
+  "settingsNoServerNow": "None in use",
+  "@settingsNoServerNow": {
+    "description": "Under the row of the server, while none of those added is in use"
+  },
   "settingsPlaybackTitle": "Playback",
   "@settingsPlaybackTitle": {
     "description": "Settings destination covering streaming quality and audio."
@@ -409,11 +506,11 @@
   "@settingsInfoPageFailed": {
     "description": "Title of the error when no browser opened."
   },
-  "privacyNothing": "Nothing is collected",
+  "privacyNothing": "Nothing goes to the author",
   "@privacyNothing": {
     "description": "Privacy in short, one of four."
   },
-  "privacyNothingHint": "No account, no statistics, no advertising",
+  "privacyNothingHint": "No Flumael account, no advertising",
   "@privacyNothingHint": {
     "description": "Under privacyNothing."
   },
@@ -445,6 +542,10 @@
   "@privacyFull": {
     "description": "Row that opens the whole privacy text."
   },
+  "privacyOnline": "Privacy policy on the web",
+  "@privacyOnline": {
+    "description": "Row that opens the privacy policy in the browser."
+  },
   "settingsInfoCopyright": "Copyright © 2026 Alessandro Di Ronza",
   "@settingsInfoCopyright": {
     "description": "Copyright line at the bottom of the About page."
@@ -468,6 +569,30 @@
   "homeLoadFailedMessage": "The server isn't responding. Check the connection and try again.",
   "@homeLoadFailedMessage": {
     "description": "Message of Home's error state, under homeLoadFailedTitle, above a Retry button."
+  },
+  "homeNoMusicTitle": "No music here yet",
+  "@homeNoMusicTitle": {
+    "description": "Title of Home when the server in use has no music."
+  },
+  "homeNoMusicMessage": "Once there is some, you'll find it here",
+  "@homeNoMusicMessage": {
+    "description": "Under homeNoMusicTitle. No full stop."
+  },
+  "homeChangeLibrary": "Change library",
+  "@homeChangeLibrary": {
+    "description": "Second button under homeNoMusicTitle: chooses another library of the server in use."
+  },
+  "homeAllHiddenTitle": "You've hidden every section",
+  "@homeAllHiddenTitle": {
+    "description": "Title of Home when the user turned all its sections off."
+  },
+  "homeNothingTitle": "Nothing to show yet",
+  "@homeNothingTitle": {
+    "description": "Title of Home when the sections the user kept are all empty, but there is music."
+  },
+  "homeChooseSections": "Choose what to show",
+  "@homeChooseSections": {
+    "description": "Button on a Home with nothing on it: opens the settings of Home's sections."
   },
   "searchFailedTitle": "Search failed",
   "@searchFailedTitle": {
@@ -494,6 +619,10 @@
         "type": "String"
       }
     }
+  },
+  "searchNoResultsHint": "Check how it's spelt",
+  "@searchNoResultsHint": {
+    "description": "Under searchNoResultsMessage, above the last searches. No full stop."
   },
   "searchBestMatch": "Best match",
   "@searchBestMatch": {
@@ -589,6 +718,18 @@
   "@libraryCreatePlaylist": {
     "description": "Tooltip of the add button on the Playlists screen and title of the create-playlist dialog."
   },
+  "libraryNoPlaylists": "No playlists",
+  "@libraryNoPlaylists": {
+    "description": "Title in the Library's Playlists when the user has made none."
+  },
+  "libraryNoPlaylistsMessage": "Make one with the songs you want",
+  "@libraryNoPlaylistsMessage": {
+    "description": "Under libraryNoPlaylists. No full stop."
+  },
+  "libraryNewPlaylist": "New playlist",
+  "@libraryNewPlaylist": {
+    "description": "Button under libraryNoPlaylists: opens the create-playlist dialog."
+  },
   "libraryPlaylistNameHint": "Playlist name",
   "@libraryPlaylistNameHint": {
     "description": "Hint text of the name field in the create- and rename-playlist dialogs."
@@ -601,6 +742,24 @@
         "type": "int"
       }
     }
+  },
+  "settingsQualityUse": "{quality}, up to {size} an hour",
+  "@settingsQualityUse": {
+    "description": "What a streaming or download quality uses at most in an hour of music.",
+    "placeholders": {
+      "quality": {
+        "type": "String",
+        "example": "320 kbps"
+      },
+      "size": {
+        "type": "String",
+        "example": "145 MB"
+      }
+    }
+  },
+  "settingsQualityAsIs": "The file as it is, not converted",
+  "@settingsQualityAsIs": {
+    "description": "What the Max quality does."
   },
   "settingsPlaybackDownloadQualityTitle": "Download quality",
   "@settingsPlaybackDownloadQualityTitle": {
@@ -659,6 +818,31 @@
   "settingsPlaybackLyricsTranslationSubtitle": "For lyrics that include a translation",
   "@settingsPlaybackLyricsTranslationSubtitle": {
     "description": "Subtitle of the lyrics translation row: a monolingual file looks the same whatever is chosen."
+  },
+  "lyricsShiftTitle": "Move the lyrics",
+  "@lyricsShiftTitle": {
+    "description": "Button over the synced lyrics, and the heading of its card: shows them earlier or later."
+  },
+  "lyricsShiftEarlier": "Earlier",
+  "@lyricsShiftEarlier": {
+    "description": "Tooltip of the minus that shows the lyrics half a second earlier."
+  },
+  "lyricsShiftLater": "Later",
+  "@lyricsShiftLater": {
+    "description": "Tooltip of the plus that shows the lyrics half a second later."
+  },
+  "lyricsShiftBy": "{seconds} s",
+  "@lyricsShiftBy": {
+    "description": "How much later the lyrics are shown, in seconds, with its sign: +0.5 s.",
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "lyricsShiftNote": "For this song, on this device",
+  "@lyricsShiftNote": {
+    "description": "Under the figure of lyricsShiftTitle."
   },
   "lyricsTranslationHidden": "Hidden",
   "@lyricsTranslationHidden": {
@@ -1066,13 +1250,37 @@
   "@menuSortRandom": {
     "description": "Library sort option: shuffled order."
   },
-  "menuOrderAscending": "Ascending",
-  "@menuOrderAscending": {
-    "description": "Sort direction: smallest or earliest first."
+  "menuOrderFromA": "From A to Z",
+  "@menuOrderFromA": {
+    "description": "Sort direction, for names."
   },
-  "menuOrderDescending": "Descending",
-  "@menuOrderDescending": {
-    "description": "Sort direction: largest or latest first."
+  "menuOrderFromZ": "From Z to A",
+  "@menuOrderFromZ": {
+    "description": "Sort direction, for names."
+  },
+  "menuOrderNewest": "Newest first",
+  "@menuOrderNewest": {
+    "description": "Sort direction, for a year or the day something was added."
+  },
+  "menuOrderOldest": "Oldest first",
+  "@menuOrderOldest": {
+    "description": "Sort direction, for a year or the day something was added."
+  },
+  "menuOrderMostPlayed": "Most played first",
+  "@menuOrderMostPlayed": {
+    "description": "Sort direction, for how many times something was played."
+  },
+  "menuOrderLeastPlayed": "Least played first",
+  "@menuOrderLeastPlayed": {
+    "description": "Sort direction, for how many times something was played."
+  },
+  "menuOrderLastPlayed": "Latest play first",
+  "@menuOrderLastPlayed": {
+    "description": "Sort direction, for when something was last played."
+  },
+  "menuOrderLongUnplayed": "Longest ago first",
+  "@menuOrderLongUnplayed": {
+    "description": "Sort direction, for when something was last played."
   },
   "menuMoreOptionsFor": "More options for {name}",
   "@menuMoreOptionsFor": {
@@ -1235,6 +1443,45 @@
       }
     }
   },
+  "removeDownloadNoneGoes": "“{name}” will leave your downloads.",
+  "@removeDownloadNoneGoes": {
+    "description": "Remove-download confirmation for an album or a playlist whose songs all stay, since another download has them.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "removeDownloadKept": "{count, plural, =1{1 song stays here} other{{count} songs stay here}}",
+  "@removeDownloadKept": {
+    "description": "Remove-download confirmation: how many of its songs stay on this device; under it, which other download has them.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "removeDownloadMissing": "{count, plural, =1{It goes from your other downloads too} other{They go from your other downloads too}}",
+  "@removeDownloadMissing": {
+    "description": "Remove-download confirmation: its songs are here because of other downloads, which lose them; under it, which.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "removeDownloadAlsoIn": "{others, plural, =0{Also in “{name}”} =1{Also in “{name}” and in 1 more download} other{Also in “{name}” and in {others} more downloads}}",
+  "@removeDownloadAlsoIn": {
+    "description": "Remove-download confirmation: a downloaded album or playlist that has the same songs, and how many more do.",
+    "placeholders": {
+      "others": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "removeDownloadSong": "“{name}” will be removed from this device.",
   "@removeDownloadSong": {
     "description": "Remove-download confirmation, first sentence, for one song.",
@@ -1373,38 +1620,6 @@
   "@commonComposer": {
     "description": "Metadata tag label for the composer."
   },
-  "dialogConversionsTitle": "Conversions",
-  "@dialogConversionsTitle": {
-    "description": "Title of the dialog explaining audio format conversions."
-  },
-  "dialogConversionsIntro": "The sound may be converted to suit your device or your settings.",
-  "@dialogConversionsIntro": {
-    "description": "Opening line of the conversions help dialog."
-  },
-  "dialogConversionApplied": "Applied",
-  "@dialogConversionApplied": {
-    "description": "Heading for conversions that did what the user asked for."
-  },
-  "dialogConversionAppliedDesc": "The value chosen in the settings is in use.",
-  "@dialogConversionAppliedDesc": {
-    "description": "Explanation under the Applied heading in the conversions dialog."
-  },
-  "dialogConversionAutoConverted": "Converted automatically",
-  "@dialogConversionAutoConverted": {
-    "description": "Heading for conversions the engine chose on its own."
-  },
-  "dialogConversionAutoConvertedDesc": "The sound was adapted to what the device supports.",
-  "@dialogConversionAutoConvertedDesc": {
-    "description": "Explanation under the Auto converted heading in the conversions dialog."
-  },
-  "dialogConversionNotSupported": "Not supported",
-  "@dialogConversionNotSupported": {
-    "description": "Heading for conversions the hardware refused."
-  },
-  "dialogConversionNotSupportedDesc": "The device doesn't support the value chosen in the settings.",
-  "@dialogConversionNotSupportedDesc": {
-    "description": "Explanation under the Not supported heading in the conversions dialog."
-  },
   "dialogAdvancedSettings": "Output settings",
   "@dialogAdvancedSettings": {
     "description": "Button in the conversions dialog that opens the advanced playback settings page."
@@ -1465,6 +1680,22 @@
   "@playerWaitingForNetwork": {
     "description": "In the player, in place of the artist or between the two times of its bar, while the music holds until the network is back. Short."
   },
+  "playerGaveUpTitle": "The music has stopped",
+  "@playerGaveUpTitle": {
+    "description": "Title of the message shown when the player stopped trying to reach the server and paused."
+  },
+  "playerGaveUpMessage": "The server did not answer for five minutes. Check the network, then try again.",
+  "@playerGaveUpMessage": {
+    "description": "Under playerGaveUpTitle, over a button that tries again from the same point of the song."
+  },
+  "playerNotOpenedTitle": "The song couldn't be played",
+  "@playerNotOpenedTitle": {
+    "description": "Title of the message shown when Play was pressed and the song did not open, so that nothing plays."
+  },
+  "playerNotOpenedMessage": "It didn't open. If it is in a folder on this device, check under Server, in the settings, whether the folder has to be chosen again.",
+  "@playerNotOpenedMessage": {
+    "description": "Under playerNotOpenedTitle, over a button that tries again. The state it points to is settingsServersChooseAgain."
+  },
   "queueReplaced": "Your queue was replaced",
   "@queueReplaced": {
     "description": "Message, with an Undo button, after Play put other songs in the place of a queue the user had made up by hand."
@@ -1502,7 +1733,7 @@
   "@trackInfoTrackSection": {
     "description": "Section title: the track's tags (artist, album, year…)."
   },
-  "trackInfoAboutConversions": "About conversions",
+  "trackInfoAboutConversions": "Why the sound changes",
   "@trackInfoAboutConversions": {
     "description": "Button/tooltip that opens the explanation of the conversion badges."
   },
@@ -1521,6 +1752,46 @@
   "trackInfoPlaybackGroup": "Playback",
   "@trackInfoPlaybackGroup": {
     "description": "Group title in the track Info view: what happens to the sound while it plays."
+  },
+  "conversionTitle": "From the file to the output",
+  "@conversionTitle": {
+    "description": "Title of the sheet that says how the sound of the playing song changes from its file to the speakers."
+  },
+  "conversionFile": "File",
+  "@conversionFile": {
+    "description": "In the same sheet, over what the file is; beside it is the output."
+  },
+  "conversionRefused": "{value} is not supported",
+  "@conversionRefused": {
+    "description": "In the same sheet: the value chosen in the settings, such as 192 kHz, that the device refuses.",
+    "placeholders": {
+      "value": {
+        "type": "String",
+        "example": "192 kHz"
+      }
+    }
+  },
+  "conversionRefusedWhy": "You chose it in the settings, but this device uses {value}.",
+  "@conversionRefusedWhy": {
+    "description": "Under conversionRefused: what the device uses in its place.",
+    "placeholders": {
+      "value": {
+        "type": "String",
+        "example": "44.1 kHz"
+      }
+    }
+  },
+  "conversionServerWhy": "The file is over the quality you chose, so the server sends a lighter version.",
+  "@conversionServerWhy": {
+    "description": "In the same sheet: why the server converts the song."
+  },
+  "conversionOutputWhy": "Flumael adapted the sound to what this output takes. There is nothing to do.",
+  "@conversionOutputWhy": {
+    "description": "In the same sheet: why the sound was adapted to the device."
+  },
+  "conversionSetWhy": "You asked for it in the output settings.",
+  "@conversionSetWhy": {
+    "description": "In the same sheet: why the sound changes when a setting asks for it."
   },
   "trackInfoFileGroup": "File",
   "@trackInfoFileGroup": {
@@ -1741,7 +2012,7 @@
   "@settingsServersAddSource": {
     "description": "Server settings: heading over the four tiles that add a server of each type."
   },
-  "settingsServersNoneInUse": "No server in use. Pick one below with “Use”, or add a new one.",
+  "settingsServersNoneInUse": "No music in use. Choose one here.",
   "@settingsServersNoneInUse": {
     "description": "Shown in place of the active server card after Disconnect."
   },
@@ -1782,11 +2053,83 @@
   "@settingsServersRecheck": {
     "description": "App-bar action on the server settings: ping every server again."
   },
-  "settingsServersReachable": "Reachable",
+  "listenFrom": "Listen from",
+  "@listenFrom": {
+    "description": "Title of the page where one of the music libraries is chosen."
+  },
+  "listenMeanwhile": "Meanwhile, listen from",
+  "@listenMeanwhile": {
+    "description": "Title of the libraries that answer, while the one in use does not."
+  },
+  "listenAway": "Not answering",
+  "@listenAway": {
+    "description": "Title of the libraries whose server does not answer."
+  },
+  "listenDownloaded": "{songs}, always here",
+  "@listenDownloaded": {
+    "description": "Under the name of the downloads: how many songs, and that they need no server.",
+    "placeholders": {
+      "songs": {
+        "type": "String",
+        "example": "148 songs"
+      }
+    }
+  },
+  "listenSettingsOf": "Settings of {name}",
+  "@listenSettingsOf": {
+    "description": "In the menu of a music library: opens the page of its server.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Home server"
+      }
+    }
+  },
+  "settingsServersAway": "{name} is not answering",
+  "@settingsServersAway": {
+    "description": "Title of the page when the server in use does not answer.",
+    "placeholders": {
+      "name": {
+        "type": "String",
+        "example": "Home server"
+      }
+    }
+  },
+  "settingsServersAwayBody": "It may be off, or have another address.",
+  "@settingsServersAwayBody": {
+    "description": "Under the title, when the server in use does not answer."
+  },
+  "settingsServersAwayFolder": "Its folder isn't there now.",
+  "@settingsServersAwayFolder": {
+    "description": "Under the title, when the folder in use is not found."
+  },
+  "settingsServersNewAddress": "New address",
+  "@settingsServersNewAddress": {
+    "description": "Button: gives the server that does not answer another address."
+  },
+  "settingsServersReadToday": "Read today",
+  "@settingsServersReadToday": {
+    "description": "When the folder was last read; the time is under it."
+  },
+  "settingsServersReadYesterday": "Read yesterday",
+  "@settingsServersReadYesterday": {
+    "description": "When the folder was last read; the time is under it."
+  },
+  "settingsServersReadAt": "At {time}",
+  "@settingsServersReadAt": {
+    "description": "The time the folder was last read.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "21:40"
+      }
+    }
+  },
+  "settingsServersReachable": "Answering",
   "@settingsServersReachable": {
     "description": "Server status: it answered the last check."
   },
-  "settingsServersUnreachable": "Not reachable",
+  "settingsServersUnreachable": "Not answering",
   "@settingsServersUnreachable": {
     "description": "Server status: it did not answer the last check."
   },
@@ -1830,9 +2173,9 @@
       }
     }
   },
-  "settingsServersIndexedUnknown": "Already read",
-  "@settingsServersIndexedUnknown": {
-    "description": "A Samba/local library whose last indexing time is not known."
+  "settingsServersReadInPart": "Not all read yet",
+  "@settingsServersReadInPart": {
+    "description": "A Samba/local library no reading of which has come to its end."
   },
   "settingsServersScanning": "Looking for files…",
   "@settingsServersScanning": {
@@ -1842,7 +2185,7 @@
   "@settingsServersUpdating": {
     "description": "Title of a library's row while its files are read again."
   },
-  "settingsServersSongsRead": "{read} of {total} songs read",
+  "settingsServersSongsRead": "{read} of {total} songs",
   "@settingsServersSongsRead": {
     "description": "How far the reading of a library is, under settingsServersUpdating. Both are formatted numbers.",
     "placeholders": {
@@ -1857,33 +2200,6 @@
   "settingsServersFilesFound": "{count, plural, =1{1 found} other{{count} found}}",
   "@settingsServersFilesFound": {
     "description": "Indexing progress: audio files found so far.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "figureAlbums": "{count, plural, =1{album} other{albums}}",
-  "@figureAlbums": {
-    "description": "Label under a big figure (the number is shown separately, larger).",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "figureArtists": "{count, plural, =1{artist} other{artists}}",
-  "@figureArtists": {
-    "description": "Label under a big figure (the number is shown separately, larger).",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "figureSongs": "{count, plural, =1{song} other{songs}}",
-  "@figureSongs": {
-    "description": "Label under a big figure (the number is shown separately, larger).",
     "placeholders": {
       "count": {
         "type": "int"
@@ -2108,29 +2424,13 @@
   "@settingsPlaybackWifiTitle": {
     "description": "Streaming quality on Wi-Fi."
   },
-  "settingsPlaybackWifiSubtitle": "Highest quality when streaming",
-  "@settingsPlaybackWifiSubtitle": {
-    "description": "Description of the Wi-Fi quality ladder."
-  },
   "settingsPlaybackMobileTitle": "On mobile data",
   "@settingsPlaybackMobileTitle": {
     "description": "Streaming quality on mobile data."
   },
-  "settingsPlaybackMobileSubtitle": "A lower quality uses less data",
-  "@settingsPlaybackMobileSubtitle": {
-    "description": "Description of the mobile-data quality ladder."
-  },
-  "settingsPlaybackDownloadSubtitle": "For the songs saved on this device",
-  "@settingsPlaybackDownloadSubtitle": {
-    "description": "Description of the download quality ladder."
-  },
   "qualityMax": "Max",
   "@qualityMax": {
     "description": "Audio quality: the file as it is on the server, not transcoded. The last step of the quality ladder; as short as the numbers beside it."
-  },
-  "settingsPlaybackOriginalFootnote": "“Max” keeps the file as it is on the server, without converting it",
-  "@settingsPlaybackOriginalFootnote": {
-    "description": "Footnote under the quality group."
   },
   "settingsPlaybackTranscodingNote": "{name} plays files as they are. These options apply to Plex and Jellyfin.",
   "@settingsPlaybackTranscodingNote": {
@@ -2580,7 +2880,7 @@
   },
   "downloadsBrowseLibrary": "Browse the Library",
   "@downloadsBrowseLibrary": {
-    "description": "Button on an empty Downloads page that opens the Library."
+    "description": "Button on an empty Downloads page, and on a Profile with no listens, that opens the Library."
   },
   "downloadsNoSongs": "No downloaded songs",
   "@downloadsNoSongs": {
@@ -2622,6 +2922,22 @@
         "type": "int"
       }
     }
+  },
+  "songOrderOwn": "Playlist order",
+  "@songOrderOwn": {
+    "description": "The order of a playlist: its own."
+  },
+  "songOrderLastAdded": "Last added",
+  "@songOrderLastAdded": {
+    "description": "The order of the favourite songs: the last added first."
+  },
+  "songOrderAddedLast": "Added last",
+  "@songOrderAddedLast": {
+    "description": "The order of a playlist: its songs from the last one added."
+  },
+  "songOrderTitle": "Title",
+  "@songOrderTitle": {
+    "description": "The order of a playlist: by the title of its songs."
   },
   "playlistFind": "Search in “{name}”",
   "@playlistFind": {
@@ -2734,10 +3050,6 @@
   "roomRefusedCode": "Wrong code.",
   "@roomRefusedCode": {
     "description": "Join refused: code."
-  },
-  "roomRefusedBanned": "The host has blocked this device.",
-  "@roomRefusedBanned": {
-    "description": "Join refused: banned."
   },
   "roomRefusedTooMany": "Too many attempts. Try again in a minute.",
   "@roomRefusedTooMany": {
@@ -2925,10 +3237,6 @@
   "@roomPeopleTitle": {
     "description": "Heading."
   },
-  "roomNobodyYet": "Nobody yet.",
-  "@roomNobodyYet": {
-    "description": "Empty members list."
-  },
   "roomYou": "{name} (you)",
   "@roomYou": {
     "description": "This device's own row among the people of a room",
@@ -2961,10 +3269,6 @@
   "roomRemove": "Remove from the room",
   "@roomRemove": {
     "description": "Makes a person leave the room"
-  },
-  "roomRemoveAndBlock": "Block for this room",
-  "@roomRemoveAndBlock": {
-    "description": "Makes a person leave and keeps them out while the room is open"
   },
   "roomReconnecting": "Connection lost, reconnecting…",
   "@roomReconnecting": {
@@ -3119,6 +3423,28 @@
     "description": "Notice.",
     "placeholders": {
       "room": {
+        "type": "String"
+      }
+    }
+  },
+  "roomNoticeSilentTitle": "No sound from the room",
+  "@roomNoticeSilentTitle": {
+    "description": "Notice title, for a guest who hears nothing while the room plays."
+  },
+  "roomNoticeTrackRefused": "This song can't be opened from {host}'s device. Ask {host} to play another one.",
+  "@roomNoticeTrackRefused": {
+    "description": "Notice for a guest: the song in the room cannot be opened from the host's device.",
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "roomNoticeTrackLate": "This song is taking too long to arrive from {host}'s device. Check that both devices have a good Wi-Fi signal.",
+  "@roomNoticeTrackLate": {
+    "description": "Notice for a guest: the song's audio does not arrive from the host's device.",
+    "placeholders": {
+      "host": {
         "type": "String"
       }
     }
@@ -3468,6 +3794,18 @@
   "friendsCopyMyLink": "Copy your link",
   "@friendsCopyMyLink": {
     "description": "Button that copies this device's friend link, to send to someone"
+  },
+  "friendsShare": "Share",
+  "@friendsShare": {
+    "description": "Button on a phone, under the QR code of this device's friend link: opens the system's share sheet with it."
+  },
+  "friendsShareMyLink": "Share your link",
+  "@friendsShareMyLink": {
+    "description": "Button on a phone, where nothing near it says what is shared: opens the system's share sheet with this device's friend link."
+  },
+  "friendsQr": "QR code of your link",
+  "@friendsQr": {
+    "description": "What the picture is, to a screen reader."
   },
   "friendsAlreadyFriend": "Friend",
   "@friendsAlreadyFriend": {
@@ -3984,6 +4322,58 @@
   "@discordRepoButton": {
     "description": "Button on the Discord activity, to the project's page (at most 32 characters)"
   },
+  "wheelNotChosen": "Not chosen",
+  "@wheelNotChosen": {
+    "description": "What a screen reader says of a wheel that no value was chosen on"
+  },
+  "discordAboutTitle": "Turn on Discord?",
+  "@discordAboutTitle": {
+    "description": "Title of the sheet shown before Discord is turned on the first time"
+  },
+  "discordAboutBody": "Your profile will show what you are playing.",
+  "@discordAboutBody": {
+    "description": "Under discordAboutTitle, over a picture of the profile"
+  },
+  "discordAboutGets": "What Discord receives",
+  "@discordAboutGets": {
+    "description": "A row of the sheet"
+  },
+  "discordAboutGetsBody": "The song, artist and album, the kind of library, and statistics about how its software is used.",
+  "@discordAboutGetsBody": {
+    "description": "Under discordAboutGets"
+  },
+  "discordAboutBirth": "First, your date of birth",
+  "@discordAboutBirth": {
+    "description": "A row of the sheet: the date is asked in the next step. It must not hint at the age that is needed."
+  },
+  "discordAboutTurnOn": "Turn on",
+  "@discordAboutTurnOn": {
+    "description": "Button that turns Discord on, where no date is asked"
+  },
+  "discordBirthTitle": "When were you born?",
+  "@discordBirthTitle": {
+    "description": "Asked before Discord is turned on. It must not hint at the age that is needed."
+  },
+  "discordBirthBody": "It is checked on this device and not kept.",
+  "@discordBirthBody": {
+    "description": "Under discordBirthTitle. It must not hint at the age that is needed."
+  },
+  "discordBirthMonth": "Month",
+  "@discordBirthMonth": {
+    "description": "First line of the wheel for the month of birth"
+  },
+  "discordBirthYear": "Year",
+  "@discordBirthYear": {
+    "description": "First line of the wheel for the year of birth"
+  },
+  "discordTooYoungTitle": "Discord cannot be turned on",
+  "@discordTooYoungTitle": {
+    "description": "Shown to who is too young for Discord"
+  },
+  "discordTooYoungBody": "In Flumael, Discord is only for people aged 16 or over. Everything else works.",
+  "@discordTooYoungBody": {
+    "description": "Under discordTooYoungTitle"
+  },
   "settingsTabNotifications": "Notifications",
   "@settingsTabNotifications": {
     "description": "Settings tab"
@@ -4007,10 +4397,6 @@
   "notifyPermissionUnknown": "Not asked yet",
   "@notifyPermissionUnknown": {
     "description": "Permission state"
-  },
-  "notifyPermissionAsk": "Allow",
-  "@notifyPermissionAsk": {
-    "description": "Button asking the system permission"
   },
   "notifyTest": "Test",
   "@notifyTest": {
@@ -4044,17 +4430,9 @@
   "@notifyGroupGuestDesc": {
     "description": "What the notifications of a guest are."
   },
-  "notifyAskTitle": "Turn on notifications?",
+  "notifyAskTitle": "Flumael's notifications",
   "@notifyAskTitle": {
     "description": "Before the system asks for its permission."
-  },
-  "notifyAskBody": "Flumael tells you when someone wants to listen with you or asks to join your room, also while it is in the background.",
-  "@notifyAskBody": {
-    "description": "Why the notifications are worth allowing."
-  },
-  "notifyAskDownloads": "Flumael shows how far your downloads are while you do something else, with a button to stop them. It also tells you when someone wants to listen with you.",
-  "@notifyAskDownloads": {
-    "description": "Why the notifications are worth allowing, asked at the first long download."
   },
   "notifyAskLater": "Not now",
   "@notifyAskLater": {
@@ -4104,10 +4482,6 @@
       }
     }
   },
-  "profileCopyLink": "Copy your link",
-  "@profileCopyLink": {
-    "description": "Button: copies the friend link"
-  },
   "profilePictureChoose": "Choose picture",
   "@profilePictureChoose": {
     "description": "Button: picks a profile picture"
@@ -4150,24 +4524,6 @@
       }
     }
   },
-  "roomRemoveAndBlockConfirmTitle": "Block {name}?",
-  "@roomRemoveAndBlockConfirmTitle": {
-    "description": "Confirmation title",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "roomRemoveAndBlockConfirmBody": "{name} stops listening and can't come back while the room is open.",
-  "@roomRemoveAndBlockConfirmBody": {
-    "description": "Body of the remove-and-block confirmation.",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "roomHostLibrary": "The host's library",
   "@roomHostLibrary": {
     "description": "Add sheet subtitle while the host's name is not known yet."
@@ -4192,6 +4548,18 @@
         "type": "String"
       }
     }
+  },
+  "searchForgetFound": "Remove from recent searches",
+  "@searchForgetFound": {
+    "description": "In the menu of an item opened from a search."
+  },
+  "kindPlaylist": "Playlist",
+  "@kindPlaylist": {
+    "description": "What an item is, under its name."
+  },
+  "kindSong": "Song",
+  "@kindSong": {
+    "description": "What an item is, under its name."
   },
   "searchSuggestions": "Suggestions",
   "@searchSuggestions": {
@@ -4287,9 +4655,21 @@
   "@settingsServersFolderFailed": {
     "description": "Error shown when a local or shared folder cannot be opened."
   },
-  "settingsServersOtherSources": "Other sources",
-  "@settingsServersOtherSources": {
-    "description": "Heading over the servers that are not in use."
+  "settingsServersChooseAgain": "Folder to choose again",
+  "@settingsServersChooseAgain": {
+    "description": "State of a folder on a Mac, an iPhone or an iPad that the system opens only once the user has chosen it again, in the place of Reachable. The button beside it is settingsAddChooseFolder."
+  },
+  "settingsServersOtherFolder": "{name} is in {path}. To use another folder, change it on its page.",
+  "@settingsServersOtherFolder": {
+    "description": "Why a folder did not open, under settingsStorageFolderFailed: another one than the saved one was chosen.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "path": {
+        "type": "String"
+      }
+    }
   },
   "settingsAppearanceInterfaceSection": "Interface",
   "@settingsAppearanceInterfaceSection": {
@@ -4426,6 +4806,26 @@
   "roomHeldHere": "paused on this device",
   "@roomHeldHere": {
     "description": "After the number of people: this device is paused while the room plays on"
+  },
+  "inviteShowQr": "Show the QR code",
+  "@inviteShowQr": {
+    "description": "Tooltip of a round button: unfolds the QR code of an invite or of a friend link under it."
+  },
+  "roomShareInvite": "Share the invite",
+  "@roomShareInvite": {
+    "description": "Button on a phone: opens the system's share sheet with the room's invite link."
+  },
+  "roomCopyLink": "Copy link",
+  "@roomCopyLink": {
+    "description": "Button beside roomShareInvite: copies the invite link."
+  },
+  "roomQr": "QR code of the invite",
+  "@roomQr": {
+    "description": "What the picture is, to a screen reader."
+  },
+  "roomQrHint": "Point the other phone's camera at it",
+  "@roomQrHint": {
+    "description": "Under the QR code of a room's invite or of a friend link."
   },
   "roomCopyInviteLink": "Copy invite link",
   "@roomCopyInviteLink": {
@@ -4851,6 +5251,18 @@
       }
     }
   },
+  "recentListensTitle": "Recent listens",
+  "@recentListensTitle": {
+    "description": "In the profile, over the songs listened to last, and the title of their page."
+  },
+  "recentListensToday": "Today",
+  "@recentListensToday": {
+    "description": "Over the songs listened to today."
+  },
+  "recentListensYesterday": "Yesterday",
+  "@recentListensYesterday": {
+    "description": "Over the songs listened to yesterday."
+  },
   "profileTopArtists": "Most played artists",
   "@profileTopArtists": {
     "description": "Section of the profile"
@@ -5020,7 +5432,7 @@
   "@privacyTitle": {
     "description": "Title of the privacy words on the About page."
   },
-  "privacyBody": "Flumael collects nothing and sends nothing to its author: no account, no statistics, no advertising.\n\nIt connects to the servers you add with the sign-in details you enter, which stay in this device's keychain. Signing in to Plex goes through plex.tv. While you add a network folder or a Jellyfin server, the app asks the local network which ones are there. The question says nothing about you. Your listening history, your Library, playlists and downloads stay on this device; your server is also told what you play. A backup you make of an iPhone, an iPad or a Mac holds the history, the playlists and the settings too.\n\nFriends and rooms connect devices directly to each other, and only when you turn them on. While Friends is on, or a room you host is open, your name can be seen on the local network. Friends see what you play and what you have played, unless you turn on a private session. Discord shows what you play only if you turn it on, through its app on this device or an account you link, whose sign-in stays in the keychain too. In a room it also learns how many people are listening, or their names if you choose so.\n\nRemoving a server deletes what the app kept for it. “Erase all data”, in the settings, deletes everything.",
+  "privacyBody": "Flumael sends nothing to its author. It has no account of its own and no advertising. Some data goes to the services you choose, as told here.\n\nIt connects to the servers you add with the sign-in details you enter, which stay in this device's keychain. Plex and Jellyfin also receive the app's version, the name or model of this device and an identifier made for this installation. What goes to an address that starts with http:// is not encrypted, sign-in included. Signing in to Plex goes through plex.tv. While you add a network folder or a Jellyfin server, the app asks the local network which ones are there. The question says nothing about you. Your listening history, your recent searches, your Library, playlists and downloads stay on this device; your server is also told what you play. A backup you make of an iPhone, an iPad or a Mac holds the history, the playlists and the settings too.\n\nFriends and rooms connect devices directly to each other, and only when you turn them on. While Friends is on, or a room you host is open, your name, at first that of this device, can be seen on the local network. The audio and the pictures of a room travel on it without encryption. Friends see what you play and what you have played, unless you turn on a private session. Whom you block is kept on this device alone, and nobody is told. Discord shows what you play only if you turn it on, through its app on this device or an account you link, whose sign-in stays in the keychain too. In a room it also learns how many people are listening, or their names if you choose so. While it is on, its software may also send Discord statistics about how it is used. The author does not receive them. Discord is only for people aged 16 or over: the date of birth you may be asked for is checked on this device and not kept.\n\nWhere the law makes every app ask for it, the app reads the age range that your Apple or Google account shares. It only serves to keep Discord off for people under 16, and is neither kept nor sent to anyone.\n\nRemoving a server deletes what the app kept for it. “Erase all data”, in the settings, deletes everything.",
   "@privacyBody": {
     "description": "The privacy policy, in the app. Same content as PRIVACY.md."
   },
@@ -5049,6 +5461,137 @@
   "menuFavoriteRemoved": "Removed from favourites",
   "@menuFavoriteRemoved": {
     "description": "Snackbar after a row was swiped to take its track out of the favourites."
+  },
+  "menuFavoriteAddedLater": "Added to favourites. The server will know when it answers",
+  "@menuFavoriteAddedLater": {
+    "description": "Snackbar: something was made a favourite while the server is out of reach; it is told later."
+  },
+  "menuFavoriteRemovedLater": "Removed from favourites. The server will know when it answers",
+  "@menuFavoriteRemovedLater": {
+    "description": "Snackbar: something was taken out of the favourites while the server is out of reach; it is told later."
+  },
+  "menuBarAbout": "About {app}",
+  "@menuBarAbout": {
+    "description": "Mac menu bar, app menu: the standard item that opens the About panel.",
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "menuBarSettings": "Settings…",
+  "@menuBarSettings": {
+    "description": "Mac menu bar, app menu: opens the settings, with the ellipsis of the Mac."
+  },
+  "menuBarServices": "Services",
+  "@menuBarServices": {
+    "description": "Mac menu bar, app menu: the system's Services submenu."
+  },
+  "menuBarHide": "Hide {app}",
+  "@menuBarHide": {
+    "description": "Mac menu bar, app menu: hides the app.",
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "menuBarHideOthers": "Hide Others",
+  "@menuBarHideOthers": {
+    "description": "Mac menu bar, app menu: hides the other apps, in the words of the Mac."
+  },
+  "menuBarShowAll": "Show All",
+  "@menuBarShowAll": {
+    "description": "Mac menu bar, app menu: shows every app again, in the words of the Mac."
+  },
+  "menuBarQuit": "Quit {app}",
+  "@menuBarQuit": {
+    "description": "Mac menu bar, app menu: quits the app.",
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "menuBarEdit": "Edit",
+  "@menuBarEdit": {
+    "description": "Mac menu bar: the Edit menu, in the words of the Mac."
+  },
+  "menuBarRedo": "Redo",
+  "@menuBarRedo": {
+    "description": "Mac menu bar, Edit menu: does again what was undone."
+  },
+  "menuBarForward": "Forward 10 seconds",
+  "@menuBarForward": {
+    "description": "Mac menu bar, Playback menu."
+  },
+  "menuBarBack": "Back 10 seconds",
+  "@menuBarBack": {
+    "description": "Mac menu bar, Playback menu."
+  },
+  "menuBarLouder": "Turn the volume up",
+  "@menuBarLouder": {
+    "description": "Mac menu bar, Playback menu."
+  },
+  "menuBarQuieter": "Turn the volume down",
+  "@menuBarQuieter": {
+    "description": "Mac menu bar, Playback menu."
+  },
+  "playerRepeatAll": "Repeat all",
+  "@playerRepeatAll": {
+    "description": "On the repeat button above the queue, when the whole queue repeats. As short as possible."
+  },
+  "playerRepeatOne": "Repeat song",
+  "@playerRepeatOne": {
+    "description": "On the repeat button above the queue, when one song repeats. As short as possible."
+  },
+  "menuBarRepeat": "Repeat",
+  "@menuBarRepeat": {
+    "description": "Mac menu bar, Playback menu: the submenu of the ways the queue repeats."
+  },
+  "menuBarRepeatOff": "Off",
+  "@menuBarRepeatOff": {
+    "description": "Mac menu bar, under Repeat: the queue does not repeat."
+  },
+  "menuBarRepeatAll": "All",
+  "@menuBarRepeatAll": {
+    "description": "Mac menu bar, under Repeat: every song."
+  },
+  "menuBarRepeatOne": "One",
+  "@menuBarRepeatOne": {
+    "description": "Mac menu bar, under Repeat: the song that is playing."
+  },
+  "menuBarView": "View",
+  "@menuBarView": {
+    "description": "Mac menu bar: the View menu, in the words of the Mac."
+  },
+  "menuBarPlayer": "Full-window player",
+  "@menuBarPlayer": {
+    "description": "Mac menu bar, View menu: opens the player over the window, or closes it."
+  },
+  "menuBarFullScreen": "Enter Full Screen",
+  "@menuBarFullScreen": {
+    "description": "Mac menu bar, View menu: the window takes the whole screen, in the words of the Mac."
+  },
+  "menuBarWindow": "Window",
+  "@menuBarWindow": {
+    "description": "Mac menu bar: the Window menu, in the words of the Mac."
+  },
+  "menuBarMinimise": "Minimise",
+  "@menuBarMinimise": {
+    "description": "Mac menu bar, Window menu: the window goes to the Dock, in the words of the Mac."
+  },
+  "menuBarZoom": "Zoom",
+  "@menuBarZoom": {
+    "description": "Mac menu bar, Window menu, in the words of the Mac."
+  },
+  "menuBarFront": "Bring All to Front",
+  "@menuBarFront": {
+    "description": "Mac menu bar, Window menu, in the words of the Mac."
+  },
+  "menuBarHelp": "Help",
+  "@menuBarHelp": {
+    "description": "Mac menu bar: the Help menu."
   },
   "shortcutsTitle": "Keyboard shortcuts",
   "@shortcutsTitle": {
@@ -5085,6 +5628,14 @@
   "shortcutRefresh": "Refresh the page",
   "@shortcutRefresh": {
     "description": "Keyboard shortcut: reads the page on screen again."
+  },
+  "shortcutSections": "The sections",
+  "@shortcutSections": {
+    "description": "Shortcuts sheet: Ctrl or Command with 1 to 4 opens Home, Library, Downloads and Friends."
+  },
+  "shortcutSelectAll": "Select all the songs in the list",
+  "@shortcutSelectAll": {
+    "description": "Shortcuts sheet: Ctrl+A or Command+A picks every song of the list on screen"
   },
   "shortcutMenu": "Menu of the selected item",
   "@shortcutMenu": {
@@ -5195,6 +5746,10 @@
   "libraryLetters": "Letters",
   "@libraryLetters": {
     "description": "Screen-reader name of the control that goes to a letter of a list in order of name; its value is the letter."
+  },
+  "librarySelectAllFailed": "Could not select the whole list",
+  "@librarySelectAllFailed": {
+    "description": "Title of the message when picking every song of a list could not read the rest of it from the server"
   },
   "librarySelectionClear": "Clear selection",
   "@librarySelectionClear": {
@@ -5455,6 +6010,28 @@
   "collectionBecausePlayed": "Because you listen to {name}",
   "@collectionBecausePlayed": {
     "description": "Title of suggestions that start from something played",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "albumOthersOf": "More albums by {name}",
+  "@albumOthersOf": {
+    "description": "Under the songs of an album, over the covers of the same artist's other albums.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "artistSingles": "Singles and EPs",
+  "@artistSingles": {
+    "description": "Section of an artist's page, under the albums."
+  },
+  "artistSinglesTitle": "Singles and EPs by {name}",
+  "@artistSinglesTitle": {
+    "description": "Title of the page with all of them.",
     "placeholders": {
       "name": {
         "type": "String"
@@ -5816,6 +6393,101 @@
   "@downloadsWaitSpace": {
     "description": "Under a download stopped by a full device."
   },
+  "sleepTitle": "Stop the music",
+  "@sleepTitle": {
+    "description": "In the player's menu: opens the choices of when the music stops by itself."
+  },
+  "sleepIn": "In {minutes} minutes",
+  "@sleepIn": {
+    "description": "A choice of when the music stops by itself.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "sleepInHour": "In an hour",
+  "@sleepInHour": {
+    "description": "A choice of when the music stops by itself."
+  },
+  "sleepAtEnd": "At the end of the song",
+  "@sleepAtEnd": {
+    "description": "A choice of when the music stops by itself."
+  },
+  "sleepOff": "Don't stop it",
+  "@sleepOff": {
+    "description": "Takes back the choice of when the music stops."
+  },
+  "sleepStopsIn": "{minutes, plural, =1{Stops in a minute} other{Stops in {minutes} minutes}}",
+  "@sleepStopsIn": {
+    "description": "Under the artist in the player, while the music is to stop by itself.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "sleepStopsAtEnd": "Stops at the end of the song",
+  "@sleepStopsAtEnd": {
+    "description": "Under the artist in the player, while the music is to stop by itself."
+  },
+  "sleepAndSpeed": "{stops}, speed {speed}",
+  "@sleepAndSpeed": {
+    "description": "Under the artist in the player: when the music stops, and how fast it plays.",
+    "placeholders": {
+      "stops": {
+        "type": "String"
+      },
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "speedTitle": "Speed",
+  "@speedTitle": {
+    "description": "In the player's menu: opens the choices of how fast it plays."
+  },
+  "speedNow": "Speed {speed}",
+  "@speedNow": {
+    "description": "Under the artist in the player, while the speed is not the usual one.",
+    "placeholders": {
+      "speed": {
+        "type": "String"
+      }
+    }
+  },
+  "speedInRoom": "In a room the speed is the usual one",
+  "@speedInRoom": {
+    "description": "Why the speed cannot be chosen in a listening room."
+  },
+  "situationMenu": "How you are listening",
+  "@situationMenu": {
+    "description": "In the player's menu: opens the ways of listening, on headphones, at night and so on."
+  },
+  "situationAll": "All the settings",
+  "@situationAll": {
+    "description": "Under the ways of listening: opens the page of the sound."
+  },
+  "similarMusic": "Go on with similar music",
+  "@similarMusic": {
+    "description": "At the foot of the queue: a switch."
+  },
+  "similarMusicWhen": "When the queue ends",
+  "@similarMusicWhen": {
+    "description": "Under the switch that goes on with similar music."
+  },
+  "similarMusicRepeat": "The queue repeats",
+  "@similarMusicRepeat": {
+    "description": "Why going on with similar music has no effect now."
+  },
+  "similarMusicRepeatOne": "The song repeats",
+  "@similarMusicRepeatOne": {
+    "description": "Why going on with similar music has no effect now."
+  },
+  "similarMusicTitle": "Similar music",
+  "@similarMusicTitle": {
+    "description": "In the queue, over the songs the app added after the last one."
+  },
   "situationQuestion": "How are you listening?",
   "@situationQuestion": {
     "description": "Title of the page of the equaliser and the effects"
@@ -6065,6 +6737,18 @@
   "@settingsStorageHeardNone": {
     "description": "Settings, Storage."
   },
+  "settingsStorageFigureDownloaded": "downloaded",
+  "@settingsStorageFigureDownloaded": {
+    "description": "Under the size of the songs the user downloaded, beside the colour they have in the storage bar."
+  },
+  "settingsStorageFigureHeard": "played",
+  "@settingsStorageFigureHeard": {
+    "description": "Under the size of the last songs played, saved by themselves, beside their colour in the storage bar."
+  },
+  "settingsStorageFigureCovers": "covers",
+  "@settingsStorageFigureCovers": {
+    "description": "Under the size of the covers, beside their colour in the storage bar."
+  },
   "settingsStorageCounting": "Being counted",
   "@settingsStorageCounting": {
     "description": "Settings, Storage."
@@ -6312,5 +6996,340 @@
   "settingsAddCodeTaken": "Code accepted",
   "@settingsAddCodeTaken": {
     "description": "Under the account's step, once the Plex code was typed"
+  },
+  "carOffline": "You are offline. Only what you downloaded plays.",
+  "@carOffline": {
+    "description": "On a car's screen, in the place of a list"
+  },
+  "carServerAway": "The server can't be reached right now.",
+  "@carServerAway": {
+    "description": "On a car's screen, in the place of a list"
+  },
+  "carNoServer": "No music has been added yet.",
+  "@carNoServer": {
+    "description": "On a car's screen, when no source was added yet"
+  },
+  "carInRoom": "You are listening in a room, so no other music can be played.",
+  "@carInRoom": {
+    "description": "On a car's screen, as a guest in a listening room"
+  },
+  "carSignIn": "The session has expired, so the server can't be used.",
+  "@carSignIn": {
+    "description": "On a car's screen, when the server refuses the session"
+  },
+  "carNotPlayed": "This can't be played right now.",
+  "@carNotPlayed": {
+    "description": "On a car's screen, after a press that started nothing"
+  },
+  "blockPerson": "Block",
+  "@blockPerson": {
+    "description": "Menu and button: refuses a person from now on."
+  },
+  "blockUndo": "Unblock",
+  "@blockUndo": {
+    "description": "Button: lets a blocked person ask again."
+  },
+  "blockConfirmTitle": "Block {name}?",
+  "@blockConfirmTitle": {
+    "description": "Confirmation title.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "blockEndsFriendship": "You will no longer be friends, and the history they shared with you is deleted.",
+  "@blockEndsFriendship": {
+    "description": "What blocking a friend does at once."
+  },
+  "blockEndsRoom": "{name} leaves the room.",
+  "@blockEndsRoom": {
+    "description": "What blocking does to somebody in this device's room.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "blockEndsBoth": "{name} leaves the room. You will no longer be friends, and the history they shared with you is deleted.",
+  "@blockEndsBoth": {
+    "description": "What blocking does to a friend in this device's room.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "blockLeavesRoom": "You will leave their room.",
+  "@blockLeavesRoom": {
+    "description": "What blocking the host of the room one is in does."
+  },
+  "blockConfirmBody": "Their device can't send you requests or join your rooms. Flumael doesn't tell {name}, but they may notice.",
+  "@blockConfirmBody": {
+    "description": "What a block does from now on.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "blockedPeople": "Blocked people",
+  "@blockedPeople": {
+    "description": "Row and page title: who is blocked."
+  },
+  "blockedPeopleHelp": "A block covers one device. From another, or after erasing Flumael's data, the same person can come back. Unblocking someone doesn't make you friends again.",
+  "@blockedPeopleHelp": {
+    "description": "Under the blocked people."
+  },
+  "blockedNobody": "Nobody is blocked",
+  "@blockedNobody": {
+    "description": "Title of the page of blocked people while it is empty."
+  },
+  "blockedNoLonger": "No longer blocked",
+  "@blockedNoLonger": {
+    "description": "Under the name of who was just unblocked."
+  },
+  "blockedByYou": "You blocked this person",
+  "@blockedByYou": {
+    "description": "Under the name of a blocked person in somebody else's room, and when asking them to be friends."
+  },
+  "rulesTitle": "Sharing rules",
+  "@rulesTitle": {
+    "description": "Title of the rules of Friends and rooms."
+  },
+  "rulesWhere": "They apply to Friends and to rooms.",
+  "@rulesWhere": {
+    "description": "Under the title of the rules."
+  },
+  "rulesContent": "Names and pictures",
+  "@rulesContent": {
+    "description": "Rule, title."
+  },
+  "rulesContentBody": "Nothing sexual, violent, hateful or illegal.",
+  "@rulesContentBody": {
+    "description": "Rule about names and pictures."
+  },
+  "rulesOthers": "Your identity",
+  "@rulesOthers": {
+    "description": "Rule, title: no impersonation."
+  },
+  "rulesOthersBody": "Don't use someone else's name or picture.",
+  "@rulesOthersBody": {
+    "description": "Rule about impersonation."
+  },
+  "rulesHarassment": "Respect",
+  "@rulesHarassment": {
+    "description": "Rule, title."
+  },
+  "rulesHarassmentBody": "Don't harass or threaten anyone.",
+  "@rulesHarassmentBody": {
+    "description": "Rule about harassment."
+  },
+  "rulesBlock": "Blocking someone",
+  "@rulesBlock": {
+    "description": "What one can do, title."
+  },
+  "rulesBlockBody": "You can block friends, anyone who sends you a request and anyone in your room.",
+  "@rulesBlockBody": {
+    "description": "Who can be blocked."
+  },
+  "rulesAccept": "Accept and continue",
+  "@rulesAccept": {
+    "description": "Button: accepts the rules."
+  },
+  "carNotFound": "That isn't in your music.",
+  "@carNotFound": {
+    "description": "On a car's screen, after a spoken request that nothing in the library answers to"
+  },
+  "permissionNetworkTitle": "Your server is on your home network",
+  "@permissionNetworkTitle": {
+    "description": "Title before the system asks for the local network"
+  },
+  "permissionNetworkLine": "To reach {server}, Flumael uses the local network. {device, select, mac{Your Mac} ipad{Your iPad} other{Your iPhone}} will ask you if that is all right.",
+  "@permissionNetworkLine": {
+    "description": "Under permissionNetworkTitle",
+    "placeholders": {
+      "server": {
+        "type": "String"
+      },
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "permissionNetworkSearchTitle": "Flumael looks on your home network",
+  "@permissionNetworkSearchTitle": {
+    "description": "Title before the system asks for the local network, to look for servers"
+  },
+  "permissionNetworkSearchLine": "To find your servers, Flumael uses the local network. {device, select, mac{Your Mac} ipad{Your iPad} other{Your iPhone}} will ask you if that is all right.",
+  "@permissionNetworkSearchLine": {
+    "description": "Under permissionNetworkSearchTitle",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "permissionNetworkOpen": "Connecting to {server}",
+  "@permissionNetworkOpen": {
+    "description": "Title while the server is being reached, once the local network may be used",
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "permissionNetworkRefusedTitle": "Flumael can't use the local network",
+  "@permissionNetworkRefusedTitle": {
+    "description": "Title after the user refused the local network"
+  },
+  "permissionNetworkRefusedLine": "Turn on “Local Network” in Settings, then come back here: Flumael connects to {server} by itself.",
+  "@permissionNetworkRefusedLine": {
+    "description": "Under permissionNetworkRefusedTitle; the name in quotes is the system's own switch",
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "permissionNetworkError": "Flumael can't use the local network. Turn it on for Flumael in your device's settings.",
+  "@permissionNetworkError": {
+    "description": "Error when a server on the local network is asked for and the permission was refused"
+  },
+  "permissionNetworkOff": "Local network not allowed",
+  "@permissionNetworkOff": {
+    "description": "Title where something needs the local network and the permission was refused"
+  },
+  "permissionNetworkOffServer": "{server} is on your home network, and Flumael can't use it.",
+  "@permissionNetworkOffServer": {
+    "description": "Under permissionNetworkOff, in the place of a page's music",
+    "placeholders": {
+      "server": {
+        "type": "String"
+      }
+    }
+  },
+  "permissionNetworkOffPeople": "Without it, Flumael can't find who is near you",
+  "@permissionNetworkOffPeople": {
+    "description": "Under permissionNetworkOff, in the place of the people and rooms nearby"
+  },
+  "permissionNetworkOffServers": "Without it, Flumael can't find your servers",
+  "@permissionNetworkOffServers": {
+    "description": "Under permissionNetworkOff, in the place of the servers found"
+  },
+  "permissionFromInternet": "Try over the internet",
+  "@permissionFromInternet": {
+    "description": "Button: reach the Plex server from outside, without the local network"
+  },
+  "permissionOtherAddress": "Change the address",
+  "@permissionOtherAddress": {
+    "description": "Button: type another address for the server"
+  },
+  "permissionOpenSettings": "Open Settings",
+  "@permissionOpenSettings": {
+    "description": "Button: opens the system's settings"
+  },
+  "permissionAskAgain": "Ask again",
+  "@permissionAskAgain": {
+    "description": "Button: has Android ask for the permission once more"
+  },
+  "permissionMusicTitle": "The music on this device",
+  "@permissionMusicTitle": {
+    "description": "Title before Android asks for the audio files"
+  },
+  "permissionMusicLine": "Android will ask you for access to music and audio. Flumael reads only those: no photos, no documents.",
+  "@permissionMusicLine": {
+    "description": "Under permissionMusicTitle"
+  },
+  "permissionMusicRefusedTitle": "Flumael can't read your music",
+  "@permissionMusicRefusedTitle": {
+    "description": "Title after the audio files were refused"
+  },
+  "permissionMusicRefusedLine": "Without this permission, the folder looks empty.",
+  "@permissionMusicRefusedLine": {
+    "description": "Under permissionMusicRefusedTitle, when Android can ask once more"
+  },
+  "permissionMusicBlockedLine": "In Settings open Permissions, then “Music and audio”, and choose “Allow”. When you come back, Flumael goes on by itself.",
+  "@permissionMusicBlockedLine": {
+    "description": "Under permissionMusicRefusedTitle, when only Android's settings can change it"
+  },
+  "permissionUseServer": "Use a server",
+  "@permissionUseServer": {
+    "description": "Button: another source in the place of this device's music"
+  },
+  "permissionsTitle": "Permissions",
+  "@permissionsTitle": {
+    "description": "Settings page: what the system lets the app do"
+  },
+  "permissionsWhere": "{device, select, mac{On this Mac} ipad{On this iPad} other{On this phone}}",
+  "@permissionsWhere": {
+    "description": "Section title of the Permissions page",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "permissionsNow": "{missing, plural, =0{All given} =1{One to give} other{{missing} to give}}",
+  "@permissionsNow": {
+    "description": "How the Permissions page stands, in the list of settings",
+    "placeholders": {
+      "missing": {
+        "type": "int"
+      }
+    }
+  },
+  "permissionsNetwork": "Local network",
+  "@permissionsNetwork": {
+    "description": "Row of the Permissions page"
+  },
+  "permissionsNetworkDesc": "For your servers, and friends and rooms near you",
+  "@permissionsNetworkDesc": {
+    "description": "Under permissionsNetwork"
+  },
+  "permissionsMusic": "Music and audio",
+  "@permissionsMusic": {
+    "description": "Row of the Permissions page, Android"
+  },
+  "permissionsMusicDesc": "To read this device's folders",
+  "@permissionsMusicDesc": {
+    "description": "Under permissionsMusic"
+  },
+  "permissionsNotificationsDesc": "For who asks to listen with you",
+  "@permissionsNotificationsDesc": {
+    "description": "Under the notifications' row of the Permissions page"
+  },
+  "permissionGiven": "Given",
+  "@permissionGiven": {
+    "description": "Spoken for the tick of a given permission"
+  },
+  "permissionGive": "Turn on",
+  "@permissionGive": {
+    "description": "Button: has the system ask for the permission"
+  },
+  "notifyAskLine": "{device, select, mac{Your Mac} ipad{Your iPad} android{Android} other{Your iPhone}} will ask you if Flumael may send you notifications.",
+  "@notifyAskLine": {
+    "description": "Under notifyAskTitle, before the system asks",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
+  "notifyAskFriends": "When someone wants to listen with you",
+  "@notifyAskFriends": {
+    "description": "What the friends' notifications are for"
+  },
+  "notifyAskRoom": "When someone asks to come in",
+  "@notifyAskRoom": {
+    "description": "What the room's notifications are for"
+  },
+  "notifyAskDownloadsRow": "Downloads",
+  "@notifyAskDownloadsRow": {
+    "description": "Row: notifications of the downloads"
+  },
+  "notifyAskDownloadsLine": "How far they are, with a button to stop them",
+  "@notifyAskDownloadsLine": {
+    "description": "Under notifyAskDownloadsRow"
   }
 }

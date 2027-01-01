@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -38,6 +39,12 @@ class ForYouFeedStore {
   Future<ForYouFeed?>? _reading;
 
   ForYouFeedStore(this._resolveServerId);
+
+  static final _saved = StreamController<ForYouFeed>.broadcast();
+
+  /// The feeds as they are saved, whoever made them: the home screen's widget
+  /// shows them too.
+  static Stream<ForYouFeed> get saved => _saved.stream;
 
   Future<File?> get _file async {
     final serverId = _resolveServerId();
@@ -104,6 +111,7 @@ class ForYouFeedStore {
     _reading = Future.value(feed);
     try {
       await _write(file.path, feed.toJson());
+      _saved.add(feed);
     } catch (e, s) {
       // Roll back, so the cache can never claim something the disk
       // doesn't have.

@@ -77,9 +77,21 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback"/>
 
-        <!-- The home screen's widget, and its buttons. -->
+        <!-- The home screen's widgets, and their buttons. -->
+        <receiver
+            android:name=".widget.HomeMixesProvider"
+            android:exported="false"
+            android:label="@string/home_mixes_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/home_mixes"/>
+        </receiver>
         <receiver
             android:name=".widget.HomeWidgetProvider"
+            android:label="@string/home_widget_label"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>

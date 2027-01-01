@@ -1,11 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flumael/infrastructure/room/room_protocol.dart';
 import 'package:flumael/shared/providers/shared_preferences_provider.dart';
+import 'package:flumael/shared/services/device_name.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -62,10 +63,6 @@ class RememberedDevice {
 class RoomSettings {
   /// What others see: the name and the avatar colour.
   final String displayName;
-
-  /// The name, or the device's while there is none.
-  String get shownName =>
-      displayName.trim().isEmpty ? roomDeviceLabel() : displayName.trim();
 
   final int color;
 
@@ -180,35 +177,8 @@ class RoomSettings {
   );
 }
 
-/// The name a device starts with: the account's user name, capitalised,
-/// else the machine's. Editable in the settings.
-String defaultRoomDisplayName() {
-  final env = Platform.environment;
-  final user = env['USER'] ?? env['USERNAME'];
-  if (user != null && user.isNotEmpty && user != 'root') {
-    final clean = user.replaceAll(RegExp(r'[0-9_.\-]+$'), '');
-    final base = clean.isEmpty ? user : clean;
-    return base[0].toUpperCase() + base.substring(1);
-  }
-  try {
-    return Platform.localHostname;
-  } catch (_) {
-    return 'Flumael';
-  }
-}
-
-/// What the device calls itself to the others ("Laptop", "Phone").
-/// The host name says it on desktops; phones get the platform's name.
-String roomDeviceLabel() {
-  if (Platform.isAndroid) return 'Android';
-  if (Platform.isIOS) return 'iPhone';
-  try {
-    final h = Platform.localHostname;
-    return h.endsWith('.local') ? h.substring(0, h.length - 6) : h;
-  } catch (_) {
-    return Platform.operatingSystem;
-  }
-}
+/// The longest name among others, in UTF-16 units as the protocol counts it.
+const int _longestName = 40;
 
 @Riverpod(keepAlive: true)
 class RoomSettingsController extends _$RoomSettingsController {
@@ -220,10 +190,7 @@ class RoomSettingsController extends _$RoomSettingsController {
     final prefs = ref.read(sharedPreferencesProvider);
     final raw = prefs.getString(_key);
     final color = _ownColor(prefs);
-    final fallback = RoomSettings(
-      displayName: defaultRoomDisplayName(),
-      color: color,
-    );
+    final fallback = RoomSettings(displayName: _deviceName(), color: color);
     if (raw == null) return fallback;
     try {
       final j = jsonDecode(raw);
@@ -250,6 +217,19 @@ class RoomSettingsController extends _$RoomSettingsController {
     }
   }
 
+  /// Until a name is chosen it is the device's own, as it is at each launch.
+  String _deviceName() => _clipped(ref.read(deviceNameProvider).name);
+
+  /// Never through the middle of an emoji.
+  static String _clipped(String name) {
+    final kept = StringBuffer();
+    for (final c in name.characters) {
+      if (kept.length + c.length > _longestName) break;
+      kept.write(c);
+    }
+    return kept.toString().trimRight();
+  }
+
   /// This device's colour: drawn the first time, then always the same.
   static int _ownColor(SharedPreferences prefs) {
     final kept = prefs.getInt(_colorKey);
@@ -266,7 +246,7 @@ class RoomSettingsController extends _$RoomSettingsController {
         .setString(
           _key,
           jsonEncode({
-            'name': s.displayName,
+            if (s.displayName != _deviceName()) 'name': s.displayName,
             'perm': s.defaultPermissions.toJson(),
             'vis': s.visibility.wire,
             'ask': s.askBeforeJoin,
@@ -283,11 +263,7 @@ class RoomSettingsController extends _$RoomSettingsController {
   Future<void> setDisplayName(String name) {
     final clean = name.trim();
     if (clean.isEmpty) return Future.value();
-    return _save(
-      state.copyWith(
-        displayName: clean.length > 40 ? clean.substring(0, 40) : clean,
-      ),
-    );
+    return _save(state.copyWith(displayName: _clipped(clean)));
   }
 
   Future<void> setDefaultPermissions(RoomPermissions p) =>

@@ -1,4 +1,5 @@
 import 'package:flumael/l10n/app_localizations.dart';
+import 'package:flumael/shared/widgets/flumael/fill_level.dart';
 import 'package:flumael/shared/widgets/flumael/page_inset.dart';
 import 'package:flumael/shared/widgets/library/cover_grid.dart';
 import 'package:flumael/theme/flumael_shape.dart';
@@ -26,7 +27,9 @@ class LoadingBlock extends StatelessWidget {
     width: width,
     height: height,
     decoration: BoxDecoration(
-      color: FlumaelTokens.of(context).soft,
+      color: FillLevel.of(context) == FillSurface.dialog
+          ? FlumaelTokens.of(context).softStrong
+          : FlumaelTokens.of(context).soft,
       shape: circle ? BoxShape.circle : BoxShape.rectangle,
       borderRadius: circle ? null : BorderRadius.circular(radius),
     ),

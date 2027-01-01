@@ -14,6 +14,13 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 /// what a build from source needs; a Developer ID or App Store build keeps
 /// a stable identity, so it is not asked for keychain access again after an
 /// update. Don't flip this back without signing every build.
+///
+/// **iOS reads it with the phone locked**, once it was unlocked since it was
+/// switched on: the car, the widget and a session renewed in the background
+/// need the server's token then. The package's default is only while unlocked.
+/// An item written under it is still found, and takes this level when it is
+/// next written.
 const FlutterSecureStorage appSecureStorage = FlutterSecureStorage(
+  iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock),
   mOptions: MacOsOptions(usesDataProtectionKeychain: false),
 );

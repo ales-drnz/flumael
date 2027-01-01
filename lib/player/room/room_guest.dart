@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flumael/infrastructure/models/media_entity.dart';
 import 'package:flumael/infrastructure/music_service_controller/providers/music_service_provider.dart';
@@ -18,8 +19,12 @@ import 'package:flumael/player/room/room_library_service.dart';
 import 'package:flumael/player/room/room_notices.dart';
 import 'package:flumael/player/room/room_pictures.dart';
 import 'package:flumael/player/room/room_settings.dart';
+import 'package:flumael/shared/providers/permissions.dart';
+import 'package:flumael/shared/services/device_name.dart';
 import 'package:flumael/shared/services/error_reporter.dart';
 import 'package:flutter/foundation.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart'
+    show EndFileError, MpvCommandException, NetworkWaitPhase, PlayerState;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:uuid/uuid.dart';
 
@@ -95,19 +100,28 @@ class RoomGuest extends _$RoomGuest {
   final PlayheadEstimator _playhead = PlayheadEstimator();
   final Stopwatch _local = Stopwatch()..start();
 
-  bool _seeking = false;
   int _cooldownUntil = 0;
   int _lastReport = 0;
 
   /// How long after `play` the sound really starts, learnt from the error
-  /// measured after each aligned start ([_realign]); the start is called
+  /// measured after each aligned start ([_align]); the start is called
   /// that much early.
   int _resumeLatencyMs = 20;
 
-  /// How far ahead an aligned start aims: enough for the seek, the request
-  /// to the host and the decoder to be done before the room gets there.
-  /// Grows when a start comes too late.
-  int _alignLeadMs = 400;
+  /// How far ahead an aligned start aims: enough for the request to the host
+  /// and the decoder to be done before the room gets there. Learnt from how
+  /// long the last one took.
+  int _leadMs = 400;
+
+  /// The lead towards a place already read: nothing is asked of the host.
+  static const _readLeadMs = 250;
+
+  /// How far into a track the room may be for this device to open it at its
+  /// start: that much is read, or was read ahead, sooner than a place is found.
+  static const _fromStartMs = 10000;
+
+  /// The longest lead: past it a slow start is not the network's delay.
+  static const _maxLeadMs = 25000;
 
   /// An aligned start happened; the next readings tell how good it was.
   bool _calibrate = false;
@@ -201,6 +215,10 @@ class RoomGuest extends _$RoomGuest {
     if (gone()) return _givenUp;
     final profile = await _profile();
     if (gone()) return _givenUp;
+    await ref.read(permissionsProvider.notifier).beforeReaching([
+      for (final a in addresses) a.host,
+    ]);
+    if (gone()) return _givenUp;
     RoomJoinOutcome outcome = const RoomUnreachable();
     for (final address in addresses) {
       state = RoomGuestState(
@@ -285,7 +303,7 @@ class RoomGuest extends _$RoomGuest {
     return RoomProfile(
       name: settings.displayName,
       color: settings.color,
-      device: roomDeviceLabel(),
+      device: ref.read(deviceNameProvider).kind,
       avatar: avatar,
     );
   }
@@ -385,7 +403,8 @@ class RoomGuest extends _$RoomGuest {
       playing: client.clock.playing,
     );
     unawaited(_probeLibrary(client));
-    await _locked(_reload);
+    // In by now: how long the track takes to come is another matter.
+    unawaited(_locked(_reload));
     return true;
   }
 
@@ -680,7 +699,7 @@ class RoomGuest extends _$RoomGuest {
 
   PlayableTrack _playable(RoomClient client, RoomTrack t) => PlayableTrack(
     track: t.toEntity(),
-    mediaId: client.streamUrl(t).toString(),
+    mediaId: client.playerUrl(t),
     playSessionId: t.key,
     playbackSource: 'Streaming',
     artUri: client.artUrl(t.albumId ?? t.itemId),
@@ -721,24 +740,17 @@ class RoomGuest extends _$RoomGuest {
     }
     final tracks = [for (final t in room.queue) _playable(client, t)];
     final at = room.queue.indexWhere((t) => t.key == client.clock.current);
-    _diffs.clear();
-    _playhead.reset();
-    // Loaded paused, then started on the beat by [_realign] — loading takes
-    // a variable while (a request to the host), starting from paused does
-    // not.
-    // `skip(1)`: the stream starts with the current track's length.
-    final loaded = _service.player.stream.duration
-        .skip(1)
-        .firstWhere((d) => d > Duration.zero)
-        .timeout(const Duration(seconds: 8));
-    loaded.ignore();
-    await _service.playQueue(tracks, index: at < 0 ? 0 : at, play: false);
-    try {
-      await loaded;
-    } catch (_) {
-      // Never loaded: the ticks will try again.
+    if (at < 0) return _service.playQueue(tracks, play: false);
+    // A wait for the old queue ends here: this one takes its place.
+    _landing?.call();
+    while (_aligning) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      if (!identical(client, _client)) return;
     }
-    if (at >= 0) await _realign();
+    await _align(
+      open: (from) =>
+          _service.playQueue(tracks, index: at, play: false, at: from),
+    );
   }
 
   /// Turns the guest's playlist into the room's with the fewest edits, so
@@ -760,6 +772,8 @@ class RoomGuest extends _$RoomGuest {
     );
     if (ops == null) return _reload();
     for (final op in ops) {
+      // Out of the room meanwhile: the queue is the guest's own again.
+      if (_client != client) return;
       switch (op) {
         case QueueRemove(:final index):
           await _service.removeQueueItem(index);
@@ -776,15 +790,21 @@ class RoomGuest extends _$RoomGuest {
   void _tick() {
     final client = _client;
     final st = state;
-    if (client == null || st == null || !st.joined || _seeking) return;
+    if (client == null || st == null || !st.joined) return;
     final clock = client.clock;
     final s = _service;
     final p = s.player.state;
+    _watchSilence(client, p);
+    if (_aligning) return;
     final expected = _expectedMs();
     if (expected == null) return;
 
     if (clock.current == null) {
       if (p.playback.playWhenReady) unawaited(s.pause());
+      return;
+    }
+    if (clock.current == _refused) {
+      _askAgain(client);
       return;
     }
     final mine = s.currentEntry?.room?.key;
@@ -794,7 +814,7 @@ class RoomGuest extends _$RoomGuest {
     }
     final actual = _actualMs();
     final raw = expected - actual;
-    debugOnTick?.call(raw, p.settings.rate, _seeking);
+    debugOnTick?.call(raw, p.settings.rate, _aligning);
     // A reading far from the others is a discontinuity (a seek, a pause, a
     // latency change), not noise: start the window again from it.
     if (_diffs.isNotEmpty && (raw - _median).abs() > 150) _diffs.clear();
@@ -833,15 +853,29 @@ class RoomGuest extends _$RoomGuest {
       if (p.playback.playWhenReady) unawaited(s.pause());
       unawaited(s.setRate(1));
       if (diff.abs() > 250 && _now >= _cooldownUntil) {
-        unawaited(_seekPaused(expected));
+        unawaited(_align());
       }
       return;
     }
-    if (!p.playback.playWhenReady) unawaited(s.play());
+    if (!p.playback.playWhenReady) {
+      // Far from the room there is nothing to be heard on the way.
+      if (raw.abs() <= 400) {
+        unawaited(s.play());
+      } else if (_now >= _cooldownUntil) {
+        unawaited(_align());
+      }
+      return;
+    }
+    // While it waits for the host's bytes, a jump would throw away those on
+    // their way and ask for others: on a slow network, for ever.
+    if (_waitsForBytes(p)) {
+      _diffs.clear();
+      return;
+    }
     if (_now < _cooldownUntil || !settled) return;
     switch (decideSync(expectedMs: actual + diff, actualMs: actual)) {
       case SyncSeek():
-        unawaited(_realign());
+        unawaited(_align());
       case SyncNudge(:final rate):
         unawaited(s.setRate(rate));
       case SyncHold():
@@ -880,110 +914,325 @@ class RoomGuest extends _$RoomGuest {
       return;
     }
     if (_now < _cooldownUntil) return;
-    _cooldownUntil = _now + 1500;
-    _diffs.clear();
-    _playhead.reset();
     debugOnEvent?.call(
       'switch $at→$target (host at $expected of $hostTrack, mine left $left)',
     );
-    unawaited(() async {
-      // `skip(1)`: the stream starts with the current track's length.
-      final loaded = s.player.stream.duration
-          .skip(1)
-          .firstWhere((d) => d > Duration.zero)
-          .timeout(const Duration(seconds: 8));
-      loaded.ignore();
-      await s.skipToIndex(target);
-      try {
-        await loaded;
-      } catch (_) {
-        // Not loaded: the ticks will try again.
-      }
-      await _realign();
-    }());
-  }
-
-  /// Seeks to [ms] and waits until mpv is there. True when it got there.
-  Future<bool> _seekTo(int ms) async {
-    final done = _service.seekCompletedStream.first.timeout(
-      const Duration(seconds: 6),
+    unawaited(
+      _align(
+        open: (from) async {
+          await s.skipToIndex(target);
+          if (from > Duration.zero) await s.seek(from);
+        },
+      ),
     );
-    // If the seek itself throws, `done` is never awaited: its timeout must
-    // not surface as an uncaught error.
-    done.ignore();
+  }
+
+  static bool _waitsForBytes(PlayerState p) =>
+      p.network.buffering || p.network.pausedForCache;
+
+  /// The player is being brought to the room's playhead: [_tick] waits.
+  bool _aligning = false;
+
+  /// Ends the wait of [_land].
+  void Function()? _landing;
+
+  /// How long a place in a track is waited for. The player mends a broken
+  /// connection by itself meanwhile.
+  static const _landWithin = Duration(seconds: 45);
+
+  /// Goes to [ms] of the current track, or through [open] to that place of
+  /// another, and waits until the player is there with the audio loaded. False
+  /// when it does not get there, or when the host has gone elsewhere meanwhile.
+  Future<bool> _land(
+    RoomClient client,
+    int ms, {
+    Future<void> Function(Duration from)? open,
+  }) async {
+    final there = Completer<bool>();
+    void end(bool landed) {
+      if (!there.isCompleted) there.complete(landed);
+    }
+
+    var was = client.clock;
+    bool moved(RoomClock now) {
+      final before = was;
+      was = now;
+      return now.current != before.current ||
+          (now.positionMs - before.positionAt(now.hostMs)).abs() > 1000;
+    }
+
+    void refuse() {
+      if (there.isCompleted) return;
+      _refuse(was.current);
+      end(false);
+    }
+
+    _landing = () => end(false);
+    final subs = [
+      _service.player.stream.error.listen((e) {
+        if (e is EndFileError) refuse();
+      }),
+      _service.seekCompletedStream.listen((_) {
+        // The start of the file is said too, when it opens.
+        final at = _service.position.inMilliseconds;
+        if ((at - ms).abs() < 2000) end(true);
+      }),
+      client.clocks.listen((now) {
+        if (moved(now)) end(false);
+      }, onDone: () => end(false)),
+    ];
+    final limit = Timer(_landWithin, () => end(false));
     try {
-      await _service.seek(Duration(milliseconds: ms < 0 ? 0 : ms));
-      await done;
-      return true;
-    } catch (_) {
+      final to = Duration(milliseconds: ms);
+      try {
+        await (open == null ? _service.seek(to) : open(to));
+      } on MpvCommandException {
+        // Between two files the player takes no seek: again once it does. With
+        // no file at all it never will.
+        final until = _now + 2000;
+        while (!there.isCompleted) {
+          if (_now >= until) refuse();
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          try {
+            await _service.seek(to);
+            break;
+          } on MpvCommandException {
+            continue;
+          }
+        }
+      }
+      final landed = await there.future;
+      if (landed) _refused = null;
+      return landed;
+    } catch (e, s) {
+      ErrorReporter.reportOnce(e, s, source: 'room', key: 'guest align');
       return false;
-    }
-  }
-
-  /// The room is paused: just be at its place.
-  Future<void> _seekPaused(int ms) async {
-    if (_seeking) return;
-    _seeking = true;
-    _diffs.clear();
-    _playhead.reset();
-    debugOnEvent?.call('seek (paused) to $ms');
-    try {
-      await _seekTo(ms);
     } finally {
-      _seeking = false;
-      _cooldownUntil = _now + 300;
+      _landing = null;
+      limit.cancel();
+      for (final s in subs) {
+        await s.cancel();
+      }
     }
   }
 
-  /// Lands on the room's playhead: pause, seek to where the room *will* be
-  /// [_alignLeadMs] from now, wait there with the audio loaded, and start at
-  /// the moment the room arrives. A plain seek lands wherever the request to
-  /// the host and the decoder happen to finish (measured: 80–200 ms off, either
-  /// way); a start from paused takes a short, steady time, which
-  /// [_resumeLatencyMs] learns.
-  Future<void> _realign() async {
-    if (_seeking) return;
-    final s = _service;
+  // ── A track that does not open ───────────────────────────────────────
+
+  /// How long before the host is first asked again for a track that did not
+  /// open. Twice as long after each refusal, up to [_askAtMostEvery].
+  @visibleForTesting
+  static Duration askAgainAfter = const Duration(seconds: 10);
+  static const _askAtMostEvery = Duration(minutes: 1);
+
+  /// The entry that did not open. The player has gone through the rest of the
+  /// queue by then, and is left with no file: it is not to be seeked, and
+  /// opening it again would ask the host for the whole queue.
+  String? _refused;
+  Duration _askEvery = Duration.zero;
+  int _askAt = 0;
+
+  void _refuse(String? key) {
+    final again = _askEvery * 2;
+    _askEvery = key != _refused || _askEvery == Duration.zero
+        ? askAgainAfter
+        : again < _askAtMostEvery
+        ? again
+        : _askAtMostEvery;
+    _refused = key;
+    _askAt = _now + _askEvery.inMilliseconds;
+  }
+
+  /// Opens the refused track once the host has it: a folder chosen again, a
+  /// server that is back. Asked for that track alone.
+  void _askAgain(RoomClient client) {
+    if (_service.player.state.playback.playWhenReady) {
+      unawaited(_service.pause());
+    }
+    if (_now < _askAt) return;
+    final key = _refused;
+    _refuse(key);
+    final track = client.state.queue.where((t) => t.key == key).firstOrNull;
+    if (track == null) return;
+    unawaited(
+      client.askAudio(track).then((answer) {
+        if (answer == null || answer >= 400) return;
+        if (!identical(client, _client) || client.clock.current != key) return;
+        unawaited(_locked(_reload));
+      }),
+    );
+  }
+
+  /// Whether the player has read as far as the room is, with some to spare.
+  bool _hasRead(int ms) =>
+      _service.player.state.network.buffer.inMilliseconds > ms + 1000;
+
+  /// Waits for the bytes on their way to reach the room's playhead, for as long
+  /// as a new jump would take: they come faster than the music plays.
+  Future<void> _readUp(RoomClient client, int tookMs) async {
+    final key = client.clock.current;
+    final until = _now + tookMs.clamp(2000, _maxLeadMs);
+    while (_now < until &&
+        client.clock.current == key &&
+        !_hasRead(_expectedMs() ?? 0)) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+  }
+
+  /// Lands on the room's playhead: pause, go to where the room *will* be a lead
+  /// from now, wait there with the audio loaded, and start at the moment the
+  /// room arrives. A plain seek lands wherever the request to the host and the
+  /// decoder happen to finish (measured: 80–200 ms off, either way); a start
+  /// from paused takes a short, steady time, which [_resumeLatencyMs] learns.
+  ///
+  /// With [open] the track is another: it opens at its place, since to open it
+  /// at its start and then jump asks the host twice.
+  Future<void> _align({Future<void> Function(Duration from)? open}) async {
     final client = _client;
-    if (client == null) return;
-    _seeking = true;
+    if (_aligning || client == null) return;
+    _aligning = true;
     _diffs.clear();
     _playhead.reset();
+    final s = _service;
+    final key = client.clock.current;
+    // Elsewhere, or not to be followed any more: the ticks see to it.
+    bool gone() => !identical(client, _client) || client.clock.current != key;
+    var rest = 500;
+    // Whether to trust that a place already read is reached at once.
+    var trusted = true;
     try {
-      // A start that comes too late (the seek outlasted the lead) is tried
-      // again from where the room is then, with a longer lead.
-      for (var attempt = 0; attempt < 3; attempt++) {
-        final e0 = _expectedMs();
-        if (e0 == null) return;
-        if (!client.clock.playing) {
-          await _seekTo(e0);
+      // A start that comes too late is tried again from where the room is then.
+      for (var attempt = 0; attempt < 4; attempt++) {
+        final opening = attempt == 0 ? open : null;
+        final now = _expectedMs();
+        if (now == null) {
+          await opening?.call(Duration.zero);
           return;
         }
-        final target = e0 + _alignLeadMs;
+        final playing = client.clock.playing;
+        final read = trusted && opening == null && _hasRead(now);
+        final lead = !playing
+            ? 0
+            : read
+            ? _readLeadMs
+            : _leadMs;
+        final fromStart = opening != null && now + lead < _fromStartMs;
+        final target = fromStart ? 0 : _within(client, now + lead);
         debugOnEvent?.call(
-          'align at $target (lead $_alignLeadMs, resume $_resumeLatencyMs)',
+          'align at $target (lead $lead, resume $_resumeLatencyMs)',
         );
-        await s.pause();
-        if (!await _seekTo(target)) return;
-        final e1 = _expectedMs();
-        if (e1 == null) return;
-        final wait = target - e1 - _resumeLatencyMs;
+        if (playing) await s.pause();
+        final began = _now;
+        if (!await _land(client, target, open: opening)) {
+          // The host is elsewhere: there at once. Else a rest before another
+          // try, for a host that does not answer.
+          if (_now - began >= _landWithin.inMilliseconds) rest = 3000;
+          return;
+        }
+        final took = _now - began;
+        if (!read && !fromStart) {
+          _leadMs = ((took * 1.25).round() + 150).clamp(300, _maxLeadMs);
+        }
+        if (!client.clock.playing || gone()) return;
+        final then = _expectedMs();
+        if (then == null) return;
+        final wait = target - then - _resumeLatencyMs;
         if (wait < 0) {
-          _alignLeadMs = (_alignLeadMs * 1.5).round().clamp(200, 3000);
+          if (read) {
+            trusted = false;
+          } else {
+            await _readUp(client, took);
+          }
+          if (gone()) return;
           continue;
         }
         if (wait > 0) {
           await Future<void>.delayed(Duration(milliseconds: wait));
         }
-        if (!client.clock.playing || _client != client || _held) return;
+        if (!client.clock.playing || gone() || _held) return;
         await s.play();
         _calibrate = true;
         return;
       }
     } finally {
-      _seeking = false;
-      _cooldownUntil = _now + 500;
+      _aligning = false;
+      _cooldownUntil = _now + rest;
     }
+  }
+
+  /// [ms], kept off the end of the room's track: a seek over it would go to the
+  /// next one.
+  static int _within(RoomClient client, int ms) {
+    final length = client.state.queue
+        .where((t) => t.key == client.clock.current)
+        .firstOrNull
+        ?.durationMs;
+    final last = length == null ? ms : math.max(0, length - 1000);
+    return ms.clamp(0, math.max(0, last));
+  }
+
+  // ── When nothing is heard ────────────────────────────────────────────
+
+  /// How long the room may play with nothing heard here before it is said.
+  @visibleForTesting
+  static Duration silenceAfter = const Duration(seconds: 10);
+
+  int? _silentSince;
+  String? _silentKey;
+
+  /// The entry it was said of: once each.
+  String? _saidSilent;
+
+  void _watchSilence(RoomClient client, PlayerState p) {
+    final clock = client.clock;
+    final key = clock.current;
+    final heard = p.playback.playing && !_waitsForBytes(p);
+    if (key == null || !clock.playing || _held || heard) {
+      _silentSince = null;
+      return;
+    }
+    if (key != _silentKey) _silentSince = null;
+    _silentKey = key;
+    final since = _silentSince ??= _now;
+    // A refusal is known at once; what is only late has some time.
+    final early = key != _refused && _now - since < silenceAfter.inMilliseconds;
+    if (key == _saidSilent || early) return;
+    _saidSilent = key;
+    unawaited(_saySilence(client, key));
+  }
+
+  /// Tells the user, and the log, why the room's track is not heard: whether
+  /// its host answers for it is asked apart from the player.
+  Future<void> _saySilence(RoomClient client, String key) async {
+    final track = client.state.queue.where((t) => t.key == key).firstOrNull;
+    if (track == null) return;
+    final answer = await client.askAudio(track);
+    if (!ref.mounted || !identical(client, _client)) return;
+    if (_silentSince == null || client.clock.current != key) return;
+    final network = _service.player.state.network;
+    final player = key == _refused
+        ? 'could not open it'
+        : network.wait.phase == NetworkWaitPhase.waiting
+        ? 'waits for the network'
+        : 'read ${network.buffer.inSeconds} s';
+    ErrorReporter.reportOnce(
+      RoomSilence(
+        'the host answers ${answer ?? 'nothing'} over ${client.address.kind}, '
+        'the player $player',
+      ),
+      null,
+      source: 'room',
+      key: 'silence $answer',
+    );
+    ref
+        .read(roomNoticesProvider.notifier)
+        .show(
+          RoomNotice(
+            key == _refused || (answer ?? 0) >= 400
+                ? RoomNoticeKind.trackRefused
+                : RoomNoticeKind.trackLate,
+            roomName: client.state.name,
+          ),
+        );
   }
 
   /// How often the host hears how well this device is aligned, at most.
@@ -1093,4 +1342,14 @@ class RoomGuest extends _$RoomGuest {
   // ignore: riverpod_lint/avoid_public_notifier_properties -- a live handle
   /// The host's library as a `MusicService` (room mode), while in a room.
   RoomLibraryService? get libraryService => _library;
+}
+
+/// The room plays and nothing is heard on this device. It names no track and
+/// no address.
+class RoomSilence implements Exception {
+  const RoomSilence(this.message);
+  final String message;
+
+  @override
+  String toString() => 'RoomSilence: $message';
 }

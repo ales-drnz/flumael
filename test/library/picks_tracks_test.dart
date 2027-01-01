@@ -19,6 +19,9 @@ class _Page extends ConsumerStatefulWidget {
 
 class _PageState extends ConsumerState<_Page> with PicksTracks<_Page> {
   @override
+  Future<Iterable<(int, MediaEntity)>> everySong() async => const [];
+
+  @override
   Widget build(BuildContext context) => const SizedBox.shrink();
 }
 

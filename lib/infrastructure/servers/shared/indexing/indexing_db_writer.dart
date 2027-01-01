@@ -109,6 +109,42 @@ abstract final class IndexingDbWriter {
     };
   }
 
+  /// The songs of [serverId] whose file is gone, and that did not come back.
+  static Future<List<IndexedFileState>> loadRemoved(
+    LocalMusicDatabase db,
+    String serverId,
+  ) async => [
+    for (final r in await (db.select(
+      db.removedTracks,
+    )..where((t) => t.serverId.equals(serverId))).get())
+      IndexedFileState(
+        id: r.id,
+        path: r.filePath,
+        title: r.title,
+        durationMs: r.durationMs,
+        fingerprint: r.fingerprint,
+      ),
+  ];
+
+  /// Gives the songs that came back their plays, and the day they were added.
+  static Future<void> takeBack(LocalMusicDatabase db, String serverId) =>
+      db.transaction(() async {
+        await db.customStatement(
+          'UPDATE local_tracks SET added_at = r.added_at, '
+          'play_count = local_tracks.play_count + r.play_count, '
+          'last_played_at = COALESCE(local_tracks.last_played_at, '
+          'r.last_played_at) FROM removed_tracks r '
+          'WHERE local_tracks.server_id = ?1 AND r.server_id = ?1 '
+          'AND r.id = local_tracks.id',
+          [serverId],
+        );
+        await db.customStatement(
+          'DELETE FROM removed_tracks WHERE server_id = ?1 AND id IN '
+          '(SELECT id FROM local_tracks WHERE server_id = ?1)',
+          [serverId],
+        );
+      });
+
   /// Deletes the tracks of [serverId] whose id is not in [kept] (their files
   /// are gone), their genre links, and then every album, artist and genre
   /// no track points at any more. One transaction. Returns how many tracks
@@ -120,7 +156,7 @@ abstract final class IndexingDbWriter {
   /// Playlists, favourites and the play counts of the surviving tracks are
   /// not touched. A playlist entry of a deleted track stays in its table and
   /// is hidden by the join, so the track comes back in place if the file
-  /// does.
+  /// does: `removed_tracks` remembers its id and its plays ([takeBack]).
   static Future<int> removeMissing(
     LocalMusicDatabase db,
     String serverId,
@@ -138,6 +174,7 @@ abstract final class IndexingDbWriter {
     await db.transaction(() async {
       for (var i = 0; i < missing.length; i += 500) {
         final chunk = missing.sublist(i, (i + 500).clamp(0, missing.length));
+        await _remember(db, serverId, chunk);
         await (db.delete(db.localTrackGenres)..where(
               (g) => g.serverId.equals(serverId) & g.trackId.isIn(chunk),
             ))
@@ -149,6 +186,40 @@ abstract final class IndexingDbWriter {
       await removeOrphans(db, serverId);
     });
     return missing.length;
+  }
+
+  static Future<void> _remember(
+    LocalMusicDatabase db,
+    String serverId,
+    List<String> ids,
+  ) async {
+    final rows = await (db.select(
+      db.localTracks,
+    )..where((t) => t.serverId.equals(serverId) & t.id.isIn(ids))).get();
+    await db.batch((b) {
+      b
+        // The last one that was in a place is the one that may be back there.
+        ..deleteWhere(
+          db.removedTracks,
+          (t) =>
+              t.serverId.equals(serverId) &
+              t.filePath.isIn([for (final r in rows) r.filePath]),
+        )
+        ..insertAll(db.removedTracks, [
+          for (final r in rows)
+            RemovedTracksCompanion.insert(
+              serverId: serverId,
+              id: r.id,
+              filePath: r.filePath,
+              title: r.title,
+              durationMs: Value(r.durationMs),
+              fingerprint: Value(r.fingerprint),
+              playCount: r.playCount,
+              lastPlayedAt: Value(r.lastPlayedAt),
+              addedAt: r.addedAt,
+            ),
+        ], mode: InsertMode.insertOrReplace);
+    });
   }
 
   /// Genre links, albums, artists and genres that no track of [serverId]

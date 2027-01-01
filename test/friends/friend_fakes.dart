@@ -7,6 +7,7 @@ import 'package:flumael/infrastructure/friends/friend_store.dart';
 import 'package:flumael/infrastructure/room/room_client.dart';
 import 'package:flumael/infrastructure/room/room_protocol.dart';
 import 'package:flumael/player/friends/friends_controller.dart';
+import 'package:flumael/player/friends/sharing_rules.dart';
 import 'package:flumael/player/room/room_guest.dart';
 import 'package:flumael/player/room/room_host.dart';
 import 'package:flumael/player/room/room_notices.dart';
@@ -19,6 +20,7 @@ const friendsOn = FriendsSettings(enabled: true);
 /// [friendsOn] as stored, for a suite that runs the real controller.
 final friendsOnPrefs = <String, Object>{
   'friends_settings': jsonEncode(friendsOn.toJson()),
+  SharingRules.prefKey: true,
 };
 
 /// A [FriendsController] with no node: it starts from [initial] and records
@@ -53,6 +55,37 @@ class FakeFriends extends FriendsController {
         for (final a in state.joinAsks)
           if (a.friendId != id) a,
       ],
+    );
+  }
+
+  @override
+  void block(BlockedPerson person) {
+    calls.add('block ${person.id}');
+    state = state.copyWith(
+      data: state.data.copyWith(
+        blocked: [person, ...state.data.blocked],
+        friends: [
+          for (final f in state.data.friends)
+            if (f.id != person.id) f,
+        ],
+        incoming: [
+          for (final r in state.data.incoming)
+            if (r.id != person.id) r,
+        ],
+      ),
+    );
+  }
+
+  @override
+  void unblock(String id) {
+    calls.add('unblock $id');
+    state = state.copyWith(
+      data: state.data.copyWith(
+        blocked: [
+          for (final p in state.data.blocked)
+            if (p.id != id) p,
+        ],
+      ),
     );
   }
 

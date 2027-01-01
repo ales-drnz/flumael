@@ -1,4 +1,5 @@
 import 'package:flumael/l10n/app_localizations.dart';
+import 'package:flumael/shared/widgets/flumael/field_decoration.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
@@ -27,15 +28,13 @@ class SearchPill extends StatelessWidget {
     final t = FlumaelTokens.of(context);
     return Container(
       constraints: const BoxConstraints(minHeight: FlumaelTokens.controlL),
-      padding: const EdgeInsetsDirectional.only(start: 16, end: 4),
+      padding: const EdgeInsetsDirectional.only(end: 4),
       decoration: ShapeDecoration(
         color: t.surfaceContainerHighest,
         shape: const StadiumBorder(),
       ),
       child: Row(
         children: [
-          Icon(AppIcons.search, size: 24, color: t.ink),
-          const SizedBox(width: 12),
           Expanded(
             child: Semantics(
               label: hint,
@@ -48,9 +47,17 @@ class SearchPill extends StatelessWidget {
                 onChanged: onChanged,
                 cursorColor: t.ink,
                 style: FlumaelTokens.bodyL(color: t.ink),
-                decoration: InputDecoration.collapsed(
-                  hintText: hint,
-                  hintStyle: FlumaelTokens.bodyL(color: t.inkMuted),
+                decoration: boxedField(
+                  context,
+                  style: FlumaelTokens.bodyL(color: t.ink),
+                  height: FlumaelTokens.controlL,
+                  hint: hint,
+                  hintColor: t.inkMuted,
+                  start: 16,
+                  leading: Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 12),
+                    child: Icon(AppIcons.search, size: 24, color: t.ink),
+                  ),
                 ),
               ),
             ),

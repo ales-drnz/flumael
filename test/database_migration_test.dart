@@ -94,7 +94,7 @@ void main() {
     expect((await db.select(db.localFavorites).get()).last.itemJson, '{}');
 
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.data.values.single, 18);
+    expect(version.data.values.single, 20);
 
     final names = await _indexes(db);
     expect(
@@ -160,7 +160,7 @@ void main() {
     expect((await db.select(db.localTracks).getSingle()).playCount, 4);
     expect(await db.select(db.playEvents).get(), hasLength(1));
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.data.values.single, 18);
+    expect(version.data.values.single, 20);
 
     // The new tables work, keyed by server.
     for (final server in ['a', 'b']) {
@@ -226,7 +226,7 @@ void main() {
     expect(await db.select(db.localPlaylists).get(), hasLength(1));
     expect((await db.select(db.downloads).getSingle()).itemId, 't1');
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.data.values.single, 18);
+    expect(version.data.values.single, 20);
 
     final names = await _indexes(db);
     for (final retired in LocalMusicDatabase.retiredIndexes) {
@@ -435,6 +435,87 @@ void main() {
     expect(await _columns(again), columns);
     await again.close();
   });
+
+  test(
+    'a v19 database remembers what goes, and what a server missed',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('flumael_v19_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final file = File('${dir.path}/v19.sqlite');
+      final fresh = LocalMusicDatabase.forTesting(NativeDatabase.memory());
+      final columns = await _columns(fresh);
+      await fresh.close();
+
+      final before = LocalMusicDatabase.forTesting(NativeDatabase(file));
+      await before
+          .into(before.localTracks)
+          .insert(
+            LocalTracksCompanion.insert(
+              id: 't',
+              serverId: 's',
+              filePath: '/a.mp3',
+              title: 'A',
+              playCount: const Value(4),
+            ),
+          );
+      await before.customStatement('DROP TABLE removed_tracks');
+      await before.customStatement('DROP TABLE unsent_hearts');
+      await before.customStatement('PRAGMA user_version = 19');
+      await before.close();
+
+      // The second time stopped before SQLite was told the version.
+      for (var i = 0; i < 2; i++) {
+        final after = LocalMusicDatabase.forTesting(NativeDatabase(file));
+        expect(await _columns(after), columns);
+        expect(
+          (await after.select(after.localTracks).getSingle()).playCount,
+          4,
+        );
+        expect(await after.select(after.removedTracks).get(), isEmpty);
+        expect(await after.select(after.unsentHearts).get(), isEmpty);
+        await after.customStatement('PRAGMA user_version = 19');
+        await after.close();
+      }
+    },
+  );
+
+  test(
+    'a v18 database gets the names of what is heard, and what was found',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('flumael_v18_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final file = File('${dir.path}/v18.sqlite');
+      final fresh = LocalMusicDatabase.forTesting(NativeDatabase.memory());
+      final columns = await _columns(fresh);
+      await fresh.close();
+
+      final before = LocalMusicDatabase.forTesting(NativeDatabase(file));
+      await before
+          .into(before.playEvents)
+          .insert(
+            PlayEventsCompanion.insert(
+              serverId: 's',
+              trackId: 't',
+              startedAt: DateTime(2026),
+            ),
+          );
+      await before.customStatement('ALTER TABLE play_events DROP COLUMN title');
+      await before.customStatement('DROP TABLE recent_found');
+      await before.customStatement('DROP TABLE lyric_shifts');
+      await before.customStatement('PRAGMA user_version = 18');
+      await before.close();
+
+      for (var again = 0; again < 2; again++) {
+        final after = LocalMusicDatabase.forTesting(NativeDatabase(file));
+        final heard = await after.select(after.playEvents).getSingle();
+        expect((heard.trackId, heard.title), ('t', null));
+        expect(await _columns(after), columns);
+        // Stopped before SQLite was told the version: it runs again.
+        await after.customStatement('PRAGMA user_version = 18');
+        await after.close();
+      }
+    },
+  );
 
   test('a v16 database gets the pins, none written yet', () async {
     final dir = Directory.systemTemp.createTempSync('flumael_v16_');

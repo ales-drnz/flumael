@@ -5,6 +5,7 @@ import 'package:flumael/player/widgets/player/queue_row.dart';
 import 'package:flumael/player/widgets/player/room_adders.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
 import 'package:flumael/shared/widgets/flumael/pressable.dart';
+import 'package:flumael/shared/widgets/flumael/section_header.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
 import 'package:flumael/shared/widgets/library/leaving_rows.dart';
 import 'package:flumael/shared/widgets/library/remove_swipe.dart';
@@ -42,6 +43,9 @@ class UpcomingRow extends StatelessWidget {
   final VoidCallback? onTap;
   final VoidCallback onRemove;
 
+  /// Over the row, which begins a part of the list.
+  final String? heading;
+
   /// Removed by a swipe, which has already closed its place; null: as
   /// [onRemove].
   final VoidCallback? onSwiped;
@@ -68,6 +72,7 @@ class UpcomingRow extends StatelessWidget {
     required this.track,
     required this.index,
     required this.place,
+    this.heading,
     required this.focusNode,
     required this.editable,
     this.leaving = false,
@@ -82,8 +87,30 @@ class UpcomingRow extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) =>
-      _ArrivingRow(arrival: arrival, child: _row(context));
+  Widget build(BuildContext context) {
+    final row = _ArrivingRow(arrival: arrival, child: _row(context));
+    final heading = this.heading;
+    if (heading == null) return row;
+    return Builder(
+      // Held, the row is alone, at the foot of the place it had.
+      builder: (context) => HeldRow.of(context)
+          ? Align(alignment: Alignment.bottomCenter, child: row)
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(
+                    top: FlumaelTokens.sectionGapDense,
+                    bottom: FlumaelTokens.controlGap,
+                  ),
+                  child: SectionHeader(heading, role: TitleRole.group),
+                ),
+                row,
+              ],
+            ),
+    );
+  }
 
   Widget _queueRow(Widget Function(Widget? length) end) => Builder(
     builder: (context) {

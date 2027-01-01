@@ -8,7 +8,8 @@ import 'package:flumael/shared/providers/track_selection.dart';
 import 'package:flumael/shared/widgets/library/track_row.dart';
 import 'package:flumael/views/library/library_list.dart';
 import 'package:flumael/views/library/providers/library_sort_provider.dart';
-import 'package:flumael/views/library/widgets/selection_actions.dart';
+import 'package:flumael/views/library/widgets/selection_bar.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,12 +21,15 @@ import 'library_harness.dart';
 class _Service extends NullMusicService {
   final added = <(String, List<String>)>[];
   bool refuse = false;
+  bool refuseSongs = false;
+  int songs = 8;
+  final read = <(int, int)>[];
 
   @override
   ServiceCapabilities get capabilities => const ServiceCapabilities();
 
   @override
-  Future<int> getSongsCount() async => 8;
+  Future<int> getSongsCount() async => songs;
 
   @override
   Future<List<MediaEntity>> getSongs({
@@ -36,10 +40,14 @@ class _Service extends NullMusicService {
     bool descending = false,
     bool isFavorite = false,
     PlayedFilter played = PlayedFilter.any,
-  }) async => [
-    for (var i = startIndex; i < 8; i++)
-      MediaEntity(id: 's$i', name: 'Song $i', type: MediaItemType.song),
-  ];
+  }) async {
+    read.add((startIndex, limit));
+    if (refuseSongs) throw Exception('refused');
+    return [
+      for (var i = startIndex; i < songs && i < startIndex + limit; i++)
+        MediaEntity(id: 's$i', name: 'Song $i', type: MediaItemType.song),
+    ];
+  }
 
   @override
   Future<List<MediaEntity>> getPlaylists({
@@ -65,6 +73,14 @@ class _Downloads extends FakeDownloads {
 
   @override
   Future<void> downloadTrack(MediaEntity track) async => asked.add(track.id);
+
+  @override
+  Future<void> downloadAlbum(
+    String batchId,
+    List<MediaEntity> tracks, {
+    MediaEntity? album,
+    String? name,
+  }) async => asked.add([for (final t in tracks) t.id].join(' '));
 }
 
 void main() {
@@ -141,26 +157,78 @@ void main() {
     await press(tester, 2);
     await tester.tap(
       find.descendant(
-        of: find.byType(SelectionActions),
+        of: find.byType(SelectionBar),
         matching: find.text('Play'),
       ),
     );
     await settle(tester);
     expect(rig.plays.single.$1, ['s2', 's5']);
-    expect(find.byType(SelectionActions), findsNothing);
+    expect(find.byTooltip('Clear selection'), findsNothing);
     // A plain press plays again.
     await press(tester, 3);
     expect(rig.plays, hasLength(2));
   });
 
-  testWidgets('Download asks for each', (tester) async {
+  testWidgets('all of a list is picked, also what is not read yet', (
+    tester,
+  ) async {
+    final service = _Service()..songs = 1234;
+    await pump(tester, service: service);
+    final selection = container.read(trackSelectionProvider.notifier);
+    service.read.clear();
+    await selection.pickAll();
+    await settle(tester);
+    expect(picked(), [for (var i = 0; i < 1234; i++) 's$i']);
+    expect(service.read.map((r) => r.$2), everyElement(500));
+    expect(find.text('1234 songs'), findsOneWidget);
+
+    // Something else picked while it is read has the last word.
+    selection.clear();
+    final reading = selection.pickAll();
+    selection.toggle(
+      const MediaEntity(id: 's3', name: 'Song 3', type: MediaItemType.song),
+      3,
+    );
+    await reading;
+    expect(picked(), ['s3']);
+
+    service.refuseSongs = true;
+    await expectLater(selection.pickAll(), throwsException);
+    expect(picked(), ['s3']);
+  });
+
+  testWidgets('a word of the actions is whole, or it is not there', (
+    tester,
+  ) async {
+    await pump(tester);
+    await press(tester, 0, LogicalKeyboardKey.controlLeft);
+    final words = find.descendant(
+      of: find.byType(SelectionBar),
+      matching: find.text('Add to playlist'),
+    );
+    var seen = 0;
+    for (var width = 1100.0; width >= 400; width -= 50) {
+      tester.view.physicalSize = Size(width, 900);
+      await settle(tester);
+      expect(tester.takeException(), isNull, reason: '$width');
+      if (words.evaluate().isEmpty) continue;
+      seen++;
+      final line = tester.renderObject<RenderParagraph>(
+        find.descendant(of: words, matching: find.byType(RichText)),
+      );
+      expect(line.didExceedMaxLines, isFalse, reason: '$width');
+    }
+    expect(seen, inInclusiveRange(1, 14));
+  });
+
+  testWidgets('Download asks for them together', (tester) async {
     final downloads = _Downloads();
     await pump(tester, downloads: downloads);
     await press(tester, 0, LogicalKeyboardKey.controlLeft);
     await press(tester, 1);
     await tester.tap(find.text('Download'));
     await settle(tester);
-    expect(downloads.asked, ['s0', 's1']);
+    expect(downloads.asked, ['s0 s1']);
   });
 
   for (final refuse in [false, true]) {

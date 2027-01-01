@@ -14,7 +14,7 @@ import 'package:flumael/shared/services/error_reporter.dart';
 /// Carfendal" was "Tilmo", and "OK/KO" was not "Ok/Ko". Without tags they are
 /// the folders' names, which change with them. [note] writes who moved where in
 /// the transaction that moves the tracks, and [follow] turns favourites,
-/// listening history, the personal Library, pins and downloads to the new ids, then
+/// listening history, the personal Library, pins, what was searched for and downloads to the new ids, then
 /// forgets the note, all in one. Whatever is cut short is done by the next
 /// run, and a run that did not see every file leaves for a later one what still
 /// has tracks under the old id.
@@ -163,6 +163,7 @@ class MovedItemsFollower {
       ('queued_downloads', 'track_id', 'track_json', ''),
       ('album_snapshot_tracks', 'track_id', 'track_json', ''),
       ('collection_pieces', 'item_id', 'item_json', ''),
+      ('recent_found', 'item_id', 'item_json', ''),
       (
         'collection_items',
         'item_id',
@@ -225,6 +226,7 @@ class MovedItemsFollower {
       ('collection_pieces', 'item_json'),
       ('collection_items', 'item_json'),
       ('pins', 'item_json'),
+      ('recent_found', 'item_json'),
     ]) {
       await _run(
         "UPDATE $table SET $json = json_set($json, '\$.$field', ?3) "
@@ -288,6 +290,17 @@ class MovedItemsFollower {
     );
     await _run(
       'DELETE FROM collection_items WHERE server_id = ?1 AND item_id = ?2 '
+      "AND kind = '$kind'",
+      [oldId],
+    );
+    await _run(
+      'UPDATE OR IGNORE recent_found SET item_id = ?3, '
+      'item_json = ${own('item_json')} '
+      "WHERE server_id = ?1 AND item_id = ?2 AND kind = '$kind'",
+      values,
+    );
+    await _run(
+      'DELETE FROM recent_found WHERE server_id = ?1 AND item_id = ?2 '
       "AND kind = '$kind'",
       [oldId],
     );

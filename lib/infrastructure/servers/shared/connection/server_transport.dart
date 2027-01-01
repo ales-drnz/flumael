@@ -33,9 +33,19 @@ class ServerTransport extends http.BaseClient {
       await addresses.inUse();
       url = Uri.parse(addresses.moved('$url'));
     }
-    final response = await _inner.send(
-      url == request.url ? request : _copy(request, url),
-    );
+    http.StreamedResponse response;
+    try {
+      response = await _inner.send(
+        url == request.url ? request : _copy(request, url),
+      );
+    } on http.RequestAbortedException {
+      rethrow;
+    } catch (e) {
+      if (e is! SocketException && e is! http.ClientException) rethrow;
+      final moved = await _elsewhere(request, url);
+      if (moved == null) rethrow;
+      response = await _inner.send(_copy(request, url = moved));
+    }
 
     final renewal = this.renewal;
     final header = request.headers['Authorization'];
@@ -56,6 +66,24 @@ class ServerTransport extends http.BaseClient {
           'Token="${Uri.encodeComponent(fresh)}"',
         ),
     );
+  }
+
+  /// Where to send [request] again, which [sent] did not answer: at another
+  /// address of the server, and only what changes nothing there. Null for
+  /// nowhere.
+  Future<Uri?> _elsewhere(http.Request request, Uri sent) async {
+    final addresses = this.addresses;
+    if (addresses == null || !addresses.has('$sent')) return null;
+    // Unless another one took its place meanwhile.
+    if (addresses.moved('$sent') == '$sent') addresses.doubt();
+    if (request.method != 'GET') return null;
+    try {
+      await addresses.inUse();
+    } on SocketException {
+      return null;
+    }
+    final now = Uri.parse(addresses.moved('$sent'));
+    return now == sent ? null : now;
   }
 
   /// [request], which can be sent once only, to be sent to [url]. Who gives it

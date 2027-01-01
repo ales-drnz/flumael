@@ -5,17 +5,20 @@ import 'package:flumael/infrastructure/friends/friend_node.dart';
 import 'package:flumael/infrastructure/room/room_client.dart';
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/player/friends/friends_controller.dart';
+import 'package:flumael/player/friends/my_friend_link.dart';
 import 'package:flumael/player/room/room_host.dart';
-import 'package:flumael/shared/widgets/flumael/copy_button.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_sheet.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_text_field.dart';
 import 'package:flumael/shared/widgets/flumael/height_follow.dart';
 import 'package:flumael/shared/widgets/flumael/section_header.dart';
 import 'package:flumael/shared/widgets/people/fingerprint.dart';
+import 'package:flumael/shared/widgets/people/invite.dart';
 import 'package:flumael/shared/widgets/people/room_widgets.dart';
+import 'package:flumael/shared/widgets/permissions/network_refused_row.dart';
 import 'package:flumael/shared/widgets/rows/setting_row.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
+import 'package:flumael/views/settings/pages/sharing/sharing_rules_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -24,13 +27,14 @@ import 'package:material_ui/material_ui.dart';
 Future<void> showAddFriendSheet(BuildContext context, {String? link}) =>
     showFlumaelSheet<void>(context, builder: (_) => AddFriendSheet(link: link));
 
-/// Friends see this device, and it them, from now on.
-void turnFriendsOn(WidgetRef ref) {
-  final settings = ref.read(friendsControllerProvider).settings;
-  unawaited(
-    ref
-        .read(friendsControllerProvider.notifier)
-        .updateSettings(settings.copyWith(enabled: true)),
+/// Friends see this device, and it them, from now on: once the rules are
+/// accepted.
+Future<void> turnFriendsOn(BuildContext context, WidgetRef ref) async {
+  final c = ref.read(friendsControllerProvider.notifier);
+  if (!await acceptSharingRules(context, ref)) return;
+  if (!context.mounted) return;
+  await c.updateSettings(
+    ref.read(friendsControllerProvider).settings.copyWith(enabled: true),
   );
 }
 
@@ -74,7 +78,7 @@ class _AddFriendSheetState extends ConsumerState<AddFriendSheet> {
           ),
           FlumaelButton(
             label: l10n.friendsTurnOn,
-            onTap: () => turnFriendsOn(ref),
+            onTap: () => unawaited(turnFriendsOn(context, ref)),
           ),
         ],
       );
@@ -89,9 +93,9 @@ class _AddFriendSheetState extends ConsumerState<AddFriendSheet> {
   }
 }
 
-/// The ways to add a friend, one under the other: the people Flumael finds on
-/// the network, a field for a friend's link or address, and this device's own
-/// link to send. The Friends page itself while there is nobody, a sheet
+/// The ways to add a friend, one under the other: this device's own link to
+/// show and send, the people Flumael finds on the network, and a field for a
+/// friend's link or address. The Friends page itself while there is nobody, a sheet
 /// afterwards. The network is searched only while it can be seen.
 class FriendWays extends ConsumerStatefulWidget {
   /// Somebody's link, already in the field.
@@ -156,15 +160,20 @@ class _FriendWaysState extends ConsumerState<FriendWays> {
       if (link != null) break;
     }
     if (!mounted) return;
+    final data = ref.read(friendsControllerProvider).data;
+    final blocked = link != null && data.isBlocked(link.peerId);
     setState(() {
       _sending = null;
-      if (link == null) {
-        _error = (text: l10n.friendsAddNoAnswer, typed: busy == _typed);
+      if (link == null || blocked) {
+        _error = (
+          text: blocked ? l10n.blockedByYou : l10n.friendsAddNoAnswer,
+          typed: busy == _typed,
+        );
       }
     });
-    if (link == null) return;
+    if (link == null || blocked) return;
     if (busy == _typed) _input.clear();
-    final known = ref.read(friendsControllerProvider).data.friend(link.peerId);
+    final known = data.friend(link.peerId);
     widget.onAsked((
       name: known?.name ?? name ?? addresses.first.host,
       already: known != null,
@@ -186,7 +195,12 @@ class _FriendWaysState extends ConsumerState<FriendWays> {
   Future<String?> _myLink() async {
     // Read now: this device's addresses change with the network.
     final link = await ref.read(friendsControllerProvider.notifier).myLink();
-    if (mounted) setState(() => _noLink = link == null);
+    if (!mounted) return link;
+    setState(() => _noLink = link == null);
+    // The code on screen is the one that was sent.
+    if (link != ref.read(myFriendLinkProvider).value) {
+      ref.invalidate(myFriendLinkProvider);
+    }
     return link;
   }
 
@@ -198,15 +212,40 @@ class _FriendWaysState extends ConsumerState<FriendWays> {
     );
     final data = ref.watch(friendsControllerProvider.select((s) => s.data));
     final error = _error;
+    final link = ref.watch(myFriendLinkProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        RowGroup(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                vertical: FlumaelTokens.rowInset,
+              ),
+              child: InviteCard(
+                Invite(
+                  link: link.value,
+                  read: _myLink,
+                  qrLabel: l10n.friendsQr,
+                  hint: link.value == null && (_noLink || link.hasValue)
+                      ? l10n.friendsAddNoLink
+                      : l10n.roomQrHint,
+                  shareLabel: l10n.friendsShare,
+                  copyLabel: l10n.friendsCopyMyLink,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: FlumaelTokens.sectionGapDense),
         SectionHeader(l10n.friendsNearYou),
         const SizedBox(height: FlumaelTokens.controlGap),
         HeightFollow(
           child: RowGroup(
             children: [
-              if (nearby.isEmpty)
+              if (ref.watch(localNetworkRefusedProvider))
+                const NetworkRefusedRow()
+              else if (nearby.isEmpty)
                 // As tall as a person, who takes its place.
                 HoverRow(
                   minHeight: 64,
@@ -259,15 +298,6 @@ class _FriendWaysState extends ConsumerState<FriendWays> {
             onTap: _sending != null ? null : _sendTyped,
           ),
         ),
-        const SizedBox(height: FlumaelTokens.sectionGapDense),
-        CopyButton(
-          label: l10n.friendsCopyMyLink,
-          style: FlumaelButtonStyle.soft,
-          size: ControlSize.l,
-          expand: true,
-          text: _myLink,
-        ),
-        _errorLine(_noLink ? l10n.friendsAddNoLink : null),
       ],
     );
   }

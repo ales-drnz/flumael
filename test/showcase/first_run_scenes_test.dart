@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flumael/infrastructure/music_service_controller/music_service_controller.dart';
+import 'package:flumael/infrastructure/servers/local/folder_bookmarks.dart';
 import 'package:flumael/infrastructure/servers/shared/indexing/indexing_state.dart';
 import 'package:flumael/shared/widgets/sheets/cover_wall.dart';
 import 'package:flumael/views/welcome/taste/artist_wall.dart';
@@ -377,6 +378,8 @@ void main() {
   run(
     'cartella-letta',
     ready: (h) async {
+      // Through the plugin, also on a Mac.
+      FolderBookmarks.debugIsNeeded = false;
       FilePickerPlatform.instance = _Picker();
       await h.say('Su questo dispositivo');
       await h.s.wait(900);

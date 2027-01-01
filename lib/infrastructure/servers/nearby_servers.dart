@@ -17,6 +17,10 @@ class NearbyServer {
   const NearbyServer({required this.name, required this.address});
 }
 
+/// Whether the servers of [type] can be looked for on this system.
+bool searchesNearby(String type) =>
+    type == 'samba' || type == 'jellyfin' && !Platform.isIOS;
+
 /// The servers of a type that make themselves known, for as long as it is
 /// listened to: shares over DNS-SD, Jellyfin by its own question. The others
 /// have nothing to look for.
@@ -25,7 +29,7 @@ final nearbyServersProvider = StreamProvider.autoDispose
       (ref, type) => switch (type) {
         'samba' => _shares(),
         // Apple lets no app ask a whole network without its own permit.
-        'jellyfin' when !Platform.isIOS => _jellyfin(),
+        'jellyfin' when searchesNearby(type) => _jellyfin(),
         _ => const Stream.empty(),
       },
       retry: (_, _) => null,
@@ -121,7 +125,7 @@ Future<String?> _nameOrAddress(BonsoirService service) async {
       // This system does not look up such names.
     }
   }
-  return service.hostAddress ?? announcedHost(service);
+  return announcedHost(service);
 }
 
 const int _jellyfinPort = 7359;

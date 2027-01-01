@@ -347,7 +347,7 @@ void main() {
         _app(FlumaelChip(label: 'All', onTap: () => taps++)),
       );
       final r = tester.getRect(find.byType(FlumaelChip));
-      expect(r.height, FlumaelTokens.controlM);
+      expect(r.height, FlumaelTokens.controlS);
       // 3 pt above its top edge: outside the chip, inside a 48 pt target.
       await tester.tapAt(Offset(r.center.dx, r.top - 3));
       await tester.pump(const Duration(milliseconds: 200));
@@ -360,9 +360,7 @@ void main() {
   });
 
   group('large text', () {
-    testWidgets('badges, chips and fields grow instead of clipping', (
-      tester,
-    ) async {
+    testWidgets('chips and fields grow instead of clipping', (tester) async {
       await tester.pumpWidget(
         _app(
           SizedBox(
@@ -370,7 +368,6 @@ void main() {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const FlumaelBadge(label: '24 bit'),
                 FlumaelChip(label: 'Songs', onTap: () {}),
                 FlumaelTextField(
                   label: 'Name',
@@ -383,7 +380,6 @@ void main() {
         ),
       );
       expect(tester.takeException(), isNull);
-      expect(tester.getSize(find.byType(FlumaelBadge)).height, greaterThan(20));
       expect(
         tester.getSize(find.byType(FlumaelChip)).height,
         greaterThan(FlumaelTokens.controlS),

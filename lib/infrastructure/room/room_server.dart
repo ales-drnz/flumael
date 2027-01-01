@@ -115,6 +115,7 @@ class RoomServer {
     this.readAvatar,
     this.ownsAvatar,
     this.keepAvatar,
+    this.isBlocked,
     this.avatarTimeout = const Duration(seconds: 3),
   }) : _host = host,
        _name = name,
@@ -152,6 +153,9 @@ class RoomServer {
 
   /// Keeps a guest's picture, once the guest is let in.
   final Future<void> Function(String key, Uint8List bytes)? keepAvatar;
+
+  /// Whether the host refuses this device, whatever the room's settings say.
+  final bool Function(String id)? isBlocked;
 
   /// How long the host waits for a guest's picture before going on
   /// without it (initials).
@@ -227,7 +231,6 @@ class RoomServer {
   final Stopwatch _clockWatch = Stopwatch();
   final Map<String, _Guest> _guests = {};
   final Map<String, List<DateTime>> _failures = {};
-  final Set<String> _banned = {};
 
   /// Everyone let in since the room opened, with their latest permissions
   /// and their stream token: a guest whose connection drops comes back
@@ -378,10 +381,8 @@ class RoomServer {
     delegate.onMembersChanged();
   }
 
-  /// Sends [memberId] away; with [ban], it cannot come back while the
-  /// room is open.
-  Future<void> kick(String memberId, {bool ban = false}) async {
-    if (ban) _banned.add(memberId);
+  /// Sends [memberId] away.
+  Future<void> kick(String memberId) async {
     // Sent away means asked again next time, not let back in silently.
     _admitted.remove(memberId);
     final g = _guests.remove(memberId);
@@ -682,11 +683,16 @@ class RoomServer {
 
     final key = channel.peerKey;
     final id = roomMemberId(key);
-    if (_banned.contains(id)) return refuse(RoomRejection.banned);
     if (_visibility == RoomVisibility.codeOnly &&
         normalizeRoomCode(said('code')) != code) {
       _fail(address);
       return refuse(RoomRejection.code);
+    }
+
+    // Blocked: the same words as for anyone the host says no to.
+    if (isBlocked?.call(id) ?? false) {
+      channel.send('pending');
+      return refuse(RoomRejection.declined);
     }
 
     final again = _admitted[id];
@@ -767,7 +773,7 @@ class RoomServer {
     // Withdrawn with the socket still open: the request expired.
     if (request._withdrawn.isCompleted) return refuse(RoomRejection.declined);
     if (_closed) return refuse(RoomRejection.ended);
-    if (_banned.contains(id)) return refuse(RoomRejection.banned);
+    if (isBlocked?.call(id) ?? false) return refuse(RoomRejection.declined);
     switch (decision) {
       case RoomTurnAway(:final reason):
         return refuse(reason);

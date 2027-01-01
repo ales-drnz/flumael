@@ -14,6 +14,9 @@ import 'package:flumael/shared/widgets/flumael/page_scroll.dart';
 import 'package:flumael/shared/widgets/flumael/section_header.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
 import 'package:flumael/shared/widgets/icons/server_mark.dart';
+import 'package:flumael/shared/widgets/permissions/permission_figure.dart';
+import 'package:flumael/shared/widgets/permissions/permission_pass.dart';
+import 'package:flumael/shared/widgets/permissions/permission_words.dart';
 import 'package:flumael/shared/widgets/rows/setting_row.dart';
 import 'package:flumael/theme/flumael_motion.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
@@ -73,6 +76,16 @@ class SourceForm extends StatelessWidget {
   /// Once that was shown.
   final VoidCallback? onAdded;
 
+  /// A permission of the system's: while it is shown it takes the place of
+  /// the question and of its buttons.
+  final PermissionPass? pass;
+
+  /// Back from it to the question; null: the page is left.
+  final VoidCallback? onPassLeft;
+
+  /// The way without it, once it was refused.
+  final (String label, VoidCallback onTap)? without;
+
   const SourceForm({
     super.key,
     required this.type,
@@ -93,6 +106,9 @@ class SourceForm extends StatelessWidget {
     this.cancellable = true,
     this.added,
     this.onAdded,
+    this.pass,
+    this.onPassLeft,
+    this.without,
   });
 
   /// From here the steps stand beside the sheet, and the least height they
@@ -103,8 +119,32 @@ class SourceForm extends StatelessWidget {
   /// Under this the buttons go with the page: they would take too much of it.
   static const double _footFrom = 420;
 
+  PassStage? get _stage => switch (pass?.stage) {
+    _ when added != null => null,
+    PassStage.open when !busy => null,
+    final stage => stage,
+  };
+  bool get _waits => switch (_stage) {
+    null || PassStage.open => busy,
+    final stage => stage == PassStage.asking,
+  };
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => pass == null
+      ? _build(context)
+      : ListenableBuilder(
+          listenable: pass!,
+          builder: (context, _) => PopScope(
+            // Back from it is back to the form.
+            canPop: _stage == null || onPassLeft == null,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop) onPassLeft?.call();
+            },
+            child: _build(context),
+          ),
+        );
+
+  Widget _build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final scale = MediaQuery.textScalerOf(context).scale(1);
     final beside =
@@ -113,7 +153,7 @@ class SourceForm extends StatelessWidget {
       type: type,
       parts: parts,
       at: at,
-      working: busy || working,
+      working: _stage == null ? busy || working : _waits,
       beside: beside,
     );
     final sheet = Builder(
@@ -146,7 +186,7 @@ class SourceForm extends StatelessWidget {
       slivers: [
         PageSliver(
           child: _FromTop(
-            step: at,
+            step: _stage == null ? at : -1 - at,
             child: AnimatedSwitcher(
               duration: FlumaelMotion.swap(context, FlumaelMotion.swapIn),
               layoutBuilder: (now, before) => Stack(
@@ -154,15 +194,17 @@ class SourceForm extends StatelessWidget {
                 children: [...before, ?now],
               ),
               child: KeyedSubtree(
-                key: ValueKey((at, added != null)),
-                child: added == null
+                key: ValueKey((at, added != null, _stage != null)),
+                child: _stage != null
+                    ? _permission(context)
+                    : added == null
                     ? _question(context)
                     : _Added(added!, onAdded),
               ),
             ),
           ),
         ),
-        if (added == null) ?list,
+        if (added == null && _stage == null) ?list,
         if (!stands && foot != null)
           PageSliver(
             child: Padding(
@@ -204,6 +246,28 @@ class SourceForm extends StatelessWidget {
     );
   }
 
+  Widget _permission(BuildContext context) {
+    final t = FlumaelTokens.of(context);
+    final l10n = AppLocalizations.of(context);
+    final pass = this.pass!;
+    final line = pass.line(l10n, deviceKind(context));
+    return Semantics(
+      liveRegion: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionHeader(pass.title(l10n)),
+          if (line != null) ...[
+            const SizedBox(height: FlumaelTokens.subtitleGap),
+            Text(line, style: FlumaelTokens.body(color: t.inkMuted)),
+          ],
+          const SizedBox(height: FlumaelTokens.titleGap),
+          PermissionFigure(stage: _stage!, what: pass.what, type: type),
+        ],
+      ),
+    );
+  }
+
   Widget _question(BuildContext context) {
     final t = FlumaelTokens.of(context);
     return Column(
@@ -229,13 +293,30 @@ class SourceForm extends StatelessWidget {
 
   Widget _foot(BuildContext context, {required bool wide}) {
     final l10n = AppLocalizations.of(context);
+    final asks = _stage != null;
+    final busy = _waits;
+    final beside = !asks
+        ? this.beside
+        : _stage != PassStage.refused || without == null
+        ? null
+        : FlumaelButton(
+            label: without!.$1,
+            style: FlumaelButtonStyle.soft,
+            expand: !wide,
+            size: wide ? ControlSize.m : ControlSize.l,
+            onTap: without!.$2,
+          );
     final submit = FlumaelButton(
-      label: submitLabel,
+      label: asks ? pass!.action(l10n) : submitLabel,
       loading: busy,
       expand: !wide,
       size: wide ? ControlSize.m : ControlSize.l,
-      onTap: onSubmit,
+      onTap: asks ? pass!.press : onSubmit,
     );
+    // The system's question is the only way on: nothing else is offered.
+    if (_stage == PassStage.explain || _stage == PassStage.asking) {
+      return wide ? EqualButtons(children: [submit]) : submit;
+    }
     final stop = busy ? onStop : null;
     // A phone has the bar's own arrow.
     final leaves =
@@ -268,7 +349,7 @@ class SourceForm extends StatelessWidget {
       spacing: FlumaelTokens.itemGap,
       overflowSpacing: FlumaelTokens.controlGap,
       children: [
-        beside!,
+        beside,
         IntrinsicWidth(child: buttons),
       ],
     );
@@ -543,7 +624,6 @@ class _Ring extends StatelessWidget {
         ? 0.25
         : null,
     strokeWidth: 4,
-    strokeCap: StrokeCap.round,
     color: FlumaelTokens.of(context).primary,
     backgroundColor: Colors.transparent,
   );
@@ -610,7 +690,6 @@ class _AddedState extends State<_Added> with SingleTickerProviderStateMixin {
                 builder: (context, child) => CircularProgressIndicator(
                   value: still ? 1 : _ring.value,
                   strokeWidth: 5,
-                  strokeCap: StrokeCap.round,
                   color: t.primary,
                   backgroundColor: t.surfaceContainerHigh,
                   semanticsLabel: title,

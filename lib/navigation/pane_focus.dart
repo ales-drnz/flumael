@@ -8,6 +8,9 @@ class PaneFocus {
   /// keyboard themselves.
   final FocusNode sidebar = _node('sidebar pane');
   final FocusNode page = _node('page pane');
+
+  /// The bar of the picked songs, while it is there on a wide window.
+  final FocusNode picked = _node('picked songs pane');
   final FocusNode player = _node('player pane');
 
   final Map<FocusNode, FocusNode> _last = {};
@@ -18,13 +21,14 @@ class PaneFocus {
   void dispose() {
     sidebar.dispose();
     page.dispose();
+    picked.dispose();
     player.dispose();
   }
 
   /// The keyboard goes to the next part (1) or the one before (-1); one with
   /// nothing to press is passed over.
   void go(int by) {
-    final panes = [sidebar, page, player];
+    final panes = [sidebar, page, picked, player];
     final now = FocusManager.instance.primaryFocus;
     var at = panes.indexWhere((p) => now != null && now.ancestors.contains(p));
     if (at < 0) {

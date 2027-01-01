@@ -4502,6 +4502,15 @@ class $PlayEventsTable extends PlayEvents
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _albumIdMeta = const VerificationMeta(
     'albumId',
   );
@@ -4625,6 +4634,7 @@ class $PlayEventsTable extends PlayEvents
     id,
     serverId,
     trackId,
+    title,
     albumId,
     artistId,
     artistName,
@@ -4666,6 +4676,12 @@ class $PlayEventsTable extends PlayEvents
       );
     } else if (isInserting) {
       context.missing(_trackIdMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
     }
     if (data.containsKey('album_id')) {
       context.handle(
@@ -4753,6 +4769,10 @@ class $PlayEventsTable extends PlayEvents
         DriftSqlType.string,
         data['${effectivePrefix}track_id'],
       )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      ),
       albumId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}album_id'],
@@ -4806,6 +4826,10 @@ class PlayEventRow extends DataClass implements Insertable<PlayEventRow> {
   final int id;
   final String serverId;
   final String trackId;
+
+  /// The track's name; null for what the listener is not to be shown again: a
+  /// private session's, a room's, and what was heard before it was kept.
+  final String? title;
   final String? albumId;
   final String? artistId;
   final String? artistName;
@@ -4832,6 +4856,7 @@ class PlayEventRow extends DataClass implements Insertable<PlayEventRow> {
     required this.id,
     required this.serverId,
     required this.trackId,
+    this.title,
     this.albumId,
     this.artistId,
     this.artistName,
@@ -4849,6 +4874,9 @@ class PlayEventRow extends DataClass implements Insertable<PlayEventRow> {
     map['id'] = Variable<int>(id);
     map['server_id'] = Variable<String>(serverId);
     map['track_id'] = Variable<String>(trackId);
+    if (!nullToAbsent || title != null) {
+      map['title'] = Variable<String>(title);
+    }
     if (!nullToAbsent || albumId != null) {
       map['album_id'] = Variable<String>(albumId);
     }
@@ -4877,6 +4905,9 @@ class PlayEventRow extends DataClass implements Insertable<PlayEventRow> {
       id: Value(id),
       serverId: Value(serverId),
       trackId: Value(trackId),
+      title: title == null && nullToAbsent
+          ? const Value.absent()
+          : Value(title),
       albumId: albumId == null && nullToAbsent
           ? const Value.absent()
           : Value(albumId),
@@ -4909,6 +4940,7 @@ class PlayEventRow extends DataClass implements Insertable<PlayEventRow> {
       id: serializer.fromJson<int>(json['id']),
       serverId: serializer.fromJson<String>(json['serverId']),
       trackId: serializer.fromJson<String>(json['trackId']),
+      title: serializer.fromJson<String?>(json['title']),
       albumId: serializer.fromJson<String?>(json['albumId']),
       artistId: serializer.fromJson<String?>(json['artistId']),
       artistName: serializer.fromJson<String?>(json['artistName']),
@@ -4928,6 +4960,7 @@ class PlayEventRow extends DataClass implements Insertable<PlayEventRow> {
       'id': serializer.toJson<int>(id),
       'serverId': serializer.toJson<String>(serverId),
       'trackId': serializer.toJson<String>(trackId),
+      'title': serializer.toJson<String?>(title),
       'albumId': serializer.toJson<String?>(albumId),
       'artistId': serializer.toJson<String?>(artistId),
       'artistName': serializer.toJson<String?>(artistName),
@@ -4945,6 +4978,7 @@ class PlayEventRow extends DataClass implements Insertable<PlayEventRow> {
     int? id,
     String? serverId,
     String? trackId,
+    Value<String?> title = const Value.absent(),
     Value<String?> albumId = const Value.absent(),
     Value<String?> artistId = const Value.absent(),
     Value<String?> artistName = const Value.absent(),
@@ -4959,6 +4993,7 @@ class PlayEventRow extends DataClass implements Insertable<PlayEventRow> {
     id: id ?? this.id,
     serverId: serverId ?? this.serverId,
     trackId: trackId ?? this.trackId,
+    title: title.present ? title.value : this.title,
     albumId: albumId.present ? albumId.value : this.albumId,
     artistId: artistId.present ? artistId.value : this.artistId,
     artistName: artistName.present ? artistName.value : this.artistName,
@@ -4977,6 +5012,7 @@ class PlayEventRow extends DataClass implements Insertable<PlayEventRow> {
       id: data.id.present ? data.id.value : this.id,
       serverId: data.serverId.present ? data.serverId.value : this.serverId,
       trackId: data.trackId.present ? data.trackId.value : this.trackId,
+      title: data.title.present ? data.title.value : this.title,
       albumId: data.albumId.present ? data.albumId.value : this.albumId,
       artistId: data.artistId.present ? data.artistId.value : this.artistId,
       artistName: data.artistName.present
@@ -5002,6 +5038,7 @@ class PlayEventRow extends DataClass implements Insertable<PlayEventRow> {
           ..write('id: $id, ')
           ..write('serverId: $serverId, ')
           ..write('trackId: $trackId, ')
+          ..write('title: $title, ')
           ..write('albumId: $albumId, ')
           ..write('artistId: $artistId, ')
           ..write('artistName: $artistName, ')
@@ -5021,6 +5058,7 @@ class PlayEventRow extends DataClass implements Insertable<PlayEventRow> {
     id,
     serverId,
     trackId,
+    title,
     albumId,
     artistId,
     artistName,
@@ -5039,6 +5077,7 @@ class PlayEventRow extends DataClass implements Insertable<PlayEventRow> {
           other.id == this.id &&
           other.serverId == this.serverId &&
           other.trackId == this.trackId &&
+          other.title == this.title &&
           other.albumId == this.albumId &&
           other.artistId == this.artistId &&
           other.artistName == this.artistName &&
@@ -5055,6 +5094,7 @@ class PlayEventsCompanion extends UpdateCompanion<PlayEventRow> {
   final Value<int> id;
   final Value<String> serverId;
   final Value<String> trackId;
+  final Value<String?> title;
   final Value<String?> albumId;
   final Value<String?> artistId;
   final Value<String?> artistName;
@@ -5069,6 +5109,7 @@ class PlayEventsCompanion extends UpdateCompanion<PlayEventRow> {
     this.id = const Value.absent(),
     this.serverId = const Value.absent(),
     this.trackId = const Value.absent(),
+    this.title = const Value.absent(),
     this.albumId = const Value.absent(),
     this.artistId = const Value.absent(),
     this.artistName = const Value.absent(),
@@ -5084,6 +5125,7 @@ class PlayEventsCompanion extends UpdateCompanion<PlayEventRow> {
     this.id = const Value.absent(),
     required String serverId,
     required String trackId,
+    this.title = const Value.absent(),
     this.albumId = const Value.absent(),
     this.artistId = const Value.absent(),
     this.artistName = const Value.absent(),
@@ -5101,6 +5143,7 @@ class PlayEventsCompanion extends UpdateCompanion<PlayEventRow> {
     Expression<int>? id,
     Expression<String>? serverId,
     Expression<String>? trackId,
+    Expression<String>? title,
     Expression<String>? albumId,
     Expression<String>? artistId,
     Expression<String>? artistName,
@@ -5116,6 +5159,7 @@ class PlayEventsCompanion extends UpdateCompanion<PlayEventRow> {
       if (id != null) 'id': id,
       if (serverId != null) 'server_id': serverId,
       if (trackId != null) 'track_id': trackId,
+      if (title != null) 'title': title,
       if (albumId != null) 'album_id': albumId,
       if (artistId != null) 'artist_id': artistId,
       if (artistName != null) 'artist_name': artistName,
@@ -5133,6 +5177,7 @@ class PlayEventsCompanion extends UpdateCompanion<PlayEventRow> {
     Value<int>? id,
     Value<String>? serverId,
     Value<String>? trackId,
+    Value<String?>? title,
     Value<String?>? albumId,
     Value<String?>? artistId,
     Value<String?>? artistName,
@@ -5148,6 +5193,7 @@ class PlayEventsCompanion extends UpdateCompanion<PlayEventRow> {
       id: id ?? this.id,
       serverId: serverId ?? this.serverId,
       trackId: trackId ?? this.trackId,
+      title: title ?? this.title,
       albumId: albumId ?? this.albumId,
       artistId: artistId ?? this.artistId,
       artistName: artistName ?? this.artistName,
@@ -5172,6 +5218,9 @@ class PlayEventsCompanion extends UpdateCompanion<PlayEventRow> {
     }
     if (trackId.present) {
       map['track_id'] = Variable<String>(trackId.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
     }
     if (albumId.present) {
       map['album_id'] = Variable<String>(albumId.value);
@@ -5212,6 +5261,7 @@ class PlayEventsCompanion extends UpdateCompanion<PlayEventRow> {
           ..write('id: $id, ')
           ..write('serverId: $serverId, ')
           ..write('trackId: $trackId, ')
+          ..write('title: $title, ')
           ..write('albumId: $albumId, ')
           ..write('artistId: $artistId, ')
           ..write('artistName: $artistName, ')
@@ -9112,6 +9162,375 @@ class UnsentPlaysCompanion extends UpdateCompanion<UnsentPlayRow> {
   }
 }
 
+class $UnsentHeartsTable extends UnsentHearts
+    with TableInfo<$UnsentHeartsTable, UnsentHeartRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $UnsentHeartsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _serverIdMeta = const VerificationMeta(
+    'serverId',
+  );
+  @override
+  late final GeneratedColumn<String> serverId = GeneratedColumn<String>(
+    'server_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _itemIdMeta = const VerificationMeta('itemId');
+  @override
+  late final GeneratedColumn<String> itemId = GeneratedColumn<String>(
+    'item_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _favouriteMeta = const VerificationMeta(
+    'favourite',
+  );
+  @override
+  late final GeneratedColumn<bool> favourite = GeneratedColumn<bool>(
+    'favourite',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("favourite" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _itemJsonMeta = const VerificationMeta(
+    'itemJson',
+  );
+  @override
+  late final GeneratedColumn<String> itemJson = GeneratedColumn<String>(
+    'item_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _changedAtMeta = const VerificationMeta(
+    'changedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> changedAt = GeneratedColumn<DateTime>(
+    'changed_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    serverId,
+    itemId,
+    favourite,
+    itemJson,
+    changedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'unsent_hearts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<UnsentHeartRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('server_id')) {
+      context.handle(
+        _serverIdMeta,
+        serverId.isAcceptableOrUnknown(data['server_id']!, _serverIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_serverIdMeta);
+    }
+    if (data.containsKey('item_id')) {
+      context.handle(
+        _itemIdMeta,
+        itemId.isAcceptableOrUnknown(data['item_id']!, _itemIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_itemIdMeta);
+    }
+    if (data.containsKey('favourite')) {
+      context.handle(
+        _favouriteMeta,
+        favourite.isAcceptableOrUnknown(data['favourite']!, _favouriteMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_favouriteMeta);
+    }
+    if (data.containsKey('item_json')) {
+      context.handle(
+        _itemJsonMeta,
+        itemJson.isAcceptableOrUnknown(data['item_json']!, _itemJsonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_itemJsonMeta);
+    }
+    if (data.containsKey('changed_at')) {
+      context.handle(
+        _changedAtMeta,
+        changedAt.isAcceptableOrUnknown(data['changed_at']!, _changedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_changedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {serverId, itemId};
+  @override
+  UnsentHeartRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return UnsentHeartRow(
+      serverId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}server_id'],
+      )!,
+      itemId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}item_id'],
+      )!,
+      favourite: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}favourite'],
+      )!,
+      itemJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}item_json'],
+      )!,
+      changedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}changed_at'],
+      )!,
+    );
+  }
+
+  @override
+  $UnsentHeartsTable createAlias(String alias) {
+    return $UnsentHeartsTable(attachedDatabase, alias);
+  }
+}
+
+class UnsentHeartRow extends DataClass implements Insertable<UnsentHeartRow> {
+  final String serverId;
+  final String itemId;
+  final bool favourite;
+  final String itemJson;
+  final DateTime changedAt;
+  const UnsentHeartRow({
+    required this.serverId,
+    required this.itemId,
+    required this.favourite,
+    required this.itemJson,
+    required this.changedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['server_id'] = Variable<String>(serverId);
+    map['item_id'] = Variable<String>(itemId);
+    map['favourite'] = Variable<bool>(favourite);
+    map['item_json'] = Variable<String>(itemJson);
+    map['changed_at'] = Variable<DateTime>(changedAt);
+    return map;
+  }
+
+  UnsentHeartsCompanion toCompanion(bool nullToAbsent) {
+    return UnsentHeartsCompanion(
+      serverId: Value(serverId),
+      itemId: Value(itemId),
+      favourite: Value(favourite),
+      itemJson: Value(itemJson),
+      changedAt: Value(changedAt),
+    );
+  }
+
+  factory UnsentHeartRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return UnsentHeartRow(
+      serverId: serializer.fromJson<String>(json['serverId']),
+      itemId: serializer.fromJson<String>(json['itemId']),
+      favourite: serializer.fromJson<bool>(json['favourite']),
+      itemJson: serializer.fromJson<String>(json['itemJson']),
+      changedAt: serializer.fromJson<DateTime>(json['changedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'serverId': serializer.toJson<String>(serverId),
+      'itemId': serializer.toJson<String>(itemId),
+      'favourite': serializer.toJson<bool>(favourite),
+      'itemJson': serializer.toJson<String>(itemJson),
+      'changedAt': serializer.toJson<DateTime>(changedAt),
+    };
+  }
+
+  UnsentHeartRow copyWith({
+    String? serverId,
+    String? itemId,
+    bool? favourite,
+    String? itemJson,
+    DateTime? changedAt,
+  }) => UnsentHeartRow(
+    serverId: serverId ?? this.serverId,
+    itemId: itemId ?? this.itemId,
+    favourite: favourite ?? this.favourite,
+    itemJson: itemJson ?? this.itemJson,
+    changedAt: changedAt ?? this.changedAt,
+  );
+  UnsentHeartRow copyWithCompanion(UnsentHeartsCompanion data) {
+    return UnsentHeartRow(
+      serverId: data.serverId.present ? data.serverId.value : this.serverId,
+      itemId: data.itemId.present ? data.itemId.value : this.itemId,
+      favourite: data.favourite.present ? data.favourite.value : this.favourite,
+      itemJson: data.itemJson.present ? data.itemJson.value : this.itemJson,
+      changedAt: data.changedAt.present ? data.changedAt.value : this.changedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UnsentHeartRow(')
+          ..write('serverId: $serverId, ')
+          ..write('itemId: $itemId, ')
+          ..write('favourite: $favourite, ')
+          ..write('itemJson: $itemJson, ')
+          ..write('changedAt: $changedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(serverId, itemId, favourite, itemJson, changedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is UnsentHeartRow &&
+          other.serverId == this.serverId &&
+          other.itemId == this.itemId &&
+          other.favourite == this.favourite &&
+          other.itemJson == this.itemJson &&
+          other.changedAt == this.changedAt);
+}
+
+class UnsentHeartsCompanion extends UpdateCompanion<UnsentHeartRow> {
+  final Value<String> serverId;
+  final Value<String> itemId;
+  final Value<bool> favourite;
+  final Value<String> itemJson;
+  final Value<DateTime> changedAt;
+  final Value<int> rowid;
+  const UnsentHeartsCompanion({
+    this.serverId = const Value.absent(),
+    this.itemId = const Value.absent(),
+    this.favourite = const Value.absent(),
+    this.itemJson = const Value.absent(),
+    this.changedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  UnsentHeartsCompanion.insert({
+    required String serverId,
+    required String itemId,
+    required bool favourite,
+    required String itemJson,
+    required DateTime changedAt,
+    this.rowid = const Value.absent(),
+  }) : serverId = Value(serverId),
+       itemId = Value(itemId),
+       favourite = Value(favourite),
+       itemJson = Value(itemJson),
+       changedAt = Value(changedAt);
+  static Insertable<UnsentHeartRow> custom({
+    Expression<String>? serverId,
+    Expression<String>? itemId,
+    Expression<bool>? favourite,
+    Expression<String>? itemJson,
+    Expression<DateTime>? changedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (serverId != null) 'server_id': serverId,
+      if (itemId != null) 'item_id': itemId,
+      if (favourite != null) 'favourite': favourite,
+      if (itemJson != null) 'item_json': itemJson,
+      if (changedAt != null) 'changed_at': changedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  UnsentHeartsCompanion copyWith({
+    Value<String>? serverId,
+    Value<String>? itemId,
+    Value<bool>? favourite,
+    Value<String>? itemJson,
+    Value<DateTime>? changedAt,
+    Value<int>? rowid,
+  }) {
+    return UnsentHeartsCompanion(
+      serverId: serverId ?? this.serverId,
+      itemId: itemId ?? this.itemId,
+      favourite: favourite ?? this.favourite,
+      itemJson: itemJson ?? this.itemJson,
+      changedAt: changedAt ?? this.changedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (serverId.present) {
+      map['server_id'] = Variable<String>(serverId.value);
+    }
+    if (itemId.present) {
+      map['item_id'] = Variable<String>(itemId.value);
+    }
+    if (favourite.present) {
+      map['favourite'] = Variable<bool>(favourite.value);
+    }
+    if (itemJson.present) {
+      map['item_json'] = Variable<String>(itemJson.value);
+    }
+    if (changedAt.present) {
+      map['changed_at'] = Variable<DateTime>(changedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('UnsentHeartsCompanion(')
+          ..write('serverId: $serverId, ')
+          ..write('itemId: $itemId, ')
+          ..write('favourite: $favourite, ')
+          ..write('itemJson: $itemJson, ')
+          ..write('changedAt: $changedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $MovedItemsTable extends MovedItems
     with TableInfo<$MovedItemsTable, MovedItemRow> {
   @override
@@ -9463,6 +9882,579 @@ class MovedItemsCompanion extends UpdateCompanion<MovedItemRow> {
           ..write('newId: $newId, ')
           ..write('kind: $kind, ')
           ..write('tracks: $tracks, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $RemovedTracksTable extends RemovedTracks
+    with TableInfo<$RemovedTracksTable, RemovedTrackRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RemovedTracksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _serverIdMeta = const VerificationMeta(
+    'serverId',
+  );
+  @override
+  late final GeneratedColumn<String> serverId = GeneratedColumn<String>(
+    'server_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _filePathMeta = const VerificationMeta(
+    'filePath',
+  );
+  @override
+  late final GeneratedColumn<String> filePath = GeneratedColumn<String>(
+    'file_path',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _durationMsMeta = const VerificationMeta(
+    'durationMs',
+  );
+  @override
+  late final GeneratedColumn<int> durationMs = GeneratedColumn<int>(
+    'duration_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fingerprintMeta = const VerificationMeta(
+    'fingerprint',
+  );
+  @override
+  late final GeneratedColumn<String> fingerprint = GeneratedColumn<String>(
+    'fingerprint',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _playCountMeta = const VerificationMeta(
+    'playCount',
+  );
+  @override
+  late final GeneratedColumn<int> playCount = GeneratedColumn<int>(
+    'play_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lastPlayedAtMeta = const VerificationMeta(
+    'lastPlayedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastPlayedAt = GeneratedColumn<DateTime>(
+    'last_played_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _addedAtMeta = const VerificationMeta(
+    'addedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> addedAt = GeneratedColumn<DateTime>(
+    'added_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    serverId,
+    id,
+    filePath,
+    title,
+    durationMs,
+    fingerprint,
+    playCount,
+    lastPlayedAt,
+    addedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'removed_tracks';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<RemovedTrackRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('server_id')) {
+      context.handle(
+        _serverIdMeta,
+        serverId.isAcceptableOrUnknown(data['server_id']!, _serverIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_serverIdMeta);
+    }
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('file_path')) {
+      context.handle(
+        _filePathMeta,
+        filePath.isAcceptableOrUnknown(data['file_path']!, _filePathMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_filePathMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('duration_ms')) {
+      context.handle(
+        _durationMsMeta,
+        durationMs.isAcceptableOrUnknown(data['duration_ms']!, _durationMsMeta),
+      );
+    }
+    if (data.containsKey('fingerprint')) {
+      context.handle(
+        _fingerprintMeta,
+        fingerprint.isAcceptableOrUnknown(
+          data['fingerprint']!,
+          _fingerprintMeta,
+        ),
+      );
+    }
+    if (data.containsKey('play_count')) {
+      context.handle(
+        _playCountMeta,
+        playCount.isAcceptableOrUnknown(data['play_count']!, _playCountMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_playCountMeta);
+    }
+    if (data.containsKey('last_played_at')) {
+      context.handle(
+        _lastPlayedAtMeta,
+        lastPlayedAt.isAcceptableOrUnknown(
+          data['last_played_at']!,
+          _lastPlayedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('added_at')) {
+      context.handle(
+        _addedAtMeta,
+        addedAt.isAcceptableOrUnknown(data['added_at']!, _addedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_addedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {serverId, id};
+  @override
+  RemovedTrackRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RemovedTrackRow(
+      serverId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}server_id'],
+      )!,
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      filePath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}file_path'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      durationMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}duration_ms'],
+      ),
+      fingerprint: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}fingerprint'],
+      ),
+      playCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}play_count'],
+      )!,
+      lastPlayedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_played_at'],
+      ),
+      addedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}added_at'],
+      )!,
+    );
+  }
+
+  @override
+  $RemovedTracksTable createAlias(String alias) {
+    return $RemovedTracksTable(attachedDatabase, alias);
+  }
+}
+
+class RemovedTrackRow extends DataClass implements Insertable<RemovedTrackRow> {
+  final String serverId;
+  final String id;
+  final String filePath;
+  final String title;
+  final int? durationMs;
+  final String? fingerprint;
+  final int playCount;
+  final DateTime? lastPlayedAt;
+  final DateTime addedAt;
+  const RemovedTrackRow({
+    required this.serverId,
+    required this.id,
+    required this.filePath,
+    required this.title,
+    this.durationMs,
+    this.fingerprint,
+    required this.playCount,
+    this.lastPlayedAt,
+    required this.addedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['server_id'] = Variable<String>(serverId);
+    map['id'] = Variable<String>(id);
+    map['file_path'] = Variable<String>(filePath);
+    map['title'] = Variable<String>(title);
+    if (!nullToAbsent || durationMs != null) {
+      map['duration_ms'] = Variable<int>(durationMs);
+    }
+    if (!nullToAbsent || fingerprint != null) {
+      map['fingerprint'] = Variable<String>(fingerprint);
+    }
+    map['play_count'] = Variable<int>(playCount);
+    if (!nullToAbsent || lastPlayedAt != null) {
+      map['last_played_at'] = Variable<DateTime>(lastPlayedAt);
+    }
+    map['added_at'] = Variable<DateTime>(addedAt);
+    return map;
+  }
+
+  RemovedTracksCompanion toCompanion(bool nullToAbsent) {
+    return RemovedTracksCompanion(
+      serverId: Value(serverId),
+      id: Value(id),
+      filePath: Value(filePath),
+      title: Value(title),
+      durationMs: durationMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(durationMs),
+      fingerprint: fingerprint == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fingerprint),
+      playCount: Value(playCount),
+      lastPlayedAt: lastPlayedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastPlayedAt),
+      addedAt: Value(addedAt),
+    );
+  }
+
+  factory RemovedTrackRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RemovedTrackRow(
+      serverId: serializer.fromJson<String>(json['serverId']),
+      id: serializer.fromJson<String>(json['id']),
+      filePath: serializer.fromJson<String>(json['filePath']),
+      title: serializer.fromJson<String>(json['title']),
+      durationMs: serializer.fromJson<int?>(json['durationMs']),
+      fingerprint: serializer.fromJson<String?>(json['fingerprint']),
+      playCount: serializer.fromJson<int>(json['playCount']),
+      lastPlayedAt: serializer.fromJson<DateTime?>(json['lastPlayedAt']),
+      addedAt: serializer.fromJson<DateTime>(json['addedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'serverId': serializer.toJson<String>(serverId),
+      'id': serializer.toJson<String>(id),
+      'filePath': serializer.toJson<String>(filePath),
+      'title': serializer.toJson<String>(title),
+      'durationMs': serializer.toJson<int?>(durationMs),
+      'fingerprint': serializer.toJson<String?>(fingerprint),
+      'playCount': serializer.toJson<int>(playCount),
+      'lastPlayedAt': serializer.toJson<DateTime?>(lastPlayedAt),
+      'addedAt': serializer.toJson<DateTime>(addedAt),
+    };
+  }
+
+  RemovedTrackRow copyWith({
+    String? serverId,
+    String? id,
+    String? filePath,
+    String? title,
+    Value<int?> durationMs = const Value.absent(),
+    Value<String?> fingerprint = const Value.absent(),
+    int? playCount,
+    Value<DateTime?> lastPlayedAt = const Value.absent(),
+    DateTime? addedAt,
+  }) => RemovedTrackRow(
+    serverId: serverId ?? this.serverId,
+    id: id ?? this.id,
+    filePath: filePath ?? this.filePath,
+    title: title ?? this.title,
+    durationMs: durationMs.present ? durationMs.value : this.durationMs,
+    fingerprint: fingerprint.present ? fingerprint.value : this.fingerprint,
+    playCount: playCount ?? this.playCount,
+    lastPlayedAt: lastPlayedAt.present ? lastPlayedAt.value : this.lastPlayedAt,
+    addedAt: addedAt ?? this.addedAt,
+  );
+  RemovedTrackRow copyWithCompanion(RemovedTracksCompanion data) {
+    return RemovedTrackRow(
+      serverId: data.serverId.present ? data.serverId.value : this.serverId,
+      id: data.id.present ? data.id.value : this.id,
+      filePath: data.filePath.present ? data.filePath.value : this.filePath,
+      title: data.title.present ? data.title.value : this.title,
+      durationMs: data.durationMs.present
+          ? data.durationMs.value
+          : this.durationMs,
+      fingerprint: data.fingerprint.present
+          ? data.fingerprint.value
+          : this.fingerprint,
+      playCount: data.playCount.present ? data.playCount.value : this.playCount,
+      lastPlayedAt: data.lastPlayedAt.present
+          ? data.lastPlayedAt.value
+          : this.lastPlayedAt,
+      addedAt: data.addedAt.present ? data.addedAt.value : this.addedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RemovedTrackRow(')
+          ..write('serverId: $serverId, ')
+          ..write('id: $id, ')
+          ..write('filePath: $filePath, ')
+          ..write('title: $title, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('fingerprint: $fingerprint, ')
+          ..write('playCount: $playCount, ')
+          ..write('lastPlayedAt: $lastPlayedAt, ')
+          ..write('addedAt: $addedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    serverId,
+    id,
+    filePath,
+    title,
+    durationMs,
+    fingerprint,
+    playCount,
+    lastPlayedAt,
+    addedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RemovedTrackRow &&
+          other.serverId == this.serverId &&
+          other.id == this.id &&
+          other.filePath == this.filePath &&
+          other.title == this.title &&
+          other.durationMs == this.durationMs &&
+          other.fingerprint == this.fingerprint &&
+          other.playCount == this.playCount &&
+          other.lastPlayedAt == this.lastPlayedAt &&
+          other.addedAt == this.addedAt);
+}
+
+class RemovedTracksCompanion extends UpdateCompanion<RemovedTrackRow> {
+  final Value<String> serverId;
+  final Value<String> id;
+  final Value<String> filePath;
+  final Value<String> title;
+  final Value<int?> durationMs;
+  final Value<String?> fingerprint;
+  final Value<int> playCount;
+  final Value<DateTime?> lastPlayedAt;
+  final Value<DateTime> addedAt;
+  final Value<int> rowid;
+  const RemovedTracksCompanion({
+    this.serverId = const Value.absent(),
+    this.id = const Value.absent(),
+    this.filePath = const Value.absent(),
+    this.title = const Value.absent(),
+    this.durationMs = const Value.absent(),
+    this.fingerprint = const Value.absent(),
+    this.playCount = const Value.absent(),
+    this.lastPlayedAt = const Value.absent(),
+    this.addedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  RemovedTracksCompanion.insert({
+    required String serverId,
+    required String id,
+    required String filePath,
+    required String title,
+    this.durationMs = const Value.absent(),
+    this.fingerprint = const Value.absent(),
+    required int playCount,
+    this.lastPlayedAt = const Value.absent(),
+    required DateTime addedAt,
+    this.rowid = const Value.absent(),
+  }) : serverId = Value(serverId),
+       id = Value(id),
+       filePath = Value(filePath),
+       title = Value(title),
+       playCount = Value(playCount),
+       addedAt = Value(addedAt);
+  static Insertable<RemovedTrackRow> custom({
+    Expression<String>? serverId,
+    Expression<String>? id,
+    Expression<String>? filePath,
+    Expression<String>? title,
+    Expression<int>? durationMs,
+    Expression<String>? fingerprint,
+    Expression<int>? playCount,
+    Expression<DateTime>? lastPlayedAt,
+    Expression<DateTime>? addedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (serverId != null) 'server_id': serverId,
+      if (id != null) 'id': id,
+      if (filePath != null) 'file_path': filePath,
+      if (title != null) 'title': title,
+      if (durationMs != null) 'duration_ms': durationMs,
+      if (fingerprint != null) 'fingerprint': fingerprint,
+      if (playCount != null) 'play_count': playCount,
+      if (lastPlayedAt != null) 'last_played_at': lastPlayedAt,
+      if (addedAt != null) 'added_at': addedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  RemovedTracksCompanion copyWith({
+    Value<String>? serverId,
+    Value<String>? id,
+    Value<String>? filePath,
+    Value<String>? title,
+    Value<int?>? durationMs,
+    Value<String?>? fingerprint,
+    Value<int>? playCount,
+    Value<DateTime?>? lastPlayedAt,
+    Value<DateTime>? addedAt,
+    Value<int>? rowid,
+  }) {
+    return RemovedTracksCompanion(
+      serverId: serverId ?? this.serverId,
+      id: id ?? this.id,
+      filePath: filePath ?? this.filePath,
+      title: title ?? this.title,
+      durationMs: durationMs ?? this.durationMs,
+      fingerprint: fingerprint ?? this.fingerprint,
+      playCount: playCount ?? this.playCount,
+      lastPlayedAt: lastPlayedAt ?? this.lastPlayedAt,
+      addedAt: addedAt ?? this.addedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (serverId.present) {
+      map['server_id'] = Variable<String>(serverId.value);
+    }
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (filePath.present) {
+      map['file_path'] = Variable<String>(filePath.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (durationMs.present) {
+      map['duration_ms'] = Variable<int>(durationMs.value);
+    }
+    if (fingerprint.present) {
+      map['fingerprint'] = Variable<String>(fingerprint.value);
+    }
+    if (playCount.present) {
+      map['play_count'] = Variable<int>(playCount.value);
+    }
+    if (lastPlayedAt.present) {
+      map['last_played_at'] = Variable<DateTime>(lastPlayedAt.value);
+    }
+    if (addedAt.present) {
+      map['added_at'] = Variable<DateTime>(addedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RemovedTracksCompanion(')
+          ..write('serverId: $serverId, ')
+          ..write('id: $id, ')
+          ..write('filePath: $filePath, ')
+          ..write('title: $title, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('fingerprint: $fingerprint, ')
+          ..write('playCount: $playCount, ')
+          ..write('lastPlayedAt: $lastPlayedAt, ')
+          ..write('addedAt: $addedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -9836,6 +10828,639 @@ class PinsCompanion extends UpdateCompanion<PinRow> {
   }
 }
 
+class $RecentFoundTable extends RecentFound
+    with TableInfo<$RecentFoundTable, RecentFoundRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RecentFoundTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _serverIdMeta = const VerificationMeta(
+    'serverId',
+  );
+  @override
+  late final GeneratedColumn<String> serverId = GeneratedColumn<String>(
+    'server_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _itemIdMeta = const VerificationMeta('itemId');
+  @override
+  late final GeneratedColumn<String> itemId = GeneratedColumn<String>(
+    'item_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _foundAtMeta = const VerificationMeta(
+    'foundAt',
+  );
+  @override
+  late final GeneratedColumn<int> foundAt = GeneratedColumn<int>(
+    'found_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _itemJsonMeta = const VerificationMeta(
+    'itemJson',
+  );
+  @override
+  late final GeneratedColumn<String> itemJson = GeneratedColumn<String>(
+    'item_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    serverId,
+    itemId,
+    kind,
+    foundAt,
+    itemJson,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'recent_found';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<RecentFoundRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('server_id')) {
+      context.handle(
+        _serverIdMeta,
+        serverId.isAcceptableOrUnknown(data['server_id']!, _serverIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_serverIdMeta);
+    }
+    if (data.containsKey('item_id')) {
+      context.handle(
+        _itemIdMeta,
+        itemId.isAcceptableOrUnknown(data['item_id']!, _itemIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_itemIdMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('found_at')) {
+      context.handle(
+        _foundAtMeta,
+        foundAt.isAcceptableOrUnknown(data['found_at']!, _foundAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_foundAtMeta);
+    }
+    if (data.containsKey('item_json')) {
+      context.handle(
+        _itemJsonMeta,
+        itemJson.isAcceptableOrUnknown(data['item_json']!, _itemJsonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_itemJsonMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {serverId, itemId};
+  @override
+  RecentFoundRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RecentFoundRow(
+      serverId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}server_id'],
+      )!,
+      itemId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}item_id'],
+      )!,
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      foundAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}found_at'],
+      )!,
+      itemJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}item_json'],
+      )!,
+    );
+  }
+
+  @override
+  $RecentFoundTable createAlias(String alias) {
+    return $RecentFoundTable(attachedDatabase, alias);
+  }
+}
+
+class RecentFoundRow extends DataClass implements Insertable<RecentFoundRow> {
+  final String serverId;
+  final String itemId;
+
+  /// `MediaItemType.name`.
+  final String kind;
+
+  /// Microseconds, which are also their order: two of the same second differ.
+  final int foundAt;
+  final String itemJson;
+  const RecentFoundRow({
+    required this.serverId,
+    required this.itemId,
+    required this.kind,
+    required this.foundAt,
+    required this.itemJson,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['server_id'] = Variable<String>(serverId);
+    map['item_id'] = Variable<String>(itemId);
+    map['kind'] = Variable<String>(kind);
+    map['found_at'] = Variable<int>(foundAt);
+    map['item_json'] = Variable<String>(itemJson);
+    return map;
+  }
+
+  RecentFoundCompanion toCompanion(bool nullToAbsent) {
+    return RecentFoundCompanion(
+      serverId: Value(serverId),
+      itemId: Value(itemId),
+      kind: Value(kind),
+      foundAt: Value(foundAt),
+      itemJson: Value(itemJson),
+    );
+  }
+
+  factory RecentFoundRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RecentFoundRow(
+      serverId: serializer.fromJson<String>(json['serverId']),
+      itemId: serializer.fromJson<String>(json['itemId']),
+      kind: serializer.fromJson<String>(json['kind']),
+      foundAt: serializer.fromJson<int>(json['foundAt']),
+      itemJson: serializer.fromJson<String>(json['itemJson']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'serverId': serializer.toJson<String>(serverId),
+      'itemId': serializer.toJson<String>(itemId),
+      'kind': serializer.toJson<String>(kind),
+      'foundAt': serializer.toJson<int>(foundAt),
+      'itemJson': serializer.toJson<String>(itemJson),
+    };
+  }
+
+  RecentFoundRow copyWith({
+    String? serverId,
+    String? itemId,
+    String? kind,
+    int? foundAt,
+    String? itemJson,
+  }) => RecentFoundRow(
+    serverId: serverId ?? this.serverId,
+    itemId: itemId ?? this.itemId,
+    kind: kind ?? this.kind,
+    foundAt: foundAt ?? this.foundAt,
+    itemJson: itemJson ?? this.itemJson,
+  );
+  RecentFoundRow copyWithCompanion(RecentFoundCompanion data) {
+    return RecentFoundRow(
+      serverId: data.serverId.present ? data.serverId.value : this.serverId,
+      itemId: data.itemId.present ? data.itemId.value : this.itemId,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      foundAt: data.foundAt.present ? data.foundAt.value : this.foundAt,
+      itemJson: data.itemJson.present ? data.itemJson.value : this.itemJson,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RecentFoundRow(')
+          ..write('serverId: $serverId, ')
+          ..write('itemId: $itemId, ')
+          ..write('kind: $kind, ')
+          ..write('foundAt: $foundAt, ')
+          ..write('itemJson: $itemJson')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(serverId, itemId, kind, foundAt, itemJson);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RecentFoundRow &&
+          other.serverId == this.serverId &&
+          other.itemId == this.itemId &&
+          other.kind == this.kind &&
+          other.foundAt == this.foundAt &&
+          other.itemJson == this.itemJson);
+}
+
+class RecentFoundCompanion extends UpdateCompanion<RecentFoundRow> {
+  final Value<String> serverId;
+  final Value<String> itemId;
+  final Value<String> kind;
+  final Value<int> foundAt;
+  final Value<String> itemJson;
+  final Value<int> rowid;
+  const RecentFoundCompanion({
+    this.serverId = const Value.absent(),
+    this.itemId = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.foundAt = const Value.absent(),
+    this.itemJson = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  RecentFoundCompanion.insert({
+    required String serverId,
+    required String itemId,
+    required String kind,
+    required int foundAt,
+    required String itemJson,
+    this.rowid = const Value.absent(),
+  }) : serverId = Value(serverId),
+       itemId = Value(itemId),
+       kind = Value(kind),
+       foundAt = Value(foundAt),
+       itemJson = Value(itemJson);
+  static Insertable<RecentFoundRow> custom({
+    Expression<String>? serverId,
+    Expression<String>? itemId,
+    Expression<String>? kind,
+    Expression<int>? foundAt,
+    Expression<String>? itemJson,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (serverId != null) 'server_id': serverId,
+      if (itemId != null) 'item_id': itemId,
+      if (kind != null) 'kind': kind,
+      if (foundAt != null) 'found_at': foundAt,
+      if (itemJson != null) 'item_json': itemJson,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  RecentFoundCompanion copyWith({
+    Value<String>? serverId,
+    Value<String>? itemId,
+    Value<String>? kind,
+    Value<int>? foundAt,
+    Value<String>? itemJson,
+    Value<int>? rowid,
+  }) {
+    return RecentFoundCompanion(
+      serverId: serverId ?? this.serverId,
+      itemId: itemId ?? this.itemId,
+      kind: kind ?? this.kind,
+      foundAt: foundAt ?? this.foundAt,
+      itemJson: itemJson ?? this.itemJson,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (serverId.present) {
+      map['server_id'] = Variable<String>(serverId.value);
+    }
+    if (itemId.present) {
+      map['item_id'] = Variable<String>(itemId.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (foundAt.present) {
+      map['found_at'] = Variable<int>(foundAt.value);
+    }
+    if (itemJson.present) {
+      map['item_json'] = Variable<String>(itemJson.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RecentFoundCompanion(')
+          ..write('serverId: $serverId, ')
+          ..write('itemId: $itemId, ')
+          ..write('kind: $kind, ')
+          ..write('foundAt: $foundAt, ')
+          ..write('itemJson: $itemJson, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $LyricShiftsTable extends LyricShifts
+    with TableInfo<$LyricShiftsTable, LyricShiftRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LyricShiftsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _serverIdMeta = const VerificationMeta(
+    'serverId',
+  );
+  @override
+  late final GeneratedColumn<String> serverId = GeneratedColumn<String>(
+    'server_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _trackIdMeta = const VerificationMeta(
+    'trackId',
+  );
+  @override
+  late final GeneratedColumn<String> trackId = GeneratedColumn<String>(
+    'track_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _shiftMsMeta = const VerificationMeta(
+    'shiftMs',
+  );
+  @override
+  late final GeneratedColumn<int> shiftMs = GeneratedColumn<int>(
+    'shift_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [serverId, trackId, shiftMs];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'lyric_shifts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LyricShiftRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('server_id')) {
+      context.handle(
+        _serverIdMeta,
+        serverId.isAcceptableOrUnknown(data['server_id']!, _serverIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_serverIdMeta);
+    }
+    if (data.containsKey('track_id')) {
+      context.handle(
+        _trackIdMeta,
+        trackId.isAcceptableOrUnknown(data['track_id']!, _trackIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_trackIdMeta);
+    }
+    if (data.containsKey('shift_ms')) {
+      context.handle(
+        _shiftMsMeta,
+        shiftMs.isAcceptableOrUnknown(data['shift_ms']!, _shiftMsMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_shiftMsMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {serverId, trackId};
+  @override
+  LyricShiftRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LyricShiftRow(
+      serverId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}server_id'],
+      )!,
+      trackId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}track_id'],
+      )!,
+      shiftMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}shift_ms'],
+      )!,
+    );
+  }
+
+  @override
+  $LyricShiftsTable createAlias(String alias) {
+    return $LyricShiftsTable(attachedDatabase, alias);
+  }
+}
+
+class LyricShiftRow extends DataClass implements Insertable<LyricShiftRow> {
+  final String serverId;
+  final String trackId;
+  final int shiftMs;
+  const LyricShiftRow({
+    required this.serverId,
+    required this.trackId,
+    required this.shiftMs,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['server_id'] = Variable<String>(serverId);
+    map['track_id'] = Variable<String>(trackId);
+    map['shift_ms'] = Variable<int>(shiftMs);
+    return map;
+  }
+
+  LyricShiftsCompanion toCompanion(bool nullToAbsent) {
+    return LyricShiftsCompanion(
+      serverId: Value(serverId),
+      trackId: Value(trackId),
+      shiftMs: Value(shiftMs),
+    );
+  }
+
+  factory LyricShiftRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LyricShiftRow(
+      serverId: serializer.fromJson<String>(json['serverId']),
+      trackId: serializer.fromJson<String>(json['trackId']),
+      shiftMs: serializer.fromJson<int>(json['shiftMs']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'serverId': serializer.toJson<String>(serverId),
+      'trackId': serializer.toJson<String>(trackId),
+      'shiftMs': serializer.toJson<int>(shiftMs),
+    };
+  }
+
+  LyricShiftRow copyWith({String? serverId, String? trackId, int? shiftMs}) =>
+      LyricShiftRow(
+        serverId: serverId ?? this.serverId,
+        trackId: trackId ?? this.trackId,
+        shiftMs: shiftMs ?? this.shiftMs,
+      );
+  LyricShiftRow copyWithCompanion(LyricShiftsCompanion data) {
+    return LyricShiftRow(
+      serverId: data.serverId.present ? data.serverId.value : this.serverId,
+      trackId: data.trackId.present ? data.trackId.value : this.trackId,
+      shiftMs: data.shiftMs.present ? data.shiftMs.value : this.shiftMs,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LyricShiftRow(')
+          ..write('serverId: $serverId, ')
+          ..write('trackId: $trackId, ')
+          ..write('shiftMs: $shiftMs')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(serverId, trackId, shiftMs);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LyricShiftRow &&
+          other.serverId == this.serverId &&
+          other.trackId == this.trackId &&
+          other.shiftMs == this.shiftMs);
+}
+
+class LyricShiftsCompanion extends UpdateCompanion<LyricShiftRow> {
+  final Value<String> serverId;
+  final Value<String> trackId;
+  final Value<int> shiftMs;
+  final Value<int> rowid;
+  const LyricShiftsCompanion({
+    this.serverId = const Value.absent(),
+    this.trackId = const Value.absent(),
+    this.shiftMs = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LyricShiftsCompanion.insert({
+    required String serverId,
+    required String trackId,
+    required int shiftMs,
+    this.rowid = const Value.absent(),
+  }) : serverId = Value(serverId),
+       trackId = Value(trackId),
+       shiftMs = Value(shiftMs);
+  static Insertable<LyricShiftRow> custom({
+    Expression<String>? serverId,
+    Expression<String>? trackId,
+    Expression<int>? shiftMs,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (serverId != null) 'server_id': serverId,
+      if (trackId != null) 'track_id': trackId,
+      if (shiftMs != null) 'shift_ms': shiftMs,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LyricShiftsCompanion copyWith({
+    Value<String>? serverId,
+    Value<String>? trackId,
+    Value<int>? shiftMs,
+    Value<int>? rowid,
+  }) {
+    return LyricShiftsCompanion(
+      serverId: serverId ?? this.serverId,
+      trackId: trackId ?? this.trackId,
+      shiftMs: shiftMs ?? this.shiftMs,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (serverId.present) {
+      map['server_id'] = Variable<String>(serverId.value);
+    }
+    if (trackId.present) {
+      map['track_id'] = Variable<String>(trackId.value);
+    }
+    if (shiftMs.present) {
+      map['shift_ms'] = Variable<int>(shiftMs.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LyricShiftsCompanion(')
+          ..write('serverId: $serverId, ')
+          ..write('trackId: $trackId, ')
+          ..write('shiftMs: $shiftMs, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$LocalMusicDatabase extends GeneratedDatabase {
   _$LocalMusicDatabase(QueryExecutor e) : super(e);
   $LocalMusicDatabaseManager get managers => $LocalMusicDatabaseManager(this);
@@ -9865,8 +11490,12 @@ abstract class _$LocalMusicDatabase extends GeneratedDatabase {
     this,
   );
   late final $UnsentPlaysTable unsentPlays = $UnsentPlaysTable(this);
+  late final $UnsentHeartsTable unsentHearts = $UnsentHeartsTable(this);
   late final $MovedItemsTable movedItems = $MovedItemsTable(this);
+  late final $RemovedTracksTable removedTracks = $RemovedTracksTable(this);
   late final $PinsTable pins = $PinsTable(this);
+  late final $RecentFoundTable recentFound = $RecentFoundTable(this);
+  late final $LyricShiftsTable lyricShifts = $LyricShiftsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -9888,8 +11517,12 @@ abstract class _$LocalMusicDatabase extends GeneratedDatabase {
     collectionItems,
     queuedDownloads,
     unsentPlays,
+    unsentHearts,
     movedItems,
+    removedTracks,
     pins,
+    recentFound,
+    lyricShifts,
   ];
 }
 
@@ -12236,6 +13869,7 @@ typedef $$PlayEventsTableCreateCompanionBuilder =
       Value<int> id,
       required String serverId,
       required String trackId,
+      Value<String?> title,
       Value<String?> albumId,
       Value<String?> artistId,
       Value<String?> artistName,
@@ -12252,6 +13886,7 @@ typedef $$PlayEventsTableUpdateCompanionBuilder =
       Value<int> id,
       Value<String> serverId,
       Value<String> trackId,
+      Value<String?> title,
       Value<String?> albumId,
       Value<String?> artistId,
       Value<String?> artistName,
@@ -12285,6 +13920,11 @@ class $$PlayEventsTableFilterComposer
 
   ColumnFilters<String> get trackId => $composableBuilder(
     column: $table.trackId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -12363,6 +14003,11 @@ class $$PlayEventsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get albumId => $composableBuilder(
     column: $table.albumId,
     builder: (column) => ColumnOrderings(column),
@@ -12431,6 +14076,9 @@ class $$PlayEventsTableAnnotationComposer
 
   GeneratedColumn<String> get trackId =>
       $composableBuilder(column: $table.trackId, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
 
   GeneratedColumn<String> get albumId =>
       $composableBuilder(column: $table.albumId, builder: (column) => column);
@@ -12507,6 +14155,7 @@ class $$PlayEventsTableTableManager
                 Value<int> id = const Value.absent(),
                 Value<String> serverId = const Value.absent(),
                 Value<String> trackId = const Value.absent(),
+                Value<String?> title = const Value.absent(),
                 Value<String?> albumId = const Value.absent(),
                 Value<String?> artistId = const Value.absent(),
                 Value<String?> artistName = const Value.absent(),
@@ -12521,6 +14170,7 @@ class $$PlayEventsTableTableManager
                 id: id,
                 serverId: serverId,
                 trackId: trackId,
+                title: title,
                 albumId: albumId,
                 artistId: artistId,
                 artistName: artistName,
@@ -12537,6 +14187,7 @@ class $$PlayEventsTableTableManager
                 Value<int> id = const Value.absent(),
                 required String serverId,
                 required String trackId,
+                Value<String?> title = const Value.absent(),
                 Value<String?> albumId = const Value.absent(),
                 Value<String?> artistId = const Value.absent(),
                 Value<String?> artistName = const Value.absent(),
@@ -12551,6 +14202,7 @@ class $$PlayEventsTableTableManager
                 id: id,
                 serverId: serverId,
                 trackId: trackId,
+                title: title,
                 albumId: albumId,
                 artistId: artistId,
                 artistName: artistName,
@@ -14629,6 +16281,225 @@ typedef $$UnsentPlaysTableProcessedTableManager =
       UnsentPlayRow,
       PrefetchHooks Function()
     >;
+typedef $$UnsentHeartsTableCreateCompanionBuilder =
+    UnsentHeartsCompanion Function({
+      required String serverId,
+      required String itemId,
+      required bool favourite,
+      required String itemJson,
+      required DateTime changedAt,
+      Value<int> rowid,
+    });
+typedef $$UnsentHeartsTableUpdateCompanionBuilder =
+    UnsentHeartsCompanion Function({
+      Value<String> serverId,
+      Value<String> itemId,
+      Value<bool> favourite,
+      Value<String> itemJson,
+      Value<DateTime> changedAt,
+      Value<int> rowid,
+    });
+
+class $$UnsentHeartsTableFilterComposer
+    extends Composer<_$LocalMusicDatabase, $UnsentHeartsTable> {
+  $$UnsentHeartsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get itemId => $composableBuilder(
+    column: $table.itemId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get favourite => $composableBuilder(
+    column: $table.favourite,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get itemJson => $composableBuilder(
+    column: $table.itemJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get changedAt => $composableBuilder(
+    column: $table.changedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$UnsentHeartsTableOrderingComposer
+    extends Composer<_$LocalMusicDatabase, $UnsentHeartsTable> {
+  $$UnsentHeartsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get itemId => $composableBuilder(
+    column: $table.itemId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get favourite => $composableBuilder(
+    column: $table.favourite,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get itemJson => $composableBuilder(
+    column: $table.itemJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get changedAt => $composableBuilder(
+    column: $table.changedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$UnsentHeartsTableAnnotationComposer
+    extends Composer<_$LocalMusicDatabase, $UnsentHeartsTable> {
+  $$UnsentHeartsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get serverId =>
+      $composableBuilder(column: $table.serverId, builder: (column) => column);
+
+  GeneratedColumn<String> get itemId =>
+      $composableBuilder(column: $table.itemId, builder: (column) => column);
+
+  GeneratedColumn<bool> get favourite =>
+      $composableBuilder(column: $table.favourite, builder: (column) => column);
+
+  GeneratedColumn<String> get itemJson =>
+      $composableBuilder(column: $table.itemJson, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get changedAt =>
+      $composableBuilder(column: $table.changedAt, builder: (column) => column);
+}
+
+class $$UnsentHeartsTableTableManager
+    extends
+        RootTableManager<
+          _$LocalMusicDatabase,
+          $UnsentHeartsTable,
+          UnsentHeartRow,
+          $$UnsentHeartsTableFilterComposer,
+          $$UnsentHeartsTableOrderingComposer,
+          $$UnsentHeartsTableAnnotationComposer,
+          $$UnsentHeartsTableCreateCompanionBuilder,
+          $$UnsentHeartsTableUpdateCompanionBuilder,
+          (
+            UnsentHeartRow,
+            BaseReferences<
+              _$LocalMusicDatabase,
+              $UnsentHeartsTable,
+              UnsentHeartRow
+            >,
+          ),
+          UnsentHeartRow,
+          PrefetchHooks Function()
+        > {
+  $$UnsentHeartsTableTableManager(
+    _$LocalMusicDatabase db,
+    $UnsentHeartsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$UnsentHeartsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$UnsentHeartsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$UnsentHeartsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> serverId = const Value.absent(),
+                Value<String> itemId = const Value.absent(),
+                Value<bool> favourite = const Value.absent(),
+                Value<String> itemJson = const Value.absent(),
+                Value<DateTime> changedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => UnsentHeartsCompanion(
+                serverId: serverId,
+                itemId: itemId,
+                favourite: favourite,
+                itemJson: itemJson,
+                changedAt: changedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String serverId,
+                required String itemId,
+                required bool favourite,
+                required String itemJson,
+                required DateTime changedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => UnsentHeartsCompanion.insert(
+                serverId: serverId,
+                itemId: itemId,
+                favourite: favourite,
+                itemJson: itemJson,
+                changedAt: changedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$UnsentHeartsTable, UnsentHeartRow>(table),
+                  BaseReferences<
+                    _$LocalMusicDatabase,
+                    $UnsentHeartsTable,
+                    UnsentHeartRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$UnsentHeartsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$LocalMusicDatabase,
+      $UnsentHeartsTable,
+      UnsentHeartRow,
+      $$UnsentHeartsTableFilterComposer,
+      $$UnsentHeartsTableOrderingComposer,
+      $$UnsentHeartsTableAnnotationComposer,
+      $$UnsentHeartsTableCreateCompanionBuilder,
+      $$UnsentHeartsTableUpdateCompanionBuilder,
+      (
+        UnsentHeartRow,
+        BaseReferences<
+          _$LocalMusicDatabase,
+          $UnsentHeartsTable,
+          UnsentHeartRow
+        >,
+      ),
+      UnsentHeartRow,
+      PrefetchHooks Function()
+    >;
 typedef $$MovedItemsTableCreateCompanionBuilder =
     MovedItemsCompanion Function({
       required String serverId,
@@ -14842,6 +16713,307 @@ typedef $$MovedItemsTableProcessedTableManager =
       MovedItemRow,
       PrefetchHooks Function()
     >;
+typedef $$RemovedTracksTableCreateCompanionBuilder =
+    RemovedTracksCompanion Function({
+      required String serverId,
+      required String id,
+      required String filePath,
+      required String title,
+      Value<int?> durationMs,
+      Value<String?> fingerprint,
+      required int playCount,
+      Value<DateTime?> lastPlayedAt,
+      required DateTime addedAt,
+      Value<int> rowid,
+    });
+typedef $$RemovedTracksTableUpdateCompanionBuilder =
+    RemovedTracksCompanion Function({
+      Value<String> serverId,
+      Value<String> id,
+      Value<String> filePath,
+      Value<String> title,
+      Value<int?> durationMs,
+      Value<String?> fingerprint,
+      Value<int> playCount,
+      Value<DateTime?> lastPlayedAt,
+      Value<DateTime> addedAt,
+      Value<int> rowid,
+    });
+
+class $$RemovedTracksTableFilterComposer
+    extends Composer<_$LocalMusicDatabase, $RemovedTracksTable> {
+  $$RemovedTracksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get filePath => $composableBuilder(
+    column: $table.filePath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fingerprint => $composableBuilder(
+    column: $table.fingerprint,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get playCount => $composableBuilder(
+    column: $table.playCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastPlayedAt => $composableBuilder(
+    column: $table.lastPlayedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get addedAt => $composableBuilder(
+    column: $table.addedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$RemovedTracksTableOrderingComposer
+    extends Composer<_$LocalMusicDatabase, $RemovedTracksTable> {
+  $$RemovedTracksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get filePath => $composableBuilder(
+    column: $table.filePath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fingerprint => $composableBuilder(
+    column: $table.fingerprint,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get playCount => $composableBuilder(
+    column: $table.playCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastPlayedAt => $composableBuilder(
+    column: $table.lastPlayedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get addedAt => $composableBuilder(
+    column: $table.addedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$RemovedTracksTableAnnotationComposer
+    extends Composer<_$LocalMusicDatabase, $RemovedTracksTable> {
+  $$RemovedTracksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get serverId =>
+      $composableBuilder(column: $table.serverId, builder: (column) => column);
+
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get filePath =>
+      $composableBuilder(column: $table.filePath, builder: (column) => column);
+
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get fingerprint => $composableBuilder(
+    column: $table.fingerprint,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get playCount =>
+      $composableBuilder(column: $table.playCount, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get lastPlayedAt => $composableBuilder(
+    column: $table.lastPlayedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get addedAt =>
+      $composableBuilder(column: $table.addedAt, builder: (column) => column);
+}
+
+class $$RemovedTracksTableTableManager
+    extends
+        RootTableManager<
+          _$LocalMusicDatabase,
+          $RemovedTracksTable,
+          RemovedTrackRow,
+          $$RemovedTracksTableFilterComposer,
+          $$RemovedTracksTableOrderingComposer,
+          $$RemovedTracksTableAnnotationComposer,
+          $$RemovedTracksTableCreateCompanionBuilder,
+          $$RemovedTracksTableUpdateCompanionBuilder,
+          (
+            RemovedTrackRow,
+            BaseReferences<
+              _$LocalMusicDatabase,
+              $RemovedTracksTable,
+              RemovedTrackRow
+            >,
+          ),
+          RemovedTrackRow,
+          PrefetchHooks Function()
+        > {
+  $$RemovedTracksTableTableManager(
+    _$LocalMusicDatabase db,
+    $RemovedTracksTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$RemovedTracksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$RemovedTracksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$RemovedTracksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> serverId = const Value.absent(),
+                Value<String> id = const Value.absent(),
+                Value<String> filePath = const Value.absent(),
+                Value<String> title = const Value.absent(),
+                Value<int?> durationMs = const Value.absent(),
+                Value<String?> fingerprint = const Value.absent(),
+                Value<int> playCount = const Value.absent(),
+                Value<DateTime?> lastPlayedAt = const Value.absent(),
+                Value<DateTime> addedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RemovedTracksCompanion(
+                serverId: serverId,
+                id: id,
+                filePath: filePath,
+                title: title,
+                durationMs: durationMs,
+                fingerprint: fingerprint,
+                playCount: playCount,
+                lastPlayedAt: lastPlayedAt,
+                addedAt: addedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String serverId,
+                required String id,
+                required String filePath,
+                required String title,
+                Value<int?> durationMs = const Value.absent(),
+                Value<String?> fingerprint = const Value.absent(),
+                required int playCount,
+                Value<DateTime?> lastPlayedAt = const Value.absent(),
+                required DateTime addedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => RemovedTracksCompanion.insert(
+                serverId: serverId,
+                id: id,
+                filePath: filePath,
+                title: title,
+                durationMs: durationMs,
+                fingerprint: fingerprint,
+                playCount: playCount,
+                lastPlayedAt: lastPlayedAt,
+                addedAt: addedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$RemovedTracksTable, RemovedTrackRow>(table),
+                  BaseReferences<
+                    _$LocalMusicDatabase,
+                    $RemovedTracksTable,
+                    RemovedTrackRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$RemovedTracksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$LocalMusicDatabase,
+      $RemovedTracksTable,
+      RemovedTrackRow,
+      $$RemovedTracksTableFilterComposer,
+      $$RemovedTracksTableOrderingComposer,
+      $$RemovedTracksTableAnnotationComposer,
+      $$RemovedTracksTableCreateCompanionBuilder,
+      $$RemovedTracksTableUpdateCompanionBuilder,
+      (
+        RemovedTrackRow,
+        BaseReferences<
+          _$LocalMusicDatabase,
+          $RemovedTracksTable,
+          RemovedTrackRow
+        >,
+      ),
+      RemovedTrackRow,
+      PrefetchHooks Function()
+    >;
 typedef $$PinsTableCreateCompanionBuilder =
     PinsCompanion Function({
       required String serverId,
@@ -15045,6 +17217,398 @@ typedef $$PinsTableProcessedTableManager =
       PinRow,
       PrefetchHooks Function()
     >;
+typedef $$RecentFoundTableCreateCompanionBuilder =
+    RecentFoundCompanion Function({
+      required String serverId,
+      required String itemId,
+      required String kind,
+      required int foundAt,
+      required String itemJson,
+      Value<int> rowid,
+    });
+typedef $$RecentFoundTableUpdateCompanionBuilder =
+    RecentFoundCompanion Function({
+      Value<String> serverId,
+      Value<String> itemId,
+      Value<String> kind,
+      Value<int> foundAt,
+      Value<String> itemJson,
+      Value<int> rowid,
+    });
+
+class $$RecentFoundTableFilterComposer
+    extends Composer<_$LocalMusicDatabase, $RecentFoundTable> {
+  $$RecentFoundTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get itemId => $composableBuilder(
+    column: $table.itemId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get foundAt => $composableBuilder(
+    column: $table.foundAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get itemJson => $composableBuilder(
+    column: $table.itemJson,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$RecentFoundTableOrderingComposer
+    extends Composer<_$LocalMusicDatabase, $RecentFoundTable> {
+  $$RecentFoundTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get itemId => $composableBuilder(
+    column: $table.itemId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get foundAt => $composableBuilder(
+    column: $table.foundAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get itemJson => $composableBuilder(
+    column: $table.itemJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$RecentFoundTableAnnotationComposer
+    extends Composer<_$LocalMusicDatabase, $RecentFoundTable> {
+  $$RecentFoundTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get serverId =>
+      $composableBuilder(column: $table.serverId, builder: (column) => column);
+
+  GeneratedColumn<String> get itemId =>
+      $composableBuilder(column: $table.itemId, builder: (column) => column);
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<int> get foundAt =>
+      $composableBuilder(column: $table.foundAt, builder: (column) => column);
+
+  GeneratedColumn<String> get itemJson =>
+      $composableBuilder(column: $table.itemJson, builder: (column) => column);
+}
+
+class $$RecentFoundTableTableManager
+    extends
+        RootTableManager<
+          _$LocalMusicDatabase,
+          $RecentFoundTable,
+          RecentFoundRow,
+          $$RecentFoundTableFilterComposer,
+          $$RecentFoundTableOrderingComposer,
+          $$RecentFoundTableAnnotationComposer,
+          $$RecentFoundTableCreateCompanionBuilder,
+          $$RecentFoundTableUpdateCompanionBuilder,
+          (
+            RecentFoundRow,
+            BaseReferences<
+              _$LocalMusicDatabase,
+              $RecentFoundTable,
+              RecentFoundRow
+            >,
+          ),
+          RecentFoundRow,
+          PrefetchHooks Function()
+        > {
+  $$RecentFoundTableTableManager(
+    _$LocalMusicDatabase db,
+    $RecentFoundTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$RecentFoundTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$RecentFoundTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$RecentFoundTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> serverId = const Value.absent(),
+                Value<String> itemId = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<int> foundAt = const Value.absent(),
+                Value<String> itemJson = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RecentFoundCompanion(
+                serverId: serverId,
+                itemId: itemId,
+                kind: kind,
+                foundAt: foundAt,
+                itemJson: itemJson,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String serverId,
+                required String itemId,
+                required String kind,
+                required int foundAt,
+                required String itemJson,
+                Value<int> rowid = const Value.absent(),
+              }) => RecentFoundCompanion.insert(
+                serverId: serverId,
+                itemId: itemId,
+                kind: kind,
+                foundAt: foundAt,
+                itemJson: itemJson,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$RecentFoundTable, RecentFoundRow>(table),
+                  BaseReferences<
+                    _$LocalMusicDatabase,
+                    $RecentFoundTable,
+                    RecentFoundRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$RecentFoundTableProcessedTableManager =
+    ProcessedTableManager<
+      _$LocalMusicDatabase,
+      $RecentFoundTable,
+      RecentFoundRow,
+      $$RecentFoundTableFilterComposer,
+      $$RecentFoundTableOrderingComposer,
+      $$RecentFoundTableAnnotationComposer,
+      $$RecentFoundTableCreateCompanionBuilder,
+      $$RecentFoundTableUpdateCompanionBuilder,
+      (
+        RecentFoundRow,
+        BaseReferences<_$LocalMusicDatabase, $RecentFoundTable, RecentFoundRow>,
+      ),
+      RecentFoundRow,
+      PrefetchHooks Function()
+    >;
+typedef $$LyricShiftsTableCreateCompanionBuilder =
+    LyricShiftsCompanion Function({
+      required String serverId,
+      required String trackId,
+      required int shiftMs,
+      Value<int> rowid,
+    });
+typedef $$LyricShiftsTableUpdateCompanionBuilder =
+    LyricShiftsCompanion Function({
+      Value<String> serverId,
+      Value<String> trackId,
+      Value<int> shiftMs,
+      Value<int> rowid,
+    });
+
+class $$LyricShiftsTableFilterComposer
+    extends Composer<_$LocalMusicDatabase, $LyricShiftsTable> {
+  $$LyricShiftsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get trackId => $composableBuilder(
+    column: $table.trackId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get shiftMs => $composableBuilder(
+    column: $table.shiftMs,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LyricShiftsTableOrderingComposer
+    extends Composer<_$LocalMusicDatabase, $LyricShiftsTable> {
+  $$LyricShiftsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get serverId => $composableBuilder(
+    column: $table.serverId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get trackId => $composableBuilder(
+    column: $table.trackId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get shiftMs => $composableBuilder(
+    column: $table.shiftMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LyricShiftsTableAnnotationComposer
+    extends Composer<_$LocalMusicDatabase, $LyricShiftsTable> {
+  $$LyricShiftsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get serverId =>
+      $composableBuilder(column: $table.serverId, builder: (column) => column);
+
+  GeneratedColumn<String> get trackId =>
+      $composableBuilder(column: $table.trackId, builder: (column) => column);
+
+  GeneratedColumn<int> get shiftMs =>
+      $composableBuilder(column: $table.shiftMs, builder: (column) => column);
+}
+
+class $$LyricShiftsTableTableManager
+    extends
+        RootTableManager<
+          _$LocalMusicDatabase,
+          $LyricShiftsTable,
+          LyricShiftRow,
+          $$LyricShiftsTableFilterComposer,
+          $$LyricShiftsTableOrderingComposer,
+          $$LyricShiftsTableAnnotationComposer,
+          $$LyricShiftsTableCreateCompanionBuilder,
+          $$LyricShiftsTableUpdateCompanionBuilder,
+          (
+            LyricShiftRow,
+            BaseReferences<
+              _$LocalMusicDatabase,
+              $LyricShiftsTable,
+              LyricShiftRow
+            >,
+          ),
+          LyricShiftRow,
+          PrefetchHooks Function()
+        > {
+  $$LyricShiftsTableTableManager(
+    _$LocalMusicDatabase db,
+    $LyricShiftsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LyricShiftsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LyricShiftsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LyricShiftsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> serverId = const Value.absent(),
+                Value<String> trackId = const Value.absent(),
+                Value<int> shiftMs = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LyricShiftsCompanion(
+                serverId: serverId,
+                trackId: trackId,
+                shiftMs: shiftMs,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String serverId,
+                required String trackId,
+                required int shiftMs,
+                Value<int> rowid = const Value.absent(),
+              }) => LyricShiftsCompanion.insert(
+                serverId: serverId,
+                trackId: trackId,
+                shiftMs: shiftMs,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$LyricShiftsTable, LyricShiftRow>(table),
+                  BaseReferences<
+                    _$LocalMusicDatabase,
+                    $LyricShiftsTable,
+                    LyricShiftRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LyricShiftsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$LocalMusicDatabase,
+      $LyricShiftsTable,
+      LyricShiftRow,
+      $$LyricShiftsTableFilterComposer,
+      $$LyricShiftsTableOrderingComposer,
+      $$LyricShiftsTableAnnotationComposer,
+      $$LyricShiftsTableCreateCompanionBuilder,
+      $$LyricShiftsTableUpdateCompanionBuilder,
+      (
+        LyricShiftRow,
+        BaseReferences<_$LocalMusicDatabase, $LyricShiftsTable, LyricShiftRow>,
+      ),
+      LyricShiftRow,
+      PrefetchHooks Function()
+    >;
 
 class $LocalMusicDatabaseManager {
   final _$LocalMusicDatabase _db;
@@ -15081,7 +17645,15 @@ class $LocalMusicDatabaseManager {
       $$QueuedDownloadsTableTableManager(_db, _db.queuedDownloads);
   $$UnsentPlaysTableTableManager get unsentPlays =>
       $$UnsentPlaysTableTableManager(_db, _db.unsentPlays);
+  $$UnsentHeartsTableTableManager get unsentHearts =>
+      $$UnsentHeartsTableTableManager(_db, _db.unsentHearts);
   $$MovedItemsTableTableManager get movedItems =>
       $$MovedItemsTableTableManager(_db, _db.movedItems);
+  $$RemovedTracksTableTableManager get removedTracks =>
+      $$RemovedTracksTableTableManager(_db, _db.removedTracks);
   $$PinsTableTableManager get pins => $$PinsTableTableManager(_db, _db.pins);
+  $$RecentFoundTableTableManager get recentFound =>
+      $$RecentFoundTableTableManager(_db, _db.recentFound);
+  $$LyricShiftsTableTableManager get lyricShifts =>
+      $$LyricShiftsTableTableManager(_db, _db.lyricShifts);
 }

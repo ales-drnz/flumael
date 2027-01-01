@@ -487,7 +487,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(l10n.notifyAskTitle), findsOneWidget);
       expect(backend.permissionRequests, 0);
-      await tester.tap(find.text(l10n.notifyPermissionAsk));
+      await tester.tap(find.text(l10n.settingsAddContinue));
       await tester.pumpAndSettle();
       expect(backend.permissionRequests, 1);
 
@@ -624,25 +624,26 @@ void main() {
       expect(prefs.getBool(NotificationGroup.hostRoom.prefKey), isFalse);
     });
 
-    testWidgets('without the permission: Allow asks for it, Test tries one', (
-      tester,
-    ) async {
-      final (c, b) = await pumpPage(
-        tester,
-        permission: NotificationPermission.denied,
-      );
-      expect(find.text('Not granted'), findsOneWidget);
-      await tester.tap(find.text('Test'));
-      await tester.pump();
-      expect(b.shown.single.kind, NotificationKind.general);
-      await tester.tap(find.text('Allow'));
-      await tester.pump();
-      expect(find.text('Allow'), findsNothing);
-      expect(b.permissionRequests, 1);
-      expect(
-        c.read(appNotificationsProvider).permission,
-        NotificationPermission.granted,
-      );
-    });
+    testWidgets(
+      'without the permission: its button asks for it, Test tries one',
+      (tester) async {
+        final (c, b) = await pumpPage(
+          tester,
+          permission: NotificationPermission.denied,
+        );
+        expect(find.text('Not granted'), findsOneWidget);
+        await tester.tap(find.text('Test'));
+        await tester.pump();
+        expect(b.shown.single.kind, NotificationKind.general);
+        await tester.tap(find.text('Turn on'));
+        await tester.pump();
+        expect(find.text('Turn on'), findsNothing);
+        expect(b.permissionRequests, 1);
+        expect(
+          c.read(appNotificationsProvider).permission,
+          NotificationPermission.granted,
+        );
+      },
+    );
   });
 }

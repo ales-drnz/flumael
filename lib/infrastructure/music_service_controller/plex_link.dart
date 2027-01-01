@@ -13,6 +13,37 @@ class PlexLinkServer {
 
   /// Whether it is the account's own, and not one shared with it.
   bool get owned => _resource.owned;
+
+  /// Its addresses on the local network, where one may be used.
+  List<String> get localAddresses => [
+    for (final c in _resource.rankedConnections())
+      if (c.local) c.uri,
+  ];
+
+  /// Whether it is reached from elsewhere too.
+  bool get isElsewhere => _resource.rankedConnections().any((c) => !c.local);
+
+  PlexResource get _elsewhere => PlexResource(
+    name: _resource.name,
+    clientIdentifier: _resource.clientIdentifier,
+    product: _resource.product,
+    productVersion: _resource.productVersion,
+    platform: _resource.platform,
+    owned: _resource.owned,
+    home: _resource.home,
+    synced: _resource.synced,
+    relay: _resource.relay,
+    presence: _resource.presence,
+    httpsRequired: _resource.httpsRequired,
+    accessToken: _resource.accessToken,
+    provides: _resource.provides,
+    connections: [
+      for (final c in _resource.connections)
+        if (!c.local) c,
+    ],
+    device: _resource.device,
+    publicAddress: _resource.publicAddress,
+  );
 }
 
 /// The code of a [PlexLink] was not typed in time: ask for another.
@@ -88,10 +119,16 @@ class PlexLink {
     ];
   }
 
-  /// The address of [server] that answers from here, and the token it takes.
-  Future<({String url, String token})> reach(PlexLinkServer server) async {
+  /// The address of [server] that answers from here, and the token it takes;
+  /// with [elsewhere] none of the local network is tried.
+  Future<({String url, String token})> reach(
+    PlexLinkServer server, {
+    bool elsewhere = false,
+  }) async {
     final connection = await _orClosed(
-      _client.connectToResource(server._resource),
+      _client.connectToResource(
+        elsewhere ? server._elsewhere : server._resource,
+      ),
     );
     return (url: connection.uri, token: _client.token!);
   }

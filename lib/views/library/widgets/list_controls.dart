@@ -9,7 +9,6 @@ import 'package:flumael/shared/widgets/flumael/page_inset.dart';
 import 'package:flumael/shared/widgets/flumael/pressable.dart';
 import 'package:flumael/shared/widgets/flumael/touch_room.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
-import 'package:flumael/theme/flumael_motion.dart';
 import 'package:flumael/theme/flumael_spring.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
 import 'package:flumael/views/library/providers/library_filters.dart';
@@ -57,9 +56,6 @@ class ListControls extends StatelessWidget {
   /// Makes a new playlist.
   final VoidCallback? onCreate;
 
-  /// In place of the first line, while songs are picked.
-  final Widget? selection;
-
   const ListControls({
     super.key,
     this.onPlay,
@@ -73,7 +69,6 @@ class ListControls extends StatelessWidget {
     this.sortAbove = false,
     this.filters = const [],
     this.onCreate,
-    this.selection,
   });
 
   /// The room a page needs to have all of it on one line.
@@ -111,7 +106,7 @@ class ListControls extends StatelessWidget {
                         .firstOrNull;
               if (look != null) return _wide(context, look);
               final order = wide && sortAbove ? null : sort;
-              if (_bare) return _filtersLine(context);
+              if (_bare) return _filtersLine();
               final line = _narrow(
                 context,
                 sort: order,
@@ -132,10 +127,7 @@ class ListControls extends StatelessWidget {
                             padding: const EdgeInsets.only(
                               top: FlumaelTokens.controlGap,
                             ),
-                            child: TouchRoom(
-                              under: 0,
-                              child: _filtersLine(context),
-                            ),
+                            child: TouchRoom(under: 0, child: _filtersLine()),
                           )
                         : null,
                   ),
@@ -151,9 +143,7 @@ class ListControls extends StatelessWidget {
   static const double _gap = FlumaelTokens.inlineGap;
 
   static double _button(BuildContext context, String s, {bool icon = false}) =>
-      _wordsWidth(context, s, FlumaelTokens.labelM()) +
-      2 * ControlSize.m.padding +
-      (icon ? ControlSize.m.iconSize + ControlSize.m.gap : 0);
+      FlumaelButton.widthOf(context, s, icon: icon);
 
   static String? _orderOf(
     AppLocalizations l10n,
@@ -254,17 +244,6 @@ class ListControls extends StatelessWidget {
     ),
   );
 
-  /// [line], or what is done with the picked songs in its place.
-  Widget _orSelection(BuildContext context, Widget line) => AnimatedSwitcher(
-    duration: FlumaelMotion.swap(context, FlumaelMotion.swapIn),
-    child: selection == null
-        ? KeyedSubtree(key: const ValueKey('list'), child: line)
-        : KeyedSubtree(
-            key: const ValueKey('picked'),
-            child: _line(context, [Expanded(child: selection!)]),
-          ),
-  );
-
   Widget _wide(BuildContext context, _WideLook look) {
     final l10n = AppLocalizations.of(context);
     final order = sortAbove ? null : sort;
@@ -303,41 +282,37 @@ class ListControls extends StatelessWidget {
     if (start.isEmpty && filters.isEmpty && sortAbove) {
       return const SizedBox.shrink();
     }
-    return _orSelection(
-      context,
-      _line(context, [
-        Expanded(
-          child: Row(
-            children: [
-              for (final button in start) ...[
-                button,
-                const SizedBox(width: _gap),
-              ],
-              if (start.isNotEmpty)
-                const SizedBox(width: FlumaelTokens.controlGap - _gap),
-              Flexible(child: _count(context)),
-            ],
-          ),
-        ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: _gap,
+    return _line(context, [
+      Expanded(
+        child: Row(
           children: [
-            for (final f in filters)
-              LibraryFilterChip(
-                category: f.category,
-                filter: f.filter,
-                look: look == _WideLook.names
-                    ? FilterLook.named
-                    : FilterLook.glyph,
-              ),
-            if (order != null) SortButton(category: order, views: false),
-            if (order != null && views && order.hasViews)
-              _Views(category: order),
+            for (final button in start) ...[
+              button,
+              const SizedBox(width: _gap),
+            ],
+            if (start.isNotEmpty)
+              const SizedBox(width: FlumaelTokens.controlGap - _gap),
+            Flexible(child: _count(context)),
           ],
         ),
-      ]),
-    );
+      ),
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: _gap,
+        children: [
+          for (final f in filters)
+            LibraryFilterChip(
+              category: f.category,
+              filter: f.filter,
+              look: look == _WideLook.names
+                  ? FilterLook.named
+                  : FilterLook.glyph,
+            ),
+          if (order != null) SortButton(category: order, views: false),
+          if (order != null && views && order.hasViews) _Views(category: order),
+        ],
+      ),
+    ]);
   }
 
   Widget _narrow(
@@ -385,36 +360,28 @@ class ListControls extends StatelessWidget {
     ];
     const gap = SizedBox(width: FlumaelTokens.controlGap);
     final words = _count(context, _countIn(look));
-    return _orSelection(
-      context,
-      _line(context, [
-        for (final button in start) ...[button, const SizedBox(width: _gap)],
-        // With nothing before it, the count begins the line.
-        Expanded(
-          child: Align(
-            alignment: start.isEmpty
-                ? AlignmentDirectional.centerStart
-                : AlignmentDirectional.centerEnd,
-            child: words,
-          ),
+    return _line(context, [
+      for (final button in start) ...[button, const SizedBox(width: _gap)],
+      // With nothing before it, the count begins the line.
+      Expanded(
+        child: Align(
+          alignment: start.isEmpty
+              ? AlignmentDirectional.centerStart
+              : AlignmentDirectional.centerEnd,
+          child: words,
         ),
-        if (end.isNotEmpty) ...[
-          gap,
-          ...end.expand((b) => [b, const SizedBox(width: _gap)]).toList()
-            ..removeLast(),
-        ],
-      ]),
-    );
+      ),
+      if (end.isNotEmpty) ...[
+        gap,
+        ...end.expand((b) => [b, const SizedBox(width: _gap)]).toList()
+          ..removeLast(),
+      ],
+    ]);
   }
 
   /// The filters under a phone's line, while one is on: a tap takes it off,
   /// or puts another beside it.
-  Widget _filtersLine(BuildContext context) => SingleChildScrollView(
-    // One line, whatever the text size: it scrolls to the page's edge.
-    scrollDirection: Axis.horizontal,
-    padding: EdgeInsets.symmetric(horizontal: PageInset.of(context)),
-    child: Row(spacing: _gap, children: filters),
-  );
+  Widget _filtersLine() => ChipLine(children: filters);
 }
 
 /// What gives way on a phone's line, in this order.
@@ -520,6 +487,25 @@ String librarySortLabel(AppLocalizations l10n, LibrarySortBy sortBy) =>
       LibrarySortBy.random => l10n.menuSortRandom,
     };
 
+/// The two ways of an order, in words.
+String librarySortWay(
+  AppLocalizations l10n,
+  LibrarySortBy sortBy,
+  LibrarySortOrder order,
+) {
+  final up = order == LibrarySortOrder.ascending;
+  return switch (sortBy) {
+    LibrarySortBy.name ||
+    LibrarySortBy.random => up ? l10n.menuOrderFromA : l10n.menuOrderFromZ,
+    LibrarySortBy.year ||
+    LibrarySortBy.dateAdded => up ? l10n.menuOrderOldest : l10n.menuOrderNewest,
+    LibrarySortBy.mostPlayed =>
+      up ? l10n.menuOrderLeastPlayed : l10n.menuOrderMostPlayed,
+    LibrarySortBy.recentlyPlayed =>
+      up ? l10n.menuOrderLongUnplayed : l10n.menuOrderLastPlayed,
+  };
+}
+
 /// How a [SortButton] is drawn: its glyph beside the order's name, or alone.
 enum SortButtonLook { full, glyph }
 
@@ -574,19 +560,24 @@ class SortButton extends ConsumerWidget {
             selected: sortBy == option,
             label: librarySortLabel(l10n, option),
           ),
-        const AppMenuDivider(),
-        AppMenuLabel(l10n.menuOrder),
-        for (final order in LibrarySortOrder.values)
-          AppMenuItem(
-            onPressed: () => notifier.setSortOrder(order),
-            icon: order == LibrarySortOrder.ascending
-                ? AppIcons.arrow_upward
-                : AppIcons.arrow_downward,
-            selected: settings.sortOrder == order,
-            label: order == LibrarySortOrder.ascending
-                ? l10n.menuOrderAscending
-                : l10n.menuOrderDescending,
-          ),
+        // By chance there is no way round.
+        if (sortBy != LibrarySortBy.random) ...[
+          const AppMenuDivider(),
+          AppMenuLabel(l10n.menuOrder),
+          for (final order in [
+            sortBy.start,
+            for (final o in LibrarySortOrder.values)
+              if (o != sortBy.start) o,
+          ])
+            AppMenuItem(
+              onPressed: () => notifier.setSortOrder(order),
+              icon: order == LibrarySortOrder.ascending
+                  ? AppIcons.arrow_upward
+                  : AppIcons.arrow_downward,
+              selected: settings.sortOrder == order,
+              label: librarySortWay(l10n, sortBy, order),
+            ),
+        ],
       ];
     }
 

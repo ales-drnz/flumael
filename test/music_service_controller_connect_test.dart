@@ -3,6 +3,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dart_jellyfin/dart_jellyfin.dart';
 import 'package:dart_plex/dart_plex.dart';
@@ -544,6 +545,23 @@ void main() {
       expect(server('b').name, 'Renamed');
       expect((storedServers().last! as Map)['name'], 'Renamed');
     });
+  });
+
+  test('"Connecting" stays on after a failure of a moment ago', () async {
+    final controller = await boot([_entry('a', 'jellyfin', token: 't')]);
+    answer = (_) => throw const SocketException('away');
+    await expectLater(
+      controller.connectToServer(server('a')),
+      throwsA(anything),
+    );
+    await Future<void>.delayed(const Duration(seconds: 1));
+    final slow = Completer<http.Response>();
+    answer = (_) => slow.future;
+    final again = controller.connectToServer(server('a'));
+    await Future<void>.delayed(const Duration(milliseconds: 2300));
+    expect(status('a'), ServerConnectionStatus.connecting);
+    slow.complete(_json(const {'Id': 'ann'}));
+    await again;
   });
 
   test('a sign-in given up adds nothing, whatever the server says', () async {

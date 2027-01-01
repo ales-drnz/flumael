@@ -15,6 +15,13 @@ class RecordingPlayer extends PlayerController {
       Stream<PlaybackSnapshot>.value(const PlaybackSnapshot());
 
   @override
+  Future<void> playTrack(
+    MediaEntity track, {
+    bool own = false,
+    int? ask,
+  }) async => _plays.add(([track.id], null));
+
+  @override
   Future<void> playAlbum(
     List<MediaEntity> tracks, {
     int? initialIndex,

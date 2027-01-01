@@ -366,7 +366,7 @@ void main() {
           // The link, the private session, then what others see, one under
           // the other.
           final tops = [
-            tester.getRect(find.byKey(const ValueKey('sharing_copy_link'))),
+            tester.getRect(find.byKey(const ValueKey('sharing_send_link'))),
             for (final key in ['sharing_private_session', 'sharing_friends'])
               tester.getRect(find.byKey(ValueKey(key))),
           ];

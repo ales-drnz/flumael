@@ -20,6 +20,9 @@ import java.util.concurrent.Executors
 object HomeWidget {
     private const val TAG = "HomeWidget"
 
+    /** A mix may have to be fetched. A receiver has ten seconds in all. */
+    private const val MIX_MS = 9000L
+
     /** How long Dart has to answer a press before the app is opened. */
     private const val ANSWER_MS = 3000L
 
@@ -97,12 +100,20 @@ object HomeWidget {
                     playing = ready && call.argument<Boolean>("playing") == true
                 }
             }
+            "upNext" -> {
+                { HomeWidgetSong.saveNext(context, call.arguments()!!) }
+            }
+            "mixes" -> {
+                { HomeMixes.save(context, call) }
+            }
             "rest" -> {
                 { rest() }
             }
             "forget" -> {
                 {
-                    if (HomeWidgetSong.forget(context, call.arguments as String?)) rest()
+                    val server = call.arguments as String?
+                    if (HomeWidgetSong.forget(context, server)) rest()
+                    HomeMixes.forget(context, server)
                 }
             }
             else -> return result.notImplemented()
@@ -125,7 +136,7 @@ object HomeWidget {
     fun press(
         context: Context,
         action: String,
-        patience: Long = ANSWER_MS,
+        patience: Long = if (action.startsWith("mix:")) MIX_MS else ANSWER_MS,
         done: (Boolean) -> Unit,
     ) {
         var open = true
@@ -133,7 +144,8 @@ object HomeWidget {
             if (!open) return
             open = false
             showStarting(context, false)
-            if (!did) {
+            // A mix that is gone says nothing of the song.
+            if (!did && !action.startsWith("mix:")) {
                 rest()
                 draw(context)
             }
@@ -164,13 +176,20 @@ object HomeWidget {
 
     private fun drawNow(context: Context, ids: IntArray? = null) {
         val manager = AppWidgetManager.getInstance(context) ?: return
-        val all = ids ?: manager.getAppWidgetIds(
-            ComponentName(context, HomeWidgetProvider::class.java)
-        )
-        if (all.isEmpty()) return
-        val look = HomeWidgetLook(context, HomeWidgetSong.read(context), ready, playing, starting)
-        for (id in all) {
-            manager.updateAppWidget(id, look.views(manager.getAppWidgetOptions(id)))
+        fun of(widget: Class<*>) = manager.getAppWidgetIds(ComponentName(context, widget))
+            .filter { ids == null || it in ids }
+
+        fun show(on: List<Int>, look: HomeWidgetDrawing) {
+            for (id in on) {
+                manager.updateAppWidget(id, look.views(manager.getAppWidgetOptions(id)))
+            }
+        }
+        // Nothing is read for a widget nobody has.
+        of(HomeWidgetProvider::class.java).takeIf { it.isNotEmpty() }?.let {
+            show(it, HomeWidgetLook(context, HomeWidgetSong.read(context), ready, playing, starting))
+        }
+        of(HomeMixesProvider::class.java).takeIf { it.isNotEmpty() }?.let {
+            show(it, HomeMixesLook(context, HomeMixes.read(context), starting))
         }
     }
 }

@@ -15,50 +15,6 @@ import 'package:flumael/views/friends/friend_widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The cover of what a friend plays, the friend over its corner with a rim
-/// of the card's own colour. It takes the cover's room alone.
-class _CoverWithFriend extends StatelessWidget {
-  final String? coverKey;
-  final Friend friend;
-  final bool listening;
-
-  const _CoverWithFriend({
-    required this.coverKey,
-    required this.friend,
-    required this.listening,
-  });
-
-  static const double cover = 60;
-  static const double _avatar = 28;
-  static const double _rim = 3;
-
-  /// How far the friend goes past the cover, to the right and below alike:
-  /// with its rim, well inside the card's own [FriendEntryTile._pad].
-  static const double _out = 3;
-
-  @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: cover,
-    child: Stack(
-      clipBehavior: Clip.none,
-      children: [
-        FriendCover(coverKey: coverKey, size: cover),
-        Positioned(
-          right: -_out,
-          bottom: -_out,
-          child: FriendAvatar(
-            friend: friend,
-            size: _avatar,
-            live: listening,
-            rim: FlumaelTokens.of(context).ground,
-            rimWidth: _rim,
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
 /// One of Home's friends, whichever kind [entry] is: a card in the colour of
 /// the cover they are playing, with who they are in the cover's corner, and
 /// under it the way to listen with them. Played last is a grey card without
@@ -181,7 +137,7 @@ class FriendEntryTile extends ConsumerWidget {
               children: [
                 Row(
                   children: [
-                    _CoverWithFriend(
+                    CoverWithFriend(
                       coverKey: coverKey,
                       friend: friend,
                       listening: listening,

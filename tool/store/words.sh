@@ -7,7 +7,7 @@
 # refuse them.
 declare -A words=(
   [en_1]='A player for/your own music' [it_1]='Un player per/la tua musica'
-  [en_2]='In the colour/of the album cover' [it_2]='Nel colore/della copertina'
+  [en_2]='In the color/of the album cover' [it_2]='Nel colore/della copertina'
   [en_3]='Synced/lyrics' [it_3]='Testi/sincronizzati'
   [en_4]='All the albums/in your library' [it_4]='Tutti gli album/della tua libreria'
   [en_5]='See what friends/are playing' [it_5]='Guarda cosa/ascoltano gli amici'

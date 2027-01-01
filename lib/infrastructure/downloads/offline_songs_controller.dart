@@ -115,67 +115,58 @@ class OfflineSongsController extends _$OfflineSongsController {
     return artistGroups;
   }
 
+  /// One the system holds stays, and is shown again.
   Future<void> deleteTrack(String trackId) async {
-    // Optimistic update on the per-server state.
-    final previousState = state.value;
-    if (previousState != null) {
-      final newState = <ArtistGroup>[];
-      for (final artist in previousState) {
-        final newAlbums = <AlbumGroup>[];
-        for (final album in artist.albums) {
-          final newTracks = album.tracks
-              .where((t) => t.metadata.id != trackId)
-              .toList();
-          if (newTracks.isNotEmpty) {
-            newAlbums.add(
-              AlbumGroup(name: album.name, id: album.id, tracks: newTracks),
-            );
-          }
-        }
-        if (newAlbums.isNotEmpty) {
-          newState.add(ArtistGroup(name: artist.name, albums: newAlbums));
-        }
-      }
-      state = AsyncData(newState);
+    if (state.value case final artists?) {
+      state = AsyncData(_without(artists, {trackId}));
     }
-
-    await _delete([trackId]);
+    try {
+      await ref
+          .read(downloadServiceProvider.notifier)
+          .deleteTrackForServer(serverId, trackId);
+    } catch (e, s) {
+      _reportHeld(e, s);
+      if (ref.mounted) ref.invalidateSelf();
+    }
   }
 
   /// One the system holds stays, and is shown again.
-  Future<void> _delete(Iterable<String> trackIds) async {
-    final downloads = ref.read(downloadServiceProvider.notifier);
-    var held = false;
-    for (final id in trackIds) {
-      try {
-        await downloads.deleteTrackForServer(serverId, id);
-      } catch (e, s) {
-        held = true;
-        ErrorReporter.reportOnce(
-          e,
-          s,
-          source: 'downloads',
-          key: 'delete',
-          context: 'deleting a downloaded song',
-        );
-      }
+  Future<void> remove(DownloadRemoval removal) async {
+    final going = removal.going.toSet();
+    if (state.value case final artists?) {
+      state = AsyncData(_without(artists, going));
     }
-    if (held && ref.mounted) ref.invalidateSelf();
+    try {
+      await ref.read(downloadServiceProvider.notifier).remove(removal);
+    } catch (e, s) {
+      _reportHeld(e, s);
+      if (ref.mounted) ref.invalidateSelf();
+    }
   }
 
-  Future<void> deleteAlbum(AlbumGroup album) async {
-    final previousState = state.value;
-    if (previousState != null) {
-      final newState = <ArtistGroup>[];
-      for (final artist in previousState) {
-        final newAlbums = artist.albums.where((a) => a.id != album.id).toList();
-        if (newAlbums.isNotEmpty) {
-          newState.add(ArtistGroup(name: artist.name, albums: newAlbums));
-        }
-      }
-      state = AsyncData(newState);
-    }
+  static List<ArtistGroup> _without(
+    List<ArtistGroup> artists,
+    Set<String> trackIds,
+  ) => [
+    for (final artist in artists)
+      if ([
+            for (final album in artist.albums)
+              if ([
+                    for (final t in album.tracks)
+                      if (!trackIds.contains(t.metadata.id)) t,
+                  ]
+                  case final left when left.isNotEmpty)
+                AlbumGroup(name: album.name, id: album.id, tracks: left),
+          ]
+          case final albums when albums.isNotEmpty)
+        ArtistGroup(name: artist.name, albums: albums),
+  ];
 
-    await _delete([for (final t in album.tracks) t.metadata.id]);
-  }
+  static void _reportHeld(Object e, StackTrace s) => ErrorReporter.reportOnce(
+    e,
+    s,
+    source: 'downloads',
+    key: 'delete',
+    context: 'deleting a downloaded song',
+  );
 }

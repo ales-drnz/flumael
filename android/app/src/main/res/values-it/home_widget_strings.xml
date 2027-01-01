@@ -1,10 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="home_widget_description">Il brano in riproduzione, con Riproduci e Brano successivo.</string>
+    <string name="home_widget_description">Il brano in riproduzione, con i comandi e i brani a seguire.</string>
     <string name="home_widget_nothing">Ancora nessun brano</string>
     <string name="home_widget_play">Riproduci</string>
     <string name="home_widget_pause">Pausa</string>
     <string name="home_widget_next">Brano successivo</string>
     <string name="home_widget_resume">Riprendi da %1$s</string>
     <string name="home_widget_starting">Avvio della musica</string>
+    <string name="home_widget_label">In ascolto</string>
+    <string name="home_widget_previous">Brano precedente</string>
+    <string name="home_widget_favourite">Aggiungi ai preferiti</string>
+    <string name="home_widget_unfavourite">Rimuovi dai preferiti</string>
+    <string name="home_widget_up_next">A seguire</string>
+    <string name="home_mixes_name">Da ascoltare</string>
+    <string name="home_mixes_description">I tuoi mix del giorno, da avviare con un tocco.</string>
+    <string name="home_mixes_none">Apri Flumael per i tuoi mix</string>
+    <string name="home_mixes_play">Riproduci %1$s</string>
 </resources>

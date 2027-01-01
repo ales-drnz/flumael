@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flumael/infrastructure/downloads/download_service.dart';
 import 'package:flumael/infrastructure/downloads/offline_songs_controller.dart';
 import 'package:flumael/infrastructure/downloads/offline_songs_models.dart';
 import 'package:flumael/infrastructure/storage/cache_controller.dart';
@@ -68,17 +69,24 @@ class _OfflineTracksPageState extends ConsumerState<OfflineTracksPage> {
   }
 
   Future<void> _deleteAlbum(AlbumGroup album) async {
+    final removal = await ref.read(downloadServiceProvider.notifier).removalOf(
+      album.id,
+      [for (final t in album.tracks) t.metadata.id],
+      serverId: widget.serverId,
+    );
+    if (!mounted) return;
     final ok = await confirmRemoveDownload(
       context,
       ref,
       name: album.name,
-      count: album.tracks.length,
+      count: removal.going.length,
       serverId: widget.serverId,
+      removal: removal,
     );
     if (!ok || !mounted) return;
     await ref
         .read(offlineSongsControllerProvider(widget.serverId).notifier)
-        .deleteAlbum(album);
+        .remove(removal);
   }
 
   /// The list as builders, so only the rows on screen are made.

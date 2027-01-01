@@ -137,7 +137,8 @@ class MpvPlayer {
         ),
       ),
     );
-    await _set(() => player.setNetworkTimeout(const Duration(seconds: 60)));
+    // The network timeout is the engine's own: a longer one keeps a request that
+    // is never answered in the way of its recovery.
     await _set(() => player.setPrefetchPlaylist(true));
 
     // ── Settings ──────────────────────────────────────────────────────

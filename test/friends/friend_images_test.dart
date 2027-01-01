@@ -272,7 +272,11 @@ void main() {
     });
     tearDown(() async {
       FriendPictures.makeThumbnail = transcodeSquareThumbnail;
-      await dir.delete(recursive: true);
+      try {
+        await dir.delete(recursive: true);
+      } on FileSystemException {
+        // A picture was still being written: the system empties the folder.
+      }
     });
 
     Future<(ProviderContainer, _FakePlayback, RoomIdentity)> device(

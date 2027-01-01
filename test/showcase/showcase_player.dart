@@ -207,6 +207,8 @@ class _Volume extends PlayerVolume {
 
 class _NoEngine implements PlaybackService {
   @override
+  final queue = ValueStream<List<PlayableTrack>>(const []);
+  @override
   Future<void> updateSettings(Map<String, dynamic> extras) async {}
   @override
   Stream<void> get seekCompletedStream => const Stream.empty();
@@ -218,6 +220,10 @@ class _NoEngine implements PlaybackService {
   Stream<List<Device>> get audioDevices => const Stream.empty();
   @override
   ValueListenable<String?> get missingDevice => ValueNotifier(null);
+  @override
+  Stream<bool> get gaveUpOnNetwork => const Stream.empty();
+  @override
+  Stream<int> get couldNotPlay => const Stream.empty();
   @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }

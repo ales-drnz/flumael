@@ -59,7 +59,7 @@ final class LibrarySortControllerProvider
 }
 
 String _$librarySortControllerHash() =>
-    r'4aebb20708781cf687ebd7b4c33568baae553930';
+    r'63a4de0a2e476619d3c9451e0eb589e812621aad';
 
 final class LibrarySortControllerFamily extends $Family
     with

@@ -6,6 +6,7 @@ import 'package:flumael/infrastructure/models/media_entity.dart';
 import 'package:flumael/infrastructure/room/room_client.dart';
 import 'package:flumael/infrastructure/room/room_discovery.dart';
 import 'package:flumael/infrastructure/room/room_protocol.dart';
+import 'package:flumael/infrastructure/room/service_host.dart';
 import 'package:flumael/player/audio/models/playable_track.dart';
 import 'package:flumael/player/room/room_controls.dart';
 import 'package:flumael/player/room/room_guest.dart';
@@ -98,6 +99,44 @@ void main() {
         const RoomAddress('fd7a::1', 80).http.toString(),
         'http://[fd7a::1]',
       );
+    });
+  });
+
+  group('a device found on the network', () {
+    BonsoirService found(List<String> addresses, {String? hostname}) =>
+        BonsoirService(
+          name: 'Room',
+          type: '_flumael._tcp',
+          port: 47321,
+          hostAddresses: addresses,
+          hostname: hostname,
+        );
+
+    test('is reached at its IPv4 address, though an iPhone gives the '
+        'link-local one first', () {
+      expect(
+        announcedHost(
+          found(['fe80::1cb8:d610:8872:a62f%en0', 'fd7a::1', '192.168.1.26']),
+        ),
+        '192.168.1.26',
+      );
+      expect(announcedHost(found(['fe80::1%en0', 'fd7a::1'])), 'fd7a::1');
+      expect(announcedHost(found(['fe80::1%en0'])), 'fe80::1%en0');
+      expect(announcedHost(found([], hostname: 'pc.local.')), 'pc.local.');
+      expect(announcedHost(found([])), isNull);
+    });
+
+    test('gives the player an address FFmpeg reads', () {
+      Uri at(String host) => RoomAddress(
+        host,
+      ).http.replace(pathSegments: ['stream', 'token', 'k', 'a%25b']);
+      expect(
+        RoomAddress.forPlayer(at('fe80::1%en0')),
+        'http://[fe80::1%en0]:47321/stream/token/k/a%2525b',
+      );
+      for (final host in ['192.168.1.26', 'fd7a::1', 'pc.local']) {
+        expect(RoomAddress.forPlayer(at(host)), at(host).toString());
+      }
     });
   });
 

@@ -12,6 +12,9 @@ import 'package:flumael/infrastructure/servers/shared/indexing/indexing_state.da
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/shared/providers/retry_policy.dart';
 import 'package:flumael/shared/services/error_reporter.dart';
+import 'package:flumael/shared/services/permissions/permission_backend.dart';
+import 'package:flumael/shared/widgets/permissions/permission_pass.dart';
+import 'package:flumael/shared/widgets/permissions/permission_words.dart';
 import 'package:flumael/shared/widgets/wall/reading_albums.dart';
 import 'package:flumael/views/settings/pages/servers/server_actions.dart';
 import 'package:flumael/views/settings/pages/servers/server_errors.dart';
@@ -24,6 +27,9 @@ import 'package:url_launcher/url_launcher.dart';
 /// What the first question asks, until a source answers.
 enum SourceStep {
   choose,
+
+  /// A permission of the system's, over whatever needs it.
+  permission,
 
   /// Plex: the code, the servers of the account, or address and password.
   plex,
@@ -47,7 +53,9 @@ enum SourceStep {
 /// The way from a source to a library in use. It keeps what was typed, so a
 /// step back loses nothing; what was left adds nothing when it answers.
 class Connecting extends ChangeNotifier {
-  Connecting(this._ref, {required this.onReady, this.again});
+  Connecting(this._ref, {required this.onReady, this.again}) {
+    pass.addListener(_tell);
+  }
 
   final WidgetRef _ref;
 
@@ -61,11 +69,22 @@ class Connecting extends ChangeNotifier {
   /// Set at each build: what goes wrong is said in the language of then.
   late AppLocalizations l10n;
 
-  SourceStep step = SourceStep.choose;
+  late final PermissionPass pass = PermissionPass(_ref);
+
+  /// What the system is asked for, or was, while it is in the way.
+  PassStage? get permission =>
+      pass.stage == PassStage.open && !_busy ? null : pass.stage;
+
+  SourceStep get step => permission == null ? _step : SourceStep.permission;
+  SourceStep _step = SourceStep.choose;
 
   /// The kind of source, and whose tile is grown.
   String? type;
-  bool busy = false;
+  bool get busy => switch (permission) {
+    null || PassStage.open => _busy,
+    final stage => stage == PassStage.asking,
+  };
+  bool _busy = false;
   SignInProblem? problem;
 
   /// The code is being typed somewhere.
@@ -111,11 +130,14 @@ class Connecting extends ChangeNotifier {
     SourceStep.choose => l10n.homeSourcesTitle,
     SourceStep.servers => l10n.welcomeServer,
     SourceStep.libraries => l10n.welcomeLibrary,
+    SourceStep.permission => pass.title(l10n),
     _ => sourceTitle(l10n, type!),
   };
 
   /// Whether the step begins with a field.
-  bool get typing => switch (step) {
+  bool get typing => step != SourceStep.permission && _typing;
+
+  bool get _typing => switch (_step) {
     SourceStep.account ||
     SourceStep.address ||
     SourceStep.user ||
@@ -125,6 +147,8 @@ class Connecting extends ChangeNotifier {
 
   /// One line under the title, and whether something is waited for.
   (String, bool)? get line {
+    // Its words are with its picture.
+    if (permission != null) return null;
     if (busy && step != SourceStep.servers && step != SourceStep.libraries) {
       return (l10n.welcomeConnecting, true);
     }
@@ -150,6 +174,7 @@ class Connecting extends ChangeNotifier {
 
   /// The one button's words; null where the choice is in the tiles.
   String? get action => switch (step) {
+    SourceStep.permission => pass.action(l10n),
     SourceStep.plex when problem != null => l10n.commonTryAgain,
     SourceStep.plex => l10n.welcomeCodeOpen(codePage),
     SourceStep.address || SourceStep.network => l10n.settingsAddContinue,
@@ -161,9 +186,26 @@ class Connecting extends ChangeNotifier {
     _ => null,
   };
 
+  /// Another way, for who cannot or will not take this one.
+  (String, VoidCallback)? get other => switch (step) {
+    SourceStep.plex ||
+    SourceStep.servers => (l10n.welcomeByPassword, byPassword),
+    SourceStep.permission when permission == PassStage.refused =>
+      pass.what == SystemPermission.audio
+          ? (l10n.permissionUseServer, back)
+          : _elsewhere
+          ? (l10n.permissionFromInternet, pass.without)
+          : _link != null
+          ? null
+          : (l10n.permissionOtherAddress, back),
+    _ => null,
+  };
+
   void act() {
     if (busy) return;
     switch (step) {
+      case SourceStep.permission:
+        pass.press();
       case SourceStep.plex when problem != null:
         unawaited(_askCode());
       case SourceStep.plex:
@@ -173,6 +215,8 @@ class Connecting extends ChangeNotifier {
           _try((attempt) async {
             final url = _signIn.address(address.text, type: type!);
             _wait();
+            await pass.toReach([url], attempt: attempt, name: _host(url));
+            if (attempt.isCancelled) return;
             await _signIn.reach(url, type: type!, attempt: attempt);
             if (!attempt.isCancelled) _show(SourceStep.user);
           }),
@@ -188,7 +232,13 @@ class Connecting extends ChangeNotifier {
             ),
           );
         } else {
-          _show(SourceStep.share);
+          final host = address.text.trim();
+          unawaited(
+            _try((attempt) async {
+              await pass.toReach([host], attempt: attempt, name: host);
+              if (!attempt.isCancelled) _show(SourceStep.share);
+            }),
+          );
         }
       case SourceStep.share:
         folder = share.folders.lastOrNull ?? share.share!;
@@ -254,10 +304,39 @@ class Connecting extends ChangeNotifier {
     });
   }
 
+  /// The server waited for is reached from elsewhere too.
+  bool _elsewhere = false;
+
+  /// Where [server] answers from here, once the system lets the app look.
+  Future<({String url, String token})?> _find(
+    PlexLinkServer server,
+    RequestScope attempt,
+  ) async {
+    var without = false;
+    _elsewhere = server.isElsewhere;
+    try {
+      await pass.toReach(
+        server.localAddresses,
+        attempt: attempt,
+        name: server.name,
+      );
+    } on PassedBy {
+      without = true;
+    } finally {
+      _elsewhere = false;
+    }
+    if (attempt.isCancelled) return null;
+    return _link!.reach(server, elsewhere: without);
+  }
+
   Future<void> _signInAgain(MusicServer server, RequestScope attempt) async {
     final found = servers;
     servers = const [];
     _wait();
+    if (server.identity == null) {
+      await pass.toReach(server.addresses, attempt: attempt, name: server.name);
+      if (attempt.isCancelled) return;
+    }
     final PlexLinkServer? same;
     try {
       same = await _controller.sameServer(server.id, found);
@@ -274,9 +353,9 @@ class Connecting extends ChangeNotifier {
         l10n.settingsServerNotInAccount(server.name),
       );
     }
-    final (url: _, :token) = await _link!.reach(same);
-    if (attempt.isCancelled) return;
-    await _controller.signInAgain(server.id, token: token);
+    final there = await _find(same, attempt);
+    if (there == null || attempt.isCancelled) return;
+    await _controller.signInAgain(server.id, token: there.token);
     if (!attempt.isCancelled) onReady();
   }
 
@@ -299,8 +378,9 @@ class Connecting extends ChangeNotifier {
 
   Future<void> _reach(PlexLinkServer server, RequestScope attempt) async {
     _wait();
-    final (:url, :token) = await _link!.reach(server);
-    if (attempt.isCancelled) return;
+    final there = await _find(server, attempt);
+    if (there == null || attempt.isCancelled) return;
+    final (:url, :token) = there;
     await _controller.addSignedIn(
       name: server.name,
       url: url,
@@ -324,6 +404,8 @@ class Connecting extends ChangeNotifier {
     final signIn = _signIn;
     final url = signIn.address(address.text, type: type!);
     _wait();
+    await pass.toReach([url], attempt: attempt, name: _host(url));
+    if (attempt.isCancelled) return;
     await signIn.signIn(
       type: type!,
       url: url,
@@ -335,6 +417,9 @@ class Connecting extends ChangeNotifier {
     TextInput.finishAutofillContext();
     await _askLibrary(attempt);
   }
+
+  /// What a server with no name yet is called by.
+  static String _host(String url) => Uri.parse(url).host;
 
   Future<void> _askLibrary(RequestScope attempt) async {
     final music = await _signIn.musicLibraries();
@@ -369,6 +454,9 @@ class Connecting extends ChangeNotifier {
   }
 
   Future<void> _pick() => _try((attempt) async {
+    // Android shows the folder empty to who may not read it: asked first.
+    await pass.through(SystemPermission.audio, attempt: attempt);
+    if (attempt.isCancelled) return;
     final String? path;
     try {
       path = await ServerSignIn.pickFolder();
@@ -471,6 +559,9 @@ class Connecting extends ChangeNotifier {
     final from = step;
     _giveUp();
     switch (from) {
+      // The question it came from, as it was left.
+      case SourceStep.permission when _typing:
+        _show(_step);
       case SourceStep.user:
         _show(SourceStep.address);
       case SourceStep.share:
@@ -510,6 +601,7 @@ class Connecting extends ChangeNotifier {
   }
 
   void _giveUp() {
+    // Its question goes with it.
     _attempt.cancel();
     _link?.close();
     _link = null;
@@ -526,8 +618,8 @@ class Connecting extends ChangeNotifier {
   }
 
   void _show(SourceStep next) {
-    step = next;
-    busy = false;
+    _step = next;
+    _busy = false;
     problem = null;
     chosen = null;
     _tell();
@@ -541,21 +633,21 @@ class Connecting extends ChangeNotifier {
   }
 
   void _wait() {
-    busy = true;
+    _busy = true;
     problem = null;
     _tell();
   }
 
   void _fail(SignInProblem p) {
-    busy = false;
+    _busy = false;
     chosen = null;
     problem = p;
-    if (step == SourceStep.user && p.place == SignInErrorPlace.address) {
+    if (_step == SourceStep.user && p.place == SignInErrorPlace.address) {
       // Mended where it was typed.
-      step = SourceStep.address;
-    } else if (step == SourceStep.plex && servers.isNotEmpty) {
+      _step = SourceStep.address;
+    } else if (_step == SourceStep.plex && servers.isNotEmpty) {
       // The code did its part: the server can be tried again.
-      step = SourceStep.servers;
+      _step = SourceStep.servers;
     }
     _tell();
   }
@@ -572,7 +664,7 @@ class Connecting extends ChangeNotifier {
       return;
     } catch (e, s) {
       if (attempt.isCancelled || isRequestCancelled(e)) return;
-      final words = step == SourceStep.plex && !busy
+      final words = _step == SourceStep.plex && !_busy
           ? signInError(l10n, e, s, type: 'plex').$2
           : serverErrorText(l10n, e, s, type: type!, context: 'first run');
       _fail(SignInProblem(SignInErrorPlace.form, words));
@@ -583,6 +675,7 @@ class Connecting extends ChangeNotifier {
   void dispose() {
     _gone = true;
     _giveUp();
+    pass.dispose();
     address.dispose();
     user.dispose();
     password.dispose();

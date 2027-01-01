@@ -11,7 +11,7 @@ import 'package:http/http.dart' as http;
 /// An address is asked who it is before anything else is sent to it, with
 /// neither token nor account: on another network the same address may be
 /// somebody else's machine. It is asked again after [doubt], which is what a
-/// change of network does.
+/// change of network does, and a request that did not get through.
 class ServerAddresses {
   ServerAddresses(
     this.all, {
@@ -44,7 +44,8 @@ class ServerAddresses {
   /// Whether [current] said it is the server, on the network of now.
   bool get isFound => _sureAt == _doubts;
 
-  /// The network changed: the address in use has to answer again.
+  /// The network changed, or [current] did not answer: it has to say again who
+  /// it is.
   void doubt() => _doubts++;
 
   /// The address in use, once it said it is the server. Throws a

@@ -13,6 +13,7 @@ import 'package:flumael/player/audio/providers/player_state_providers.dart';
 import 'package:flumael/player/friends/friends_controller.dart';
 import 'package:flumael/shared/providers/shared_preferences_provider.dart';
 import 'package:flumael/theme/app_theme.dart';
+import 'package:flumael/views/library/widgets/selection_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -62,6 +63,7 @@ Future<LibraryRig> pumpLibrary(
   MediaEntity? playing,
   Size size = const Size(900, 1400),
   double textScale = 1,
+  bool server = true,
   Duration? Function(int, Object)? retry,
 }) async {
   tester.view.physicalSize = size;
@@ -81,6 +83,7 @@ Future<LibraryRig> pumpLibrary(
         localMusicDatabaseProvider.overrideWithValue(
           own?.$2 ?? memoryDatabase(),
         ),
+        isAuthenticatedProvider.overrideWithValue(server),
         currentServerIdProvider.overrideWithValue(null),
         ownServerIdProvider.overrideWithValue(own?.$1),
         musicServiceProvider.overrideWithValue(service ?? FakeMusicService()),
@@ -120,7 +123,21 @@ Future<LibraryRig> pumpLibrary(
         ),
         home: PageOpener(
           open: rig.opened.add,
-          child: Scaffold(body: child),
+          child: Scaffold(
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                child,
+                // As the shell has it.
+                const Positioned(
+                  left: SelectionBar.edge,
+                  right: SelectionBar.edge,
+                  bottom: SelectionBar.edge,
+                  child: SelectionBar(hug: true),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     ),

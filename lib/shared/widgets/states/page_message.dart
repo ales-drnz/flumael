@@ -1,13 +1,18 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flumael/infrastructure/downloads/download_service.dart';
+import 'package:flumael/infrastructure/music_service_controller/providers/local_server_provider.dart';
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/navigation/open_page.dart';
+import 'package:flumael/shared/providers/permissions.dart';
 import 'package:flumael/shared/providers/retry_policy.dart';
 import 'package:flumael/shared/services/network_service.dart';
 import 'package:flumael/shared/widgets/flumael/equal_buttons.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
+import 'package:flumael/shared/widgets/flumael/page_parts.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
+import 'package:flumael/shared/widgets/permissions/network_refused_row.dart';
 import 'package:flumael/theme/flumael_shape.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,6 +37,9 @@ class PageMessage extends StatelessWidget {
   final VoidCallback? onAction;
   final String? actionLabel;
 
+  /// Another way forward, beside [onAction].
+  final (String label, VoidCallback onTap)? second;
+
   const PageMessage({
     super.key,
     required this.icon,
@@ -40,6 +48,7 @@ class PageMessage extends StatelessWidget {
     this.error,
     this.onAction,
     this.actionLabel,
+    this.second,
   });
 
   /// The way to [location]; null outside the shell.
@@ -63,6 +72,12 @@ class PageMessage extends StatelessWidget {
           builder: (context, ref, _) => _build(
             context,
             offline: true,
+            refused: ref.watch(localNetworkRefusedProvider)
+                ? ref.watch(localServerProvider).value
+                : null,
+            onAllow: () => unawaited(
+              ref.read(permissionsProvider.notifier).openSettings(),
+            ),
             // The server may be the one that is away.
             noNetwork: ref.watch(deviceOfflineProvider).value ?? false,
             downloads:
@@ -82,17 +97,45 @@ class PageMessage extends StatelessWidget {
     bool offline = false,
     bool noNetwork = false,
     VoidCallback? downloads,
+    String? refused,
+    VoidCallback? onAllow,
   }) {
+    // No network at all comes first: nothing else would help.
+    final off = refused != null && !noNetwork;
     final t = FlumaelTokens.of(context);
     final l10n = AppLocalizations.of(context);
     final low = _Low.of(context);
     final signedOut = error != null && isSignInRefused(error!);
     final servers = signedOut ? _to(context, '/settings/server') : null;
-    final words = noNetwork && downloads != null
+    final words = off
+        ? l10n.permissionNetworkOffServer(refused)
+        : noNetwork && downloads != null
         ? l10n.offlineMessage
         : offline || signedOut || message == null && error != null
         ? reasonOf(l10n, error!)
         : message;
+    FlumaelButton way(String label, VoidCallback onTap, {bool first = true}) =>
+        FlumaelButton(
+          label: label,
+          style: first ? FlumaelButtonStyle.primary : FlumaelButtonStyle.soft,
+          onTap: onTap,
+        );
+    final again = off
+        ? way(l10n.permissionOpenSettings, onAllow!)
+        : onAction == null
+        ? null
+        : way(
+            actionLabel ?? l10n.commonTryAgain,
+            onAction!,
+            first: downloads == null || !noNetwork,
+          );
+    final ways = [
+      ?again,
+      if (downloads != null)
+        way(l10n.offlineDownloads, downloads, first: noNetwork || again == null)
+      else if (second case (final label, final onTap))
+        way(label, onTap, first: false),
+    ];
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: maxWidth),
@@ -123,7 +166,9 @@ class PageMessage extends StatelessWidget {
                 const SizedBox(height: FlumaelTokens.titleGap),
               ],
               TitleText(
-                noNetwork
+                off
+                    ? l10n.permissionNetworkOff
+                    : noNetwork
                     ? l10n.offlineTitle
                     : offline
                     ? l10n.noConnection
@@ -144,34 +189,12 @@ class PageMessage extends StatelessWidget {
               if (servers != null) ...[
                 const SizedBox(height: FlumaelTokens.itemGap),
                 FlumaelButton(label: l10n.signedOutAction, onTap: servers),
-              ] else if (downloads != null) ...[
+              ] else if (ways.isNotEmpty) ...[
                 const SizedBox(height: FlumaelTokens.itemGap),
-                // With no network at all, trying again is the second thing.
                 EqualButtons(
                   middle: true,
-                  children: [
-                    if (onAction != null)
-                      FlumaelButton(
-                        label: actionLabel ?? l10n.commonTryAgain,
-                        style: noNetwork
-                            ? FlumaelButtonStyle.soft
-                            : FlumaelButtonStyle.primary,
-                        onTap: onAction,
-                      ),
-                    FlumaelButton(
-                      label: l10n.offlineDownloads,
-                      style: noNetwork || onAction == null
-                          ? FlumaelButtonStyle.primary
-                          : FlumaelButtonStyle.soft,
-                      onTap: downloads,
-                    ),
-                  ],
-                ),
-              ] else if (onAction != null) ...[
-                const SizedBox(height: FlumaelTokens.itemGap),
-                FlumaelButton(
-                  label: actionLabel ?? l10n.commonTryAgain,
-                  onTap: onAction,
+                  // With no network at all, trying again is the second thing.
+                  children: noNetwork ? ways.reversed.toList() : ways,
                 ),
               ],
             ],
@@ -195,8 +218,10 @@ class _Low extends InheritedWidget {
   bool updateShouldNotify(_Low old) => low != old.low;
 }
 
-/// A [PageMessage] in what is left of a page of slivers, over a phone's dock:
-/// with all it has where there is room, low under a page's header.
+/// A [PageMessage] in the middle of what is left of a page of slivers, over a
+/// phone's dock and the keyboard: with all it has where there is room, low
+/// under a page's header. Never put one in a box under a title: it would stand
+/// against it, with all of the page empty below.
 class SliverPageMessage extends StatelessWidget {
   /// How tall a message is with its icon and a button, at the usual text.
   static const double _whole = 300;
@@ -207,29 +232,25 @@ class SliverPageMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SliverLayoutBuilder(
-    // The sliver asks how tall the message is at its own width: narrowed
-    // here, or the lines that wrap in the message are not counted.
-    builder: (context, c) => SliverPadding(
-      padding: EdgeInsets.symmetric(
-        horizontal: math.max(0, (c.crossAxisExtent - PageMessage.maxWidth) / 2),
-      ),
-      sliver: SliverFillRemaining(
-        hasScrollBody: false,
-        // In the middle of what a phone's dock leaves.
-        child: Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.paddingOf(context).bottom,
-          ),
-          child: _Low(
-            low:
-                c.viewportMainAxisExtent -
-                    c.precedingScrollExtent -
-                    MediaQuery.paddingOf(context).bottom <
-                MediaQuery.textScalerOf(context).scale(_whole),
-            child: child,
+    builder: (context, c) {
+      final room =
+          c.viewportMainAxisExtent -
+          c.precedingScrollExtent -
+          MediaQuery.paddingOf(context).bottom -
+          MediaQuery.viewInsetsOf(context).bottom;
+      final low = room < MediaQuery.textScalerOf(context).scale(_whole);
+      // The page's end comes after it: as much is kept over the message, which
+      // stays in the middle, and a page with nothing does not scroll.
+      final end = low ? 0.0 : PageEnd.height;
+      return SliverToBoxAdapter(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: math.max(0, room - end)),
+          child: Padding(
+            padding: EdgeInsets.only(top: end),
+            child: _Low(low: low, child: child),
           ),
         ),
-      ),
-    ),
+      );
+    },
   );
 }

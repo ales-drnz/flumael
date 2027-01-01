@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flumael/infrastructure/models/media_entity.dart';
-import 'package:flumael/infrastructure/music_service_controller/providers/music_service_provider.dart';
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/player/audio/providers/player_controller_provider.dart';
 import 'package:flumael/player/room/room_guest.dart';
@@ -12,6 +11,7 @@ import 'package:flumael/shared/services/error_reporter.dart';
 import 'package:flumael/shared/widgets/dialogs/error_dialog.dart';
 import 'package:flumael/shared/widgets/flumael/app_message.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
+import 'package:flumael/shared/widgets/library/favourite_words.dart';
 import 'package:flumael/shared/widgets/room/own_library_scope.dart';
 import 'package:flumael/theme/flumael_motion.dart';
 import 'package:flumael/theme/flumael_shape.dart';
@@ -58,8 +58,7 @@ class _RowSwipeState extends ConsumerState<RowSwipe>
   bool get _canQueue =>
       !_host || (ref.read(roomGuestProvider)?.permissions.add ?? false);
 
-  bool get _canFavourite =>
-      !_host && ref.read(ownMusicServiceProvider).capabilities.favourites;
+  bool get _canFavourite => !_host && canFavourite(ref);
 
   bool get _favourite => ref
       .read(favoritesRepositoryProvider)
@@ -106,7 +105,7 @@ class _RowSwipeState extends ConsumerState<RowSwipe>
     showAppMessage(
       messenger,
       l10n.menuQueuedLast(1),
-      onUndo: () => unawaited(player.removeLastAdded(id)),
+      onUndo: () => unawaited(player.removeAdded([id])),
     );
   }
 
@@ -117,10 +116,10 @@ class _RowSwipeState extends ConsumerState<RowSwipe>
     final navigator = Navigator.of(context, rootNavigator: true);
     final track = widget.track;
     final added = !_favourite;
-    Future<bool> toggle() async {
+    // Whether the server knows; null when it was not done.
+    Future<bool?> toggle() async {
       try {
-        await toggleFavoriteIn(container, track);
-        return true;
+        return await toggleFavoriteIn(container, track);
       } catch (e, s) {
         ErrorReporter.report(e, s, source: 'row-swipe', context: 'favourite');
         if (navigator.mounted) {
@@ -130,14 +129,15 @@ class _RowSwipeState extends ConsumerState<RowSwipe>
             e,
           );
         }
-        return false;
+        return null;
       }
     }
 
-    if (!await toggle()) return;
+    final told = await toggle();
+    if (told == null) return;
     showAppMessage(
       messenger,
-      added ? l10n.menuFavoriteAdded : l10n.menuFavoriteRemoved,
+      favouriteWords(l10n, added: added, told: told),
       onUndo: () => unawaited(toggle()),
     );
   }

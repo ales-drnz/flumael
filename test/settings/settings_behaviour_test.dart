@@ -206,7 +206,8 @@ void main() {
         expect(find.text('4.08 GB'), findsNWidgets(2));
         expect(find.text('used by Flumael, 612 GB free'), findsOneWidget);
         expect(find.text('500 songs'), findsOneWidget);
-        expect(find.text('77.0 MB'), findsOneWidget);
+        // In the figures under the bar, and in its row.
+        expect(find.text('77.0 MB'), findsNWidgets(2));
       }
     });
 
@@ -389,7 +390,7 @@ void main() {
         );
         final l10n = await AppLocalizations.delegate.load(const Locale('en'));
         final said = inUse ? 'In use' : 'Not in use';
-        expect(find.text('$said, reachable, example.invalid'), findsOneWidget);
+        expect(find.text('$said, answering, example.invalid'), findsOneWidget);
         // Beside the name, on the page's edge.
         final use = find.widgetWithText(FlumaelButton, l10n.settingsServersUse);
         if (inUse) {

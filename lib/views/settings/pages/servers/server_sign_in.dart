@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -7,15 +8,18 @@ import 'package:flumael/infrastructure/domain/request_scope.dart';
 import 'package:flumael/infrastructure/music_service_controller/music_service_controller.dart';
 import 'package:flumael/infrastructure/music_service_controller/providers/server_ping_provider.dart';
 import 'package:flumael/infrastructure/music_service_controller/utils/url_normalizer.dart';
-import 'package:flumael/infrastructure/servers/local/ios_bookmark_service.dart';
+import 'package:flumael/infrastructure/servers/local/folder_bookmarks.dart';
 import 'package:flumael/infrastructure/servers/samba/samba_path.dart';
 import 'package:flumael/infrastructure/servers/shared/indexing/indexing_options.dart';
-import 'package:flumael/infrastructure/storage/audio_access.dart';
 import 'package:flumael/l10n/app_localizations.dart';
-import 'package:flumael/shared/utils/local_network_permission.dart';
+import 'package:flumael/shared/providers/permissions.dart';
+import 'package:flumael/shared/services/permissions/permission_backend.dart';
+import 'package:flumael/shared/widgets/dialogs/error_dialog.dart';
 import 'package:flumael/views/settings/pages/servers/add_server_page.dart';
 import 'package:flumael/views/settings/pages/servers/server_errors.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 
 /// Why a source could not be added: what to write, and where.
 class SignInProblem implements Exception {
@@ -28,6 +32,9 @@ class SignInProblem implements Exception {
 /// Adding a source, as the settings and the first run both do it. What goes
 /// wrong is thrown as a [SignInProblem]; an `attempt` given up adds nothing
 /// and throws nothing: ask it after each wait.
+///
+/// It asks the system for nothing: whoever shows the page does, before
+/// (`PermissionPass`).
 class ServerSignIn {
   final WidgetRef _ref;
   final AppLocalizations _l10n;
@@ -66,8 +73,6 @@ class ServerSignIn {
     required String type,
     required RequestScope attempt,
   }) async {
-    await LocalNetworkPermission.requestNetworkPermission();
-    if (attempt.isCancelled) return;
     final ping = _ref.listenManual(
       serverPingProvider(
         MusicServer(id: '', name: '', url: url, type: type),
@@ -108,11 +113,7 @@ class ServerSignIn {
         : name.trim();
     try {
       // Signing in to Plex asks plex.tv first and the server only after it.
-      if (type == 'plex') {
-        await reach(url, type: type, attempt: attempt);
-      } else {
-        await LocalNetworkPermission.requestNetworkPermission();
-      }
+      if (type == 'plex') await reach(url, type: type, attempt: attempt);
       if (attempt.isCancelled) return;
       await controller.login(
         name: called,
@@ -174,7 +175,7 @@ class ServerSignIn {
           ? _l10n.settingsAddDeviceMusic
           : _l10n.settingsAddComputerMusic,
     );
-    if (type == 'local' && !await AudioAccess.request()) {
+    if (type == 'local' && !await _mayRead()) {
       throw SignInProblem(
         SignInErrorPlace.form,
         _l10n.settingsServersAudioAccess,
@@ -201,13 +202,56 @@ class ServerSignIn {
     }
   }
 
+  /// Asked before the folder was chosen (`PermissionPass`): what is left is a
+  /// no that came since.
+  Future<bool> _mayRead() async {
+    final permissions = _ref.read(permissionsProvider.notifier);
+    await permissions.refresh();
+    return !permissions.of(SystemPermission.audio).isRefusal;
+  }
+
   /// The system's own way to choose a folder; null when nothing was chosen.
-  static Future<String?> pickFolder() =>
-      // On iOS only the picker itself can keep the way into the folder.
-      IosBookmarkService.isNeeded
-      ? IosBookmarkService.pickFolder()
+  static Future<String?> pickFolder({String? from}) =>
+      // There only the picker itself can keep the way into the folder.
+      FolderBookmarks.isNeeded
+      ? FolderBookmarks.pickFolder(from: from)
       // A local folder is read through dart:io, which needs a path:
       // pickDirectory gives a content:// URI on Android.
       // ignore: deprecated_member_use
-      : FilePicker.getDirectoryPath();
+      : FilePicker.getDirectoryPath(initialDirectory: from);
+
+  /// Has the folder of [server] chosen again (`folderToChooseProvider`): it is
+  /// all that the system asks for, so another folder is refused, and what was
+  /// read of this one stays.
+  static Future<void> chooseAgain(
+    BuildContext context,
+    WidgetRef ref,
+    MusicServer server,
+  ) async {
+    final l10n = AppLocalizations.of(context);
+    final container = ProviderScope.containerOf(context, listen: false);
+    void failed(String why) {
+      if (!context.mounted) return;
+      unawaited(
+        ErrorDialog.show(context, l10n.settingsStorageFolderFailed, why),
+      );
+    }
+
+    try {
+      final path = await pickFolder(from: server.url);
+      if (path == null) return;
+      if (!p.equals(path, server.url) &&
+          !await FileSystemEntity.identical(path, server.url)) {
+        return failed(l10n.settingsServersOtherFolder(server.name, server.url));
+      }
+      await container
+          .read(musicServiceControllerProvider.notifier)
+          .reopenFolder(server.id, path);
+      container.invalidate(serverPingProvider(server));
+    } catch (e, s) {
+      failed(
+        serverErrorText(l10n, e, s, type: server.type, context: 'chooseAgain'),
+      );
+    }
+  }
 }

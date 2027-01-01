@@ -8,24 +8,8 @@ import android.content.Intent
 import android.os.Bundle
 import io.github.ales_drnz.flumael.MainActivity
 
-/** The widget's own events, and its buttons. */
-class HomeWidgetProvider : AppWidgetProvider() {
-    override fun onReceive(context: Context, intent: Intent) {
-        val action = intent.action?.takeIf { it.startsWith(PRESS) }?.removePrefix(PRESS)
-            ?: return super.onReceive(context, intent)
-        if (!HomeWidget.hasPlayer) {
-            // The system ended the app without a word, and the widget still had
-            // its Pause: nothing plays.
-            if (action == "pause") return draw(context, null)
-            if (PlayerStart.start(context)) return
-        }
-        val pending = goAsync()
-        HomeWidget.press(context.applicationContext, action) { did ->
-            if (!did) context.startActivity(openApp(context))
-            pending.finish()
-        }
-    }
-
+/** A widget's own events: when it is put on the screen, and its size. */
+open class HomeWidgetEvents : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) =
         draw(context, ids)
 
@@ -36,9 +20,31 @@ class HomeWidgetProvider : AppWidgetProvider() {
         options: Bundle,
     ) = draw(context, intArrayOf(id))
 
-    private fun draw(context: Context, ids: IntArray?) {
+    protected fun draw(context: Context, ids: IntArray?) {
         val pending = goAsync()
         HomeWidget.draw(context, ids) { pending.finish() }
+    }
+}
+
+/** The widget with the day's mixes. */
+class HomeMixesProvider : HomeWidgetEvents()
+
+/** The widget with what plays, and the buttons of both. */
+class HomeWidgetProvider : HomeWidgetEvents() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action?.takeIf { it.startsWith(PRESS) }?.removePrefix(PRESS)
+            ?: return super.onReceive(context, intent)
+        if (!HomeWidget.hasPlayer) {
+            // The system ended the app without a word, and the widget still had
+            // its Pause and its heart: nothing plays.
+            if (action == "pause" || action == "favourite") return draw(context, null)
+            if (PlayerStart.start(context, if (action.startsWith("mix:")) action else "play")) return
+        }
+        val pending = goAsync()
+        HomeWidget.press(context.applicationContext, action) { did ->
+            if (!did) context.startActivity(openApp(context))
+            pending.finish()
+        }
     }
 
     companion object {
@@ -59,7 +65,7 @@ class HomeWidgetProvider : AppWidgetProvider() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
-        /** [action] is what Dart is asked for: `play`, `pause` or `next`. */
+        /** [action] is what Dart is asked for (`HomeWidget._pressed`). */
         fun pressing(context: Context, action: String): PendingIntent =
             PendingIntent.getBroadcast(
                 context,

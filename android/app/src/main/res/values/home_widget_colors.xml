@@ -8,4 +8,18 @@
     <color name="home_widget_action">#FFFFFF</color>
     <color name="home_widget_on_action">#1B1A1D</color>
     <color name="home_widget_fill">#363538</color>
+    <!-- The mixes' ground: the app's own page. -->
+    <color name="home_mixes_ground">#FFFFFF</color>
+    <color name="home_mixes_ink">#1B1B1B</color>
+    <color name="home_mixes_soft">#474747</color>
+    <color name="home_mixes_action">#000000</color>
+    <color name="home_mixes_on_action">#E2E2E2</color>
+    <color name="home_mixes_fill">#E8E8E8</color>
+    <!-- The colours of the cover the picker shows. -->
+    <color name="home_sample_ground">#9F87F3</color>
+    <color name="home_sample_ink">#0B041F</color>
+    <color name="home_sample_soft">#21183F</color>
+    <color name="home_sample_action">#0B041F</color>
+    <color name="home_sample_on_action">#9F87F3</color>
+    <color name="home_sample_fill">#8E77D9</color>
 </resources>

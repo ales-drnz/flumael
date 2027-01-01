@@ -27,9 +27,11 @@ import 'package:flumael/infrastructure/music_service_controller/music_service_co
 import 'package:flumael/infrastructure/music_service_controller/providers/music_service_provider.dart';
 import 'package:flumael/infrastructure/pins/pin_store.dart';
 import 'package:flumael/infrastructure/servers/shared/database/local_music_database.dart';
+import 'package:flumael/infrastructure/servers/shared/indexing/indexing_db_writer.dart';
 import 'package:flumael/infrastructure/storage/server_storage_paths.dart';
 import 'package:flumael/shared/providers/cache_invalidation.dart';
 import 'package:flumael/shared/services/error_reporter.dart';
+import 'package:flumael/views/search/recent_found.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -249,12 +251,29 @@ void main() {
       const album = MediaEntity(id: 'a', name: 'A', type: MediaItemType.album);
       for (final id in [_serverA, _serverB]) {
         await PinStore(db, id).edit((_) => const [album]);
+        await RecentFoundStore(db, id).add(album);
       }
 
       await controller.removeServer(_serverA);
 
       final rows = await db.select(db.pins).get();
       expect(rows.map((r) => r.serverId).toSet(), {_serverB});
+      final found = await db.select(db.recentFound).get();
+      expect(found.map((r) => r.serverId), [_serverB]);
+    });
+
+    test('nor are the songs it no longer had remembered', () async {
+      final controller = await boot();
+      for (final id in [_serverA, _serverB]) {
+        await seed(id);
+        await IndexingDbWriter.removeMissing(db, id, const {});
+      }
+      expect(await db.select(db.removedTracks).get(), hasLength(2));
+
+      await controller.removeServer(_serverA);
+
+      final left = await db.select(db.removedTracks).get();
+      expect(left.map((r) => r.serverId), [_serverB]);
     });
 
     test('the offline index and snapshots go with it, and only its', () async {

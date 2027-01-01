@@ -2,6 +2,7 @@
 // track of the other server is asked of that one, or is not offered.
 
 import 'package:flumael/infrastructure/domain/music_service.dart';
+import 'package:flumael/infrastructure/favourites/unsent_hearts.dart';
 import 'package:flumael/infrastructure/models/media_entity.dart';
 import 'package:flumael/navigation/open_page.dart';
 import 'package:flumael/player/audio/models/playable_track.dart';
@@ -11,10 +12,13 @@ import 'package:flumael/player/widgets/player/player_queue.dart';
 import 'package:flumael/player/widgets/player/player_track.dart';
 import 'package:flumael/shared/providers/favorites_repository.dart';
 import 'package:flumael/shared/widgets/app_menu/entity_menu_button.dart';
+import 'package:flumael/shared/widgets/app_menu/menu_items.dart';
 import 'package:flumael/shared/widgets/flumael/page_parts.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../helpers/no_unsent_hearts.dart';
 import 'player_harness.dart';
 
 class _Servers implements QueuedServers {
@@ -56,6 +60,7 @@ void main() {
     server: 'new',
     overrides: [
       queuedServersProvider.overrideWithValue(_Servers(reachable ? old : null)),
+      unsentHeartsProvider.overrideWithValue(NoUnsentHearts()),
     ],
   );
 
@@ -83,12 +88,26 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('its menu and its pages are not offered', (tester) async {
+  testWidgets('its menu is only about the player, and its pages are not '
+      'offered', (tester) async {
     await pump(
       tester,
       const Column(children: [PlayingMenu(), PlayingTitle(album: true)]),
     );
     expect(find.byType(EntityMenuButton), findsNothing);
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
+    expect(
+      [
+        for (final i in tester.widgetList<AppMenuItem>(
+          find.byType(AppMenuItem),
+        ))
+          i.label,
+      ],
+      ['Stop the music', 'How you are listening', 'Speed'],
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
     expect(find.text('Artist'), findsOneWidget);
     expect(
       tester.widgetList<TextLink>(find.byType(TextLink)).map((l) => l.onTap),

@@ -11,7 +11,9 @@ import 'package:flumael/shared/providers/library_data_providers.dart';
 import 'package:flumael/shared/widgets/library/cover_card.dart';
 import 'package:flumael/shared/widgets/library/track_row.dart';
 import 'package:flumael/views/library/pages/artist_page.dart';
+import 'package:flumael/views/library/pages/artist_singles.dart';
 import 'package:flumael/views/library/pages/artist_tracks_page.dart';
+import 'package:flumael/views/library/widgets/selection_bar.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -127,7 +129,12 @@ void main() {
     await tester.tap(find.text('Song c'));
     await settle(tester);
     expect(rig.plays, hasLength(1));
-    await tester.tap(find.text('Play'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SelectionBar),
+        matching: find.text('Play'),
+      ),
+    );
     expect(rig.plays.last.$1, ['b', 'c']);
   });
 
@@ -284,6 +291,82 @@ void main() {
     await settle(tester);
     expect(service.calls, ['albums year down']);
     expect(find.byType(CoverCard), findsOneWidget);
+  });
+
+  MediaEntity release(String id, int count, {int? minutes}) => MediaEntity(
+    id: id,
+    name: 'Release $id',
+    type: MediaItemType.album,
+    artistId: 'ar1',
+    childCount: count,
+    durationTicks: minutes == null ? null : minutes * 60 * 10000000,
+  );
+
+  test('a single or an EP is six songs at most in under half an hour', () {
+    MediaEntity on(String album, int n) => _song(
+      '$album$n',
+    ).copyWith(albumId: album, durationTicks: 4 * 60 * 10000000);
+    for (final (count, minutes, short) in [
+      (1, 3, true),
+      (6, 29, true),
+      (6, 30, false),
+      (7, 20, false),
+      (2, 40, false),
+    ]) {
+      expect(
+        isShortRelease(release('x', count, minutes: minutes), null),
+        short,
+        reason: '$count songs, $minutes minutes',
+      );
+    }
+    // A length the album does not say comes from the songs.
+    final five = release('x', 5);
+    expect(isShortRelease(five, null), isNull);
+    expect(
+      isShortRelease(five, [for (var i = 0; i < 5; i++) on('x', i)]),
+      true,
+    );
+    // In doubt it is an album.
+    expect(isShortRelease(five, [on('x', 0)]), false);
+    expect(isShortRelease(five.copyWith(childCount: null), null), false);
+  });
+
+  testWidgets('singles and EPs have a row under the albums, and a page when '
+      'they are many', (tester) async {
+    final service = _Service(seven)
+      ..more = [
+        for (var i = 0; i < 11; i++) release('s$i', 2, minutes: 8),
+        release('long', 12, minutes: 50),
+      ];
+    final rig = await _pump(tester, service);
+    final albums = tester.getTopLeft(find.text('Albums')).dy;
+    final singles = tester.getTopLeft(find.text('Singles and EPs')).dy;
+    expect(albums, lessThan(singles));
+    for (final (name, above) in [('Glass', true), ('Release long', true)]) {
+      expect(tester.getTopLeft(find.text(name)).dy < singles, above);
+    }
+    expect(tester.getTopLeft(find.text('Release s0')).dy, greaterThan(singles));
+    await tester.tap(find.text('All'));
+    final page = rig.opened.single as ArtistSinglesPage;
+    expect(page.items, hasLength(11));
+    await pumpLibrary(tester, page, service: service);
+    expect(find.text('Singles and EPs by Neon Harbour'), findsOneWidget);
+    expect(find.byType(CoverCard), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('no cover goes from one group to the other in sight', (
+    tester,
+  ) async {
+    final service = _Service(seven)
+      ..more = [release('ep', 5)]
+      ..tracksGate = Completer<void>();
+    await _pump(tester, service);
+    expect(find.byType(CoverCard), findsNothing);
+    service.tracksGate!.complete();
+    await settle(tester);
+    expect(find.text('Glass'), findsOneWidget);
+    expect(find.text('Release ep'), findsOneWidget);
   });
 
   testWidgets('a library without years orders by name, and says nothing', (

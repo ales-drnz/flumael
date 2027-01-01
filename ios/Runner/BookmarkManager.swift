@@ -77,11 +77,16 @@ class BookmarkManager {
           )
           let granted = url.startAccessingSecurityScopedResource()
           // Not stopped: access lasts as long as the app runs.
-          result([
-            "path": url.path,
-            "granted": granted,
-            "isStale": isStale,
-          ] as [String: Any])
+          var folder: [String: Any] = ["path": url.path, "granted": granted]
+          // The folder was moved or renamed, or the app installed again: the
+          // old bookmark may not last.
+          if granted, isStale,
+            let renewed = try? url.bookmarkData(
+              options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
+          {
+            folder["bookmark"] = FlutterStandardTypedData(bytes: renewed)
+          }
+          result(folder)
         } catch {
           result(FlutterError(code: "RESOLVE_FAIL", message: error.localizedDescription, details: nil))
         }

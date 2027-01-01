@@ -118,6 +118,21 @@ class FlumaelButton extends StatelessWidget {
     this.autofocus = false,
   });
 
+  /// How wide a filled one with this [label] is.
+  static double widthOf(
+    BuildContext context,
+    String label, {
+    bool icon = false,
+    ControlSize size = ControlSize.m,
+  }) =>
+      TitleText.widthOf(
+        context,
+        label,
+        size.label(Colors.transparent),
+      ).ceilToDouble() +
+      2 * size.padding +
+      (icon ? size.iconSize + size.gap : 0);
+
   @override
   Widget build(BuildContext context) {
     final t = FlumaelTokens.of(context);
@@ -257,6 +272,10 @@ class FlumaelIconButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback? onTap;
   final String? tooltip;
+
+  /// Written after the glyph, for one that is as wide as its place
+  /// ([IconButtonWidth.fill]); [tooltip] is still what it is called.
+  final String? word;
   final double size;
   final double? iconSize;
   final bool filled;
@@ -281,6 +300,7 @@ class FlumaelIconButton extends StatelessWidget {
     required this.icon,
     this.onTap,
     this.tooltip,
+    this.word,
     this.size = FlumaelTokens.controlM,
     this.iconSize,
     this.filled = false,
@@ -336,7 +356,8 @@ class FlumaelIconButton extends StatelessWidget {
             _ => (Colors.transparent, color ?? t.onSurfaceVariant),
           };
     final metrics = ControlSize.near(size);
-    final glyph = iconSize ?? glyphFor(size);
+    final glyph =
+        iconSize ?? (word == null ? glyphFor(size) : metrics.iconSize);
     final Widget box = SizedBox(
       width: widthFor(size, width),
       height: size,
@@ -345,8 +366,24 @@ class FlumaelIconButton extends StatelessWidget {
             ? ControlSpinner(size: glyph, color: fg)
             : ControlInk(
                 color: fg,
-                builder: (context, ink) =>
-                    GlyphSwap(icon, size: glyph, color: ink),
+                builder: (context, ink) {
+                  final mark = GlyphSwap(icon, size: glyph, color: ink);
+                  if (word == null) return mark;
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: metrics.gap,
+                    children: [
+                      mark,
+                      ExcludeSemantics(
+                        child: Text(
+                          word!,
+                          maxLines: 1,
+                          style: metrics.label(ink),
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
       ),
     );

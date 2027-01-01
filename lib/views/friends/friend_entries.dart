@@ -15,6 +15,9 @@ sealed class FriendEntry {
 
   /// Playing, hosting or in a room now.
   bool get live;
+
+  /// Who is on it.
+  List<Friend> get friends;
 }
 
 /// A friend who is not in a room (live or not).
@@ -22,6 +25,10 @@ class FriendSolo extends FriendEntry {
   final Friend friend;
   @override
   final bool live;
+
+  @override
+  List<Friend> get friends => [friend];
+
   const FriendSolo(this.friend, {required this.live});
 }
 
@@ -30,6 +37,7 @@ class FriendRoomGroup extends FriendEntry {
   final String name;
 
   /// The friends in it, the host first when it is one.
+  @override
   final List<Friend> friends;
 
   /// The host when it is a friend and online with its room open: the one

@@ -3,7 +3,6 @@ package io.github.ales_drnz.flumael.widget
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.media.ThumbnailUtils
 import io.flutter.plugin.common.MethodCall
 import org.json.JSONArray
 import org.json.JSONException
@@ -24,15 +23,24 @@ class HomeWidgetSong(
     val at: Int,
     val colours: IntArray,
     val cover: Bitmap?,
+    /** Null where it has no heart to press. */
+    val favourite: Boolean?,
+    val upNext: List<Next>,
 ) {
+    class Next(val id: String, val title: String, val artist: String, val cover: Bitmap?)
+
     companion object {
+        /** A song that is up next is drawn small. */
+        private const val NEXT_PX = 160
+
         /** Large enough for the widest widget on a dense screen. */
         private const val COVER_PX = 480
-        private const val COLOURS = 12
 
         private fun folder(context: Context) = File(context.noBackupFilesDir, "home_widget")
         private fun words(context: Context) = File(folder(context), "song.json")
         private fun cover(context: Context) = File(folder(context), "cover.jpg")
+        private fun next(context: Context) = File(folder(context), "next.json")
+        private fun nextCover(context: Context, at: Int) = File(folder(context), "next_$at.jpg")
 
         /** Null when there is none, or it cannot be read. */
         fun read(context: Context): HomeWidgetSong? = try {
@@ -42,8 +50,10 @@ class HomeWidgetSong(
                 title = json.getString("title"),
                 artist = json.getString("artist"),
                 at = json.optInt("at"),
-                colours = IntArray(COLOURS) { colours.getInt(it) },
+                colours = colours.ints(),
                 cover = BitmapFactory.decodeFile(cover(context).path),
+                favourite = if (json.isNull("favourite")) null else json.getBoolean("favourite"),
+                upNext = readNext(context),
             )
         } catch (_: IOException) {
             null
@@ -51,52 +61,56 @@ class HomeWidgetSong(
             null
         }
 
+        private fun readNext(context: Context): List<Next> = try {
+            val all = JSONArray(next(context).readText())
+            List(all.length()) { i ->
+                val song = all.getJSONObject(i)
+                Next(
+                    id = song.getString("id"),
+                    title = song.getString("title"),
+                    artist = song.getString("artist"),
+                    cover = BitmapFactory.decodeFile(nextCover(context, i).path),
+                )
+            }
+        } catch (_: IOException) {
+            emptyList()
+        } catch (_: JSONException) {
+            emptyList()
+        }
+
+        fun saveNext(context: Context, songs: List<Map<String, Any?>>) {
+            folder(context).mkdirs()
+            val all = JSONArray()
+            for ((i, song) in songs.withIndex()) {
+                saveCover(nextCover(context, i), song["cover"] as ByteArray?, NEXT_PX)
+                all.put(
+                    JSONObject()
+                        .put("id", song["id"])
+                        .put("title", song["title"])
+                        .put("artist", song["artist"])
+                )
+            }
+            next(context).writeWhole(all)
+        }
+
         fun save(context: Context, call: MethodCall) {
             folder(context).mkdirs()
-            if (call.hasArgument("cover")) saveCover(context, call.argument("cover"))
+            if (call.hasArgument("cover")) {
+                saveCover(cover(context), call.argument("cover"), COVER_PX)
+            }
             val colours = call.argument<List<Number>>("colours")!!
             val json = JSONObject()
                 .put("title", call.argument<String>("title"))
                 .put("artist", call.argument<String>("artist"))
+                .put("favourite", call.argument<Boolean>("favourite") ?: JSONObject.NULL)
                 .put("at", call.argument<Int>("at") ?: 0)
                 .put("server", call.argument<String>("server"))
                 .put("colours", JSONArray(colours.map { it.toInt() }))
-            // Whole or not at all: the process can end at any time.
-            val next = File(folder(context), "song.json.new")
-            next.writeText(json.toString())
-            if (!next.renameTo(words(context))) throw IOException("song.json was not written")
-        }
-
-        private fun saveCover(context: Context, bytes: ByteArray?) {
-            val file = cover(context)
-            val picture = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-            if (picture == null) {
-                file.delete()
-                return
-            }
-            val side = minOf(COVER_PX, picture.width, picture.height)
-            val small = ThumbnailUtils.extractThumbnail(picture, side, side)
-            file.outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            words(context).writeWhole(json)
         }
 
         /** Forgets the song, or only one of [server]'s. Answers whether it did. */
-        fun forget(context: Context, server: String?): Boolean {
-            if (server != null) {
-                val kept = try {
-                    JSONObject(words(context).readText()).getString("server")
-                } catch (_: IOException) {
-                    null
-                } catch (_: JSONException) {
-                    // It cannot be told whose it is: it goes.
-                    server
-                }
-                if (kept != server) return false
-            }
-            val folder = folder(context)
-            if (folder.exists() && !folder.deleteRecursively()) {
-                throw IOException("the widget's song was not deleted")
-            }
-            return true
-        }
+        fun forget(context: Context, server: String?) =
+            forgetFolder(folder(context), words(context), server)
     }
 }

@@ -89,6 +89,11 @@ class AppTheme {
       color: t.primary,
       linearTrackColor: t.secondaryContainer,
       circularTrackColor: Colors.transparent,
+      // Round ends, a gap before what is left, a dot at a bar's end. A ring
+      // is as large as its box.
+      // ignore: deprecated_member_use
+      year2023: false,
+      circularTrackPadding: EdgeInsets.zero,
     ),
   );
 }

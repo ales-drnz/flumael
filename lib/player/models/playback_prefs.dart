@@ -50,6 +50,9 @@ abstract final class PlaybackPrefs {
   static const loudnormTP = 'playback_loudnorm_tp';
   static const loudnormLRA = 'playback_loudnorm_lra';
 
+  /// Whether similar music goes on after the queue.
+  static const similarMusic = 'playback_similar_music';
+
   /// How the user is listening (`ListeningSituation.name`).
   static const situation = 'playback_situation';
 

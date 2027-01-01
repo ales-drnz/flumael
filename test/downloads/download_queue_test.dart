@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flumael/infrastructure/domain/music_server.dart';
+import 'package:flumael/infrastructure/domain/service_capabilities.dart';
 import 'package:flumael/infrastructure/downloads/download_queue_store.dart';
 import 'package:flumael/infrastructure/downloads/download_service.dart';
 import 'package:flumael/infrastructure/models/media_entity.dart';
@@ -20,6 +21,7 @@ import 'package:flumael/infrastructure/storage/device_space.dart';
 import 'package:flumael/infrastructure/storage/server_storage_paths.dart';
 import 'package:flumael/player/audio/core/playback_service.dart';
 import 'package:flumael/player/audio/providers/player_state_providers.dart';
+import 'package:flumael/player/providers/playback_settings_provider.dart';
 import 'package:flumael/shared/providers/shared_preferences_provider.dart';
 import 'package:flumael/shared/services/network_service.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState;
@@ -58,6 +60,14 @@ class _Network extends DeviceNetwork {
 
   @override
   Stream<void> get connections => back.stream;
+}
+
+class _Music extends FakeMusicService {
+  _Music({super.downloadUrlProvider});
+
+  @override
+  ServiceCapabilities get capabilities =>
+      const ServiceCapabilities(serverTranscode: true);
 }
 
 class _Servers extends MusicServiceController {
@@ -139,7 +149,7 @@ void main() {
 
   /// The app, opened.
   Future<void> open() async {
-    final music = FakeMusicService(
+    final music = _Music(
       downloadUrlProvider: (id) {
         asked.add(id);
         if (!reachable || unreachable.contains(id)) {
@@ -466,6 +476,54 @@ void main() {
       expect(dir.listSync(recursive: true).whereType<File>(), isEmpty);
     },
   );
+
+  group('a conversion that ends early, with no length said,', () {
+    // 200 seconds at 320 kbit/s: 8 MB.
+    const song = MediaEntity(
+      id: 'long',
+      name: 'Long',
+      type: MediaItemType.song,
+      codec: 'flac',
+      bitRate: 1000000,
+      durationTicks: 200 * 10000000,
+    );
+    void send(int Function() bytes) => answers['long'] = (r) async => r
+      ..headers.contentType = ContentType('audio', 'mpeg')
+      ..add(List<int>.filled(bytes(), 1));
+    Future<int?> size() async =>
+        (await db.select(db.downloads).getSingleOrNull())?.size;
+
+    setUp(() async {
+      DownloadService.waits = const [Duration(milliseconds: 5)];
+      await container()
+          .read(playbackSettingsControllerProvider.notifier)
+          .setDownloadQuality(AudioQuality.kb320);
+    });
+
+    test('is asked for again', () async {
+      send(() => asked.length == 1 ? 100000 : 8000000);
+      await service.downloadTrack(song);
+      await until(() => state().batches.isEmpty, 'the song');
+      expect((asked.length, await size()), (2, 8000000));
+      expect(state().lastError, isNull);
+    });
+
+    test('is not kept when it never comes whole, and is told of', () async {
+      send(() => 100000 + asked.length);
+      await service.downloadTrack(song);
+      await until(() => state().batches.isEmpty, 'the end');
+      expect(await here(), isEmpty);
+      expect(state().lastError?.name, 'Long');
+    });
+
+    test('is a quiet song when it ends at the same byte twice', () async {
+      send(() => 100000);
+      await service.downloadTrack(song);
+      await until(() => state().batches.isEmpty, 'the song');
+      expect((asked.length, await size()), (2, 100000));
+      expect(state().lastError, isNull);
+    });
+  });
 
   group('the room on the device', () {
     // Of 100 GB 5 are kept free.
@@ -887,7 +945,7 @@ void main() {
     reachable = false;
     unawaited(service.downloadAlbum('mare', album, album: entity));
     await until(() => state().waiting == DownloadWait.network);
-    await service.deleteAlbum([_track('s1')]);
+    await service.deleteTracks([_track('s1')]);
     expect(await here(), isEmpty);
     expect((await service.getAlbumSnapshot('mare'))?.tracks, hasLength(5));
   });

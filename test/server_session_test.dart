@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:dart_jellyfin/dart_jellyfin.dart';
 import 'package:dart_plex/dart_plex.dart';
+import 'package:flumael/infrastructure/domain/music_server.dart';
 import 'package:flumael/infrastructure/domain/request_scope.dart';
 import 'package:flumael/infrastructure/domain/service_roles.dart';
 import 'package:flumael/infrastructure/music_service_controller/address_refused.dart';
@@ -418,6 +419,49 @@ void main() {
     });
   });
 
+  group('a library of another server', () {
+    const other = {
+      'type': 'jellyfin',
+      'url': 'http://10.0.0.9:8096',
+      'token': 'other',
+      'userId': 'ann-id',
+      'libraryId': 'songs',
+    };
+    MusicServer second() => container
+        .read(musicServiceControllerProvider)
+        .value!
+        .servers
+        .firstWhere((s) => s.id == 't');
+
+    test('is played in one step', () async {
+      answer = (r) =>
+          server(r, good: r.url.host == '10.0.0.9' ? 'other' : 'old');
+      final controller = await boot(jellyfin(), other: other);
+      await controller.useLibrary(second(), 'vinyl');
+      final now = container.read(musicServiceControllerProvider).value!;
+      expect(now.currentServer!.id, 't');
+      expect(now.currentServer!.libraryId, 'vinyl');
+      expect(second().libraryId, 'vinyl');
+      // Nothing is asked of the library it had.
+      expect(requests.where((r) => '${r.url}'.contains('songs')), isEmpty);
+    });
+
+    test('is not kept if the server does not answer', () async {
+      answer = (r) => r.url.host == '10.0.0.9'
+          ? throw const SocketException('gone')
+          : server(r, good: 'old');
+      final controller = await boot(jellyfin(), other: other);
+      try {
+        await controller.useLibrary(second(), 'vinyl');
+      } catch (_) {
+        // Told by the page.
+      }
+      final now = container.read(musicServiceControllerProvider).value!;
+      expect(now.currentServer!.id, 's');
+      expect(second().libraryId, 'songs');
+    });
+  });
+
   test('a sign-in that reached nobody is tried again later', () async {
     container = ProviderContainer();
     var now = DateTime(2026);
@@ -517,6 +561,36 @@ void main() {
         await (streams as StreamingServer).openable(queued),
         queued.replaceFirst(_home, _away),
       );
+    });
+
+    test('one that stops answering gives way to the other', () async {
+      final controller = await boot(both());
+      up = {_home};
+      await controller.service!.getPlaylists();
+
+      // The same network, where nobody says that anything changed.
+      up = {_away};
+      requests.clear();
+      expect(await controller.service!.getPlaylists(startIndex: 50), isEmpty);
+      expect(container.read(serverAddressProvider), _away);
+      requests.clear();
+      await controller.service!.getPlaylists(startIndex: 100);
+      expect(at(_home), isEmpty);
+    });
+
+    test('what changes something is not sent twice', () async {
+      final controller = await boot(both());
+      up = {_home};
+      await controller.service!.getPlaylists();
+      up = {_away};
+      requests.clear();
+      await expectLater(
+        controller.service!.createPlaylist('Mine'),
+        throwsA(predicate(isNetworkFailure)),
+      );
+      expect(requests.where((r) => r.method == 'POST'), hasLength(1));
+      // What is asked next finds the other.
+      expect(await controller.service!.getPlaylists(), isEmpty);
     });
 
     test('one that was left is asked who it is as well', () async {

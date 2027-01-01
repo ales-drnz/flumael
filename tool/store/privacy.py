@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Writes tool/store/privacy.html from PRIVACY.md: one page with nothing
+"""Writes tool/store/privacy.html from PRIVACY.md, and privacy.it.html from
+PRIVACY.it.md: one page each, with nothing
 loaded from elsewhere, to put at the public address the stores ask for."""
 
 import html
@@ -9,11 +10,11 @@ import re
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 PAGE = """<!DOCTYPE html>
-<html lang="en">
+<html lang="{lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Flumael: privacy policy</title>
+<title>{title}</title>
 <style>
 :root {{ color-scheme: light dark; --ink: #111; --soft: #55555a; --page: #fff; --card: #f3f3f4; }}
 @media (prefers-color-scheme: dark) {{
@@ -41,6 +42,7 @@ a {{ color: inherit; }}
 def inline(text):
     text = html.escape(text, quote=False)
     text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
+    text = re.sub(r"\[(.+?)\]\(PRIVACY(.*?)\.md\)", r'<a href="privacy\2.html">\1</a>', text)
     return re.sub(r"&lt;(https://[^&]+)&gt;", r'<a href="\1">\1</a>', text)
 
 
@@ -59,5 +61,10 @@ def body(markdown):
     return "\n".join(out)
 
 
-text = (ROOT / "PRIVACY.md").read_text()
-(ROOT / "tool/store/privacy.html").write_text(PAGE.format(body=body(text)))
+for lang, name, title in [
+    ("en", "", "Flumael: privacy policy"),
+    ("it", ".it", "Flumael: informativa sulla privacy"),
+]:
+    text = (ROOT / f"PRIVACY{name}.md").read_text()
+    page = PAGE.format(lang=lang, title=title, body=body(text))
+    (ROOT / f"tool/store/privacy{name}.html").write_text(page)

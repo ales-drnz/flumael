@@ -163,6 +163,12 @@ class _SidebarPinsState extends ConsumerState<SidebarPins> {
     }
   }
 
+  /// Nothing of a room host's is the user's to keep.
+  static bool _takes(Object data) => switch (data) {
+    DraggedTracks(:final host) || DraggedItem(:final host) => !host,
+    _ => false,
+  };
+
   Rect? _rectOf(String id) {
     final box = _keys[id]?.currentContext?.findRenderObject() as RenderBox?;
     return box == null ? null : box.localToGlobal(Offset.zero) & box.size;
@@ -270,10 +276,9 @@ class _SidebarPinsState extends ConsumerState<SidebarPins> {
     _rows = [for (final p in rows) (item: p, takes: takes(p))];
     _keys.removeWhere((id, _) => !_rows.any((r) => r.item.id == id));
     return DragTarget<Object>(
-      onWillAcceptWithDetails: (d) =>
-          pins != null && (d.data is DraggedTracks || d.data is DraggedItem),
+      onWillAcceptWithDetails: (d) => pins != null && _takes(d.data),
       onMove: (d) {
-        if (pins != null) _move(d.data, d.offset);
+        if (pins != null && _takes(d.data)) _move(d.data, d.offset);
       },
       onLeave: (_) => _leave(),
       onAcceptWithDetails: _drop,

@@ -20,7 +20,9 @@ class AppearanceSettingsPage extends ConsumerWidget {
     final themeN = ref.read(themeControllerProvider.notifier);
 
     return SettingsPage(
-      title: l10n.settingsAppearanceTitle,
+      title: SettingsRoot.isListed(context)
+          ? l10n.settingsLookTitle
+          : l10n.settingsAppearanceTitle,
       sections: [
         SettingsColumns(
           start: [

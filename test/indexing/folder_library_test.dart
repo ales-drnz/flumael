@@ -383,6 +383,22 @@ void main() {
       expect(await library.getPlaylists(), isEmpty);
     });
 
+    test('of a file keep the songs of a folder that could not be '
+        'listed', () async {
+      await song('a/a.mp3');
+      await song('b/b.mp3');
+      await write('all.m3u', utf8.encode('a/a.mp3\nb/b.mp3\nc/c.mp3'));
+      await index();
+      final list = (await library.getPlaylists()).single;
+      expect(await tracks(list.id), ['a', 'b']);
+
+      await Process.run('chmod', ['000', file('b').path]);
+      await song('c/c.mp3');
+      await index();
+      await Process.run('chmod', ['755', file('b').path]);
+      expect(await tracks(list.id), ['a', 'b', 'c']);
+    }, skip: Platform.isWindows);
+
     test('and one is written as a file that is read the same', () async {
       await song('Ann/Sea/a.mp3');
       await index();

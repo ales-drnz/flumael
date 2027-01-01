@@ -7,6 +7,7 @@ import 'package:flumael/player/audio/providers/player_controller_provider.dart';
 import 'package:flumael/player/models/queue_source.dart';
 import 'package:flumael/shared/providers/favorites_repository.dart';
 import 'package:flumael/shared/providers/favourite_songs_provider.dart';
+import 'package:flumael/shared/providers/track_selection.dart';
 import 'package:flumael/shared/services/error_reporter.dart';
 import 'package:flumael/shared/utils/breakpoints.dart';
 import 'package:flumael/shared/widgets/detail/detail_actions.dart';
@@ -22,7 +23,8 @@ import 'package:flumael/shared/widgets/states/page_message.dart';
 import 'package:flumael/views/library/pages/downloaded_album_page.dart';
 import 'package:flumael/views/library/utils/picks_tracks.dart';
 import 'package:flumael/views/library/utils/saved_copy.dart';
-import 'package:flumael/views/library/widgets/selection_actions.dart';
+import 'package:flumael/views/library/utils/song_order.dart';
+import 'package:flumael/views/library/widgets/song_look_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -41,6 +43,9 @@ class _FavouriteSongsPageState extends ConsumerState<FavouriteSongsPage>
     if (mounted) setState(() {});
   });
 
+  final TextEditingController _find = TextEditingController();
+  final SongLook _look = SongLook();
+
   @override
   void initState() {
     super.initState();
@@ -49,6 +54,7 @@ class _FavouriteSongsPageState extends ConsumerState<FavouriteSongsPage>
 
   @override
   void dispose() {
+    _find.dispose();
     _leaving.dispose();
     super.dispose();
   }
@@ -71,6 +77,20 @@ class _FavouriteSongsPageState extends ConsumerState<FavouriteSongsPage>
     ref.invalidate(favouriteSongsProvider);
     return _read();
   }
+
+  /// What the page lists, in the order chosen.
+  List<MediaEntity> _songs = const [];
+
+  @override
+  Future<Iterable<(int, MediaEntity)>> everySong() async =>
+      savedCopy ? const [] : _look.found(_songs);
+
+  @override
+  PickRemoval get removal => (
+    label: AppLocalizations.of(context).playerRemoveFromFavorites,
+    icon: AppIcons.favorite,
+    run: (tracks) => unawaited(_takeOut(tracks)),
+  );
 
   Future<void> _takeOut(List<MediaEntity> picked) async {
     final l10n = AppLocalizations.of(context);
@@ -100,7 +120,7 @@ class _FavouriteSongsPageState extends ConsumerState<FavouriteSongsPage>
     final entity = favouriteSongsPlaylist(l10n.favouriteSongs);
     final from = QueueSource.of(entity);
     final read = ref.watch(favouriteSongsProvider);
-    final songs = !read.hasValue
+    final all = !read.hasValue
         ? null
         : latestFavoritesFirst(
             ref.watch(favoritesRepositoryProvider),
@@ -111,6 +131,8 @@ class _FavouriteSongsPageState extends ConsumerState<FavouriteSongsPage>
               mergeAdditionsOfType: MediaItemType.song,
             ),
           );
+    final songs = all == null ? null : _look.of(all);
+    _songs = songs ?? const [];
     if (songs != null) scheduleMicrotask(() => followPicks(songs));
     final tracks = songs == null || songs.isEmpty ? null : songs;
 
@@ -134,14 +156,25 @@ class _FavouriteSongsPageState extends ConsumerState<FavouriteSongsPage>
       ],
       menu: DetailMenuButton(entity: entity, currentPageId: favouriteSongsId),
       onRefresh: _refresh,
-      foot: watchPicking()
-          ? SelectionActions(
-              onRemove: _takeOut,
-              removeLabel: l10n.playerRemoveFromFavorites,
-              removeIcon: AppIcons.favorite,
-            )
-          : null,
-      slivers: [_list(l10n, read, songs, from)],
+      slivers: [
+        if (songs != null && _look.shownFor(songs))
+          SongLookBar(
+            controller: _find,
+            name: entity.name,
+            look: _look,
+            favourites: true,
+            onFind: (words) {
+              if (!_look.look(words)) return;
+              _leaving.nextAtOnce();
+              setState(() {});
+            },
+            onOrder: (order) {
+              _leaving.nextAtOnce();
+              setState(() => _look.order = order);
+            },
+          ),
+        _list(l10n, read, songs, from),
+      ],
     );
   }
 
@@ -163,9 +196,20 @@ class _FavouriteSongsPageState extends ConsumerState<FavouriteSongsPage>
             )
           : const SliverToBoxAdapter(child: LoadingSegments());
     }
-    final shown = _leaving.arrange(context, [
-      for (final t in songs) ValueKey(t.id),
-    ], songs);
+    final found = _look.found(songs);
+    if (found.isEmpty && _look.wanted.isNotEmpty) {
+      return SliverPageMessage(
+        child: PageMessage(
+          icon: AppIcons.search,
+          title: l10n.libraryAddTracksNone(_find.text.trim()),
+        ),
+      );
+    }
+    final shown = _leaving.arrange(
+      context,
+      [for (final (_, t) in found) ValueKey(t.id)],
+      [for (final (_, t) in found) t],
+    );
     if (shown.isEmpty) {
       return SliverPageMessage(
         child: PageMessage(
@@ -183,17 +227,31 @@ class _FavouriteSongsPageState extends ConsumerState<FavouriteSongsPage>
         if (entry is LeavingItem<MediaEntity>) {
           return _leaving.row(
             entry,
-            TrackRow(track: entry.item, place: place, onTap: () {}),
+            TrackRow(
+              track: entry.item,
+              place: place,
+              heart: false,
+              onTap: () {},
+            ),
           );
         }
-        final i = entry as int;
+        final i = found[entry as int].$1;
         return SelectableTrackRow(
           key: ValueKey(songs[i].id),
           track: songs[i],
           index: i,
-          around: () => songs.indexed,
+          around: () => found,
           place: place,
           onPlay: () => player.playAlbum(songs, initialIndex: i, from: from),
+          row: ({required chosen, required onSelect, required onTap}) =>
+              TrackRow(
+                track: songs[i],
+                place: place,
+                heart: false,
+                chosen: chosen,
+                onSelect: onSelect,
+                onTap: onTap,
+              ),
         );
       },
     );

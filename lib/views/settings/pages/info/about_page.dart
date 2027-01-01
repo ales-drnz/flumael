@@ -68,6 +68,18 @@ class AboutPage extends StatelessWidget {
                           ),
                         ),
                       ),
+                      SettingRow(
+                        leading: const IconMark(AppIcons.link),
+                        title: l10n.privacyOnline,
+                        onTap: () => unawaited(
+                          _open(
+                            context,
+                            ProjectLinks.privacy(
+                              Localizations.localeOf(context).languageCode,
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ],

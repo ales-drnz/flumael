@@ -5,7 +5,7 @@ import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/navigation/open_page.dart';
 import 'package:flumael/player/friends/friends_controller.dart';
 import 'package:flumael/player/friends/friends_together.dart';
-import 'package:flumael/shared/utils/breakpoints.dart';
+import 'package:flumael/shared/widgets/app_menu/app_menu.dart';
 import 'package:flumael/shared/widgets/app_menu/app_menu_region.dart';
 import 'package:flumael/shared/widgets/flumael/dock_pill.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
@@ -15,7 +15,6 @@ import 'package:flumael/shared/widgets/flumael/page_parts.dart';
 import 'package:flumael/shared/widgets/flumael/page_scroll.dart';
 import 'package:flumael/shared/widgets/flumael/section_change.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
-import 'package:flumael/shared/widgets/library/entity_row.dart';
 import 'package:flumael/shared/widgets/people/fingerprint.dart';
 import 'package:flumael/shared/widgets/people/friend_picture.dart';
 import 'package:flumael/shared/widgets/people/room_widgets.dart';
@@ -24,8 +23,10 @@ import 'package:flumael/shared/widgets/states/page_message.dart';
 import 'package:flumael/theme/flumael_shape.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
 import 'package:flumael/views/friends/add_friend_sheet.dart';
+import 'package:flumael/views/friends/block_person.dart';
 import 'package:flumael/views/friends/friend_actions.dart';
 import 'package:flumael/views/friends/friend_entries.dart';
+import 'package:flumael/views/friends/friend_live_card.dart';
 import 'package:flumael/views/friends/friend_profile_page.dart';
 import 'package:flumael/views/friends/friend_widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -54,6 +55,12 @@ class FriendsScreen extends ConsumerStatefulWidget {
 class _FriendsScreenState extends ConsumerState<FriendsScreen> {
   static const double _listWidth = 320;
 
+  /// From here the friend beside the list has a page's room: under it a name
+  /// would break inside a word.
+  static const double _besideFrom = 760;
+
+  bool get _beside => MediaQuery.sizeOf(context).width >= _besideFrom;
+
   /// The friend beside the list. Until one is chosen it is the first of the
   /// list when it was first shown, and stays: the list is sorted by who is
   /// listening, and the page must not change under the reader.
@@ -81,7 +88,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
       if (!mounted) return;
       Navigator.of(context).popUntil((r) => r.isFirst);
       GoRouter.maybeOf(context)?.go('/friends');
-      if (context.isWide || friend == null) return;
+      if (_beside || friend == null) return;
       openPage(context, FriendProfilePage(friendId: friend));
     });
   }
@@ -126,7 +133,7 @@ class _FriendsScreenState extends ConsumerState<FriendsScreen> {
           )
         : null;
 
-    if (!context.isWide) {
+    if (!_beside) {
       return Scaffold(
         body: PageInset(
           inset: inset,
@@ -241,7 +248,7 @@ class _Nobody extends ConsumerWidget {
               title: l10n.friendsOffTitle,
               message: l10n.friendsOffBody,
               actionLabel: l10n.friendsTurnOn,
-              onAction: () => turnFriendsOn(ref),
+              onAction: () => unawaited(turnFriendsOn(context, ref)),
             ),
           )
         else ...[
@@ -263,26 +270,31 @@ class _Nobody extends ConsumerWidget {
 
 /// The friends in the order they are listed.
 class _Listed {
-  /// Listening now: the ones with this device, then rooms and the others.
-  final List<Friend> live;
+  /// Listening with this device.
+  final List<Friend> withMe;
+
+  /// Listening now: the rooms, then who is on their own.
+  final List<FriendEntry> live;
   final List<Friend> others;
 
-  const _Listed(this.live, this.others);
+  const _Listed(this.withMe, this.live, this.others);
 
-  Iterable<Friend> get all => live.followedBy(others);
+  Iterable<Friend> get all =>
+      withMe.followedBy(live.expand((e) => e.friends)).followedBy(others);
 
   factory _Listed.of(FriendsState s, Set<String> together) {
-    final live = [...friendsWithMe(s, together)];
-    final others = <Friend>[];
-    for (final e in friendEntries(s, together)) {
-      switch (e) {
-        case FriendSolo(:final friend, live: final now):
-          (now ? live : others).add(friend);
-        case FriendRoomGroup(:final friends):
-          live.addAll(friends);
-      }
-    }
-    return _Listed(live, others);
+    final entries = friendEntries(s, together);
+    return _Listed(
+      friendsWithMe(s, together),
+      [
+        for (final e in entries)
+          if (e.live) e,
+      ],
+      [
+        for (final e in entries)
+          if (!e.live) ...e.friends,
+      ],
+    );
   }
 }
 
@@ -291,6 +303,10 @@ class _List extends ConsumerWidget {
   final _Listed listed;
   final String? chosen;
   final ValueChanged<String> onChosen;
+
+  /// With more who listen than this, the others are rows: a page of many
+  /// colours says nothing with any of them.
+  static const int _mostCards = 5;
 
   const _List({
     required this.title,
@@ -305,35 +321,58 @@ class _List extends ConsumerWidget {
     final off = ref.watch(
       friendsControllerProvider.select((s) => s.loaded && !s.settings.enabled),
     );
-    List<Widget> group(String label, List<Friend> friends) => [
-      if (friends.isNotEmpty) ...[
-        PageSliver(child: _Label(label)),
-        PageSliver(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: FlumaelTokens.segmentGap,
-            children: [
-              for (final (i, f) in friends.indexed)
-                _FriendRow(
-                  key: ValueKey(f.id),
-                  friend: f,
-                  place: RowPlace.of(i, friends.length),
-                  selected: f.id == chosen,
-                  onTap: () => onChosen(f.id),
-                ),
-            ],
+    Widget rows(List<Friend> friends) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: FlumaelTokens.segmentGap,
+      children: [
+        for (final (i, f) in friends.indexed)
+          _FriendRow(
+            key: ValueKey(f.id),
+            friend: f,
+            place: RowPlace.of(i, friends.length),
+            selected: f.id == chosen,
+            onTap: () => onChosen(f.id),
           ),
-        ),
       ],
-    ];
+    );
+    FriendLiveCard card(List<Friend> friends, FriendEntry? entry) =>
+        FriendLiveCard(
+          key: ValueKey(friends.first.id),
+          friends: friends,
+          entry: entry,
+          chosen: chosen,
+          onChosen: onChosen,
+          // From here: the card may be gone before they answer.
+          onJoin: (f) => unawaited(listenWithFriend(context, ref, f)),
+        );
+    final withMe = listed.withMe;
+    final live = listed.live;
+    final most = withMe.isEmpty ? _mostCards : _mostCards - 1;
+    final rest = [for (final e in live.skip(most)) ...e.friends];
     return PageScroll(
       slivers: [
         if (title != null) PageSliver(child: title!),
         // Everyone reads as away while this device reaches nobody.
         if (off && listed.all.isNotEmpty) const PageSliver(child: _OffLine()),
         const PageSliver(child: _Requests()),
-        ...group(l10n.friendsListeningGroup, listed.live),
-        ...group(l10n.friendsOthersGroup, listed.others),
+        if (withMe.isNotEmpty || live.isNotEmpty) ...[
+          PageSliver(child: _Label(l10n.friendsListeningGroup)),
+          PageSliver(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: FlumaelTokens.inlineGap,
+              children: [
+                if (withMe.isNotEmpty) card(withMe, null),
+                for (final e in live.take(most)) card(e.friends, e),
+                if (rest.isNotEmpty) rows(rest),
+              ],
+            ),
+          ),
+        ],
+        if (listed.others.isNotEmpty) ...[
+          PageSliver(child: _Label(l10n.friendsOthersGroup)),
+          PageSliver(child: rows(listed.others)),
+        ],
       ],
     );
   }
@@ -397,7 +436,7 @@ class _OffLine extends ConsumerWidget {
           label: l10n.friendsTurnOn,
           size: ControlSize.s,
           style: FlumaelButtonStyle.soft,
-          onTap: () => turnFriendsOn(ref),
+          onTap: () => unawaited(turnFriendsOn(context, ref)),
         ),
       ],
     );
@@ -504,13 +543,14 @@ class _FriendRow extends ConsumerWidget {
               ? [now.title, ?now.artist].join(', ')
               : a.room != null
               ? l10n.friendsRoomOpen(a.room!.count)
-              : a.online
-              ? l10n.friendsOnlineIdle
-              : friend.lastSeenMs > 0
-              ? l10n.friendsSeen(
-                  friendAgo(l10n, friend.lastSeenMs).toLowerCase(),
-                )
-              : friend.history.firstOrNull?.title ?? l10n.friendsNothingShared,
+              : friendLastSong(l10n, friend, online: a.online) ??
+                    (a.online
+                        ? l10n.friendsOnlineIdle
+                        : friend.lastSeenMs > 0
+                        ? l10n.friendsSeen(
+                            friendAgo(l10n, friend.lastSeenMs).toLowerCase(),
+                          )
+                        : l10n.friendsNothingShared),
         ),
       ),
     );
@@ -543,7 +583,33 @@ class _IncomingCard extends ConsumerWidget {
             children: [
               RoomAvatar(name: r.name, color: r.color),
               const SizedBox(width: FlumaelTokens.controlGap),
-              Expanded(child: RowWords(r.name, subtitle: l10n.friendsAsksYou)),
+              Expanded(
+                child: SettingWords(
+                  title: r.name,
+                  description: l10n.friendsAsksYou,
+                ),
+              ),
+              MenuButton(
+                icon: AppIcons.more_horiz,
+                tooltip: l10n.menuMoreOptionsFor(r.name),
+                menuBuilder: (_) => [
+                  AppMenuItem(
+                    icon: AppIcons.person_off,
+                    label: l10n.blockPerson,
+                    isDestructive: true,
+                    onPressed: () async {
+                      await blockPerson(
+                        context,
+                        ref,
+                        id: r.id,
+                        name: r.name,
+                        color: r.color,
+                        device: r.device,
+                      );
+                    },
+                  ),
+                ],
+              ),
             ],
           ),
           FingerprintSymbols(publicKey: r.publicKey, size: 28),

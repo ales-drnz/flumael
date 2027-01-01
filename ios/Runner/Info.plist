@@ -2,6 +2,11 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Rooms and friends encrypt with standard algorithms the system does not
+	     provide. Exempt from documents in App Store Connect only while the app is
+	     not sold in France: with France, see tool/store/README.md. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<!-- The downloads that go on out of sight (BackgroundDownloads.swift). -->
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
@@ -70,6 +75,7 @@
 		<string>_flumael._tcp</string>
 		<string>_flumael-fr._tcp</string>
 		<string>_smb._tcp</string>
+		<string>_flumael-ask._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Flumael connects to your media servers and network shares, and finds friends and listening rooms near you.</string>
@@ -79,6 +85,17 @@
 		<false/>
 		<key>UISceneConfigurations</key>
 		<dict>
+			<key>CPTemplateApplicationSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneClassName</key>
+					<string>CPTemplateApplicationScene</string>
+					<key>UISceneConfigurationName</key>
+					<string>car</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).CarPlayScene</string>
+				</dict>
+			</array>
 			<key>UIWindowSceneSessionRoleApplication</key>
 			<array>
 				<dict>

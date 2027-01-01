@@ -8,6 +8,7 @@ import 'package:flumael/shared/widgets/app_menu/app_menu.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_sheet.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
+import 'package:flumael/views/friends/block_person.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -118,6 +119,21 @@ List<Widget> friendMenuItems(BuildContext context, WidgetRef ref, Friend f) {
         );
         if (ok) c.remove(f.id);
       },
+    ),
+    AppMenuItem(
+      icon: AppIcons.person_off,
+      label: l10n.blockPerson,
+      isDestructive: true,
+      onPressed: () => unawaited(
+        blockPerson(
+          root,
+          ref,
+          id: f.id,
+          name: f.name,
+          color: f.color,
+          device: f.device,
+        ),
+      ),
     ),
   ];
 }

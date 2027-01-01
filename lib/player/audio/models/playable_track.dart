@@ -96,6 +96,9 @@ class PlayableTrack {
   /// on a track built without a stamp (read as the active server's).
   final String? serverId;
 
+  /// Added by the app after the last song (`initSimilarMusic`).
+  final bool similar;
+
   const PlayableTrack({
     required this.track,
     required this.mediaId,
@@ -111,6 +114,7 @@ class PlayableTrack {
     this.estimatedDuration,
     this.room,
     this.serverId,
+    this.similar = false,
   });
 
   /// The mpv playlist identity (== [mediaId]).
@@ -158,6 +162,7 @@ class PlayableTrack {
     Duration? estimatedDuration,
     RoomTrackRef? room,
     String? serverId,
+    bool? similar,
   }) => PlayableTrack(
     track: track ?? this.track,
     mediaId: mediaId ?? this.mediaId,
@@ -175,6 +180,7 @@ class PlayableTrack {
     estimatedDuration: estimatedDuration ?? this.estimatedDuration,
     room: room ?? this.room,
     serverId: serverId ?? this.serverId,
+    similar: similar ?? this.similar,
   );
 
   @override
@@ -191,6 +197,7 @@ class PlayableTrack {
           other.estimatedDuration == estimatedDuration &&
           other.room == room &&
           other.serverId == serverId &&
+          other.similar == similar &&
           identical(other.artworkBytes, artworkBytes);
 
   // The cover bytes compare by identity (they are shared per album, and

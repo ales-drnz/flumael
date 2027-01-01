@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flumael/infrastructure/domain/music_service.dart';
 import 'package:flumael/infrastructure/domain/service_roles.dart';
-import 'package:flumael/infrastructure/servers/local/ios_bookmark_service.dart';
+import 'package:flumael/infrastructure/servers/local/folder_bookmarks.dart';
 import 'package:flumael/infrastructure/servers/local/local_indexing_service.dart';
 import 'package:flumael/infrastructure/servers/shared/artwork/artwork_cache_service.dart';
 import 'package:flumael/infrastructure/servers/shared/artwork/artwork_extractor.dart';
@@ -47,10 +47,10 @@ class LocalMusicService extends DbMusicService {
     required LocalIndexingNotifier indexingNotifier,
     IndexingOptions indexingOptions = const IndexingOptions(),
   }) async {
-    // On iOS the bookmark opens the folder, at every launch: one that seems to
-    // be there cannot be read without it.
+    // On iOS and macOS the bookmark opens the folder, at every launch: one that
+    // seems to be there cannot be read without it.
     final effectivePath =
-        await IosBookmarkService.resolveBookmark(serverId) ?? rootPath;
+        await FolderBookmarks.resolveBookmark(serverId) ?? rootPath;
 
     return LocalMusicService(
       db: db,
@@ -65,17 +65,17 @@ class LocalMusicService extends DbMusicService {
   // ─── Indexing ─────────────────────────────────────────────────────────────
 
   /// Without the permission to read them, Android shows folders with no
-  /// files in them: walking those would empty the library.
+  /// files in them: walking those would empty the library. It is asked for
+  /// where the folder is chosen, never here.
   @override
   Future<void> startIndexing({
     bool force = false,
     bool override = false,
   }) async {
-    if (!await AudioAccess.request()) return;
+    if (!await AudioAccess.granted()) return;
     await super.startIndexing(force: force, override: override);
   }
 
-  /// Asks for no permission: nobody is waiting for this.
   @override
   Future<void> lookForChanges() async {
     if (!await AudioAccess.granted()) return;

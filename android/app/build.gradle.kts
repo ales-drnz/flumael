@@ -108,6 +108,8 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // The age range that some laws make an app ask for (AgeRange.kt).
+    implementation("com.google.android.play:age-signals:0.0.6")
     if (hasDiscord) {
         implementation(files(discordSdk))
         // The page where an account is linked.

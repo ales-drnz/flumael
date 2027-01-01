@@ -9,6 +9,8 @@ import 'package:flumael/navigation/open_page.dart';
 import 'package:flumael/shared/providers/favorites_repository.dart';
 import 'package:flumael/shared/widgets/app_menu/entity_menu.dart';
 import 'package:flumael/shared/widgets/app_menu/menu_items.dart';
+import 'package:flumael/shared/widgets/flumael/search_pill.dart';
+import 'package:flumael/shared/widgets/icons/app_icons.dart';
 import 'package:flumael/shared/widgets/library/track_row.dart';
 import 'package:flumael/views/library/library_screen.dart';
 import 'package:flumael/views/library/pages/favourite_songs_page.dart';
@@ -111,6 +113,29 @@ void main() {
     await toggleFavoriteIn(container, _song('a'));
     await settle(tester);
     expect(rows(tester), ['c', 'b']);
+  });
+
+  testWidgets('over fifty there is a field and an order', (tester) async {
+    await open(tester, _Server([_song('a'), _song('b')]));
+    expect(find.byType(SearchPill), findsNothing);
+    await open(
+      tester,
+      _Server([for (var i = 59; i >= 0; i--) _song('${100 + i}')]),
+    );
+    expect(rows(tester).first, '159');
+    await tester.tap(find.byIcon(AppIcons.sort));
+    await settle(tester);
+    expect(find.text(l10n.songOrderAddedLast), findsNothing);
+    await tester.tap(find.text(l10n.songOrderTitle));
+    await settle(tester);
+    expect(rows(tester).first, '100');
+    await tester.enterText(find.byType(TextField), 'song 12');
+    await settle(tester);
+    expect(rows(tester).first, '120');
+    await tester.enterText(find.byType(TextField), 'zzz');
+    await settle(tester);
+    expect(rows(tester), isEmpty);
+    expect(find.text(l10n.favouriteSongsEmpty), findsNothing);
   });
 
   testWidgets('with none it says where they come from', (tester) async {

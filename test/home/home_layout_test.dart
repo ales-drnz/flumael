@@ -118,6 +118,29 @@ void main() {
     }
   });
 
+  testWidgets('with nothing on it Home says why, and what to do', (
+    tester,
+  ) async {
+    final data = HomeData()..recent = const [];
+    await pumpHome(tester, data, sections: ['recently_added']);
+    expect(find.text(l10n.homeNoMusicTitle), findsOneWidget);
+    data.recent = HomeData().recent;
+    await tester.tap(find.text(l10n.refresh));
+    await tester.pumpAndSettle();
+    expect(find.byType(ArrivalsSection), findsOneWidget);
+
+    // There is music: what is missing is the sections that show it.
+    for (final (sections, title) in [
+      (<String>[], l10n.homeAllHiddenTitle),
+      (['friends'], l10n.homeNothingTitle),
+    ]) {
+      await pumpHome(tester, data, sections: sections);
+      expect(find.text(title), findsOneWidget);
+      expect(find.text(l10n.homeChooseSections), findsOneWidget);
+      expect(find.text(l10n.homeNoMusicTitle), findsNothing);
+    }
+  });
+
   testWidgets('every section failing is one error, with a working Retry', (
     tester,
   ) async {
@@ -185,7 +208,7 @@ void main() {
       expect((rig.opened.single as AddServerPage).type, 'samba');
     });
 
-    testWidgets('a saved one comes first, and "Use" goes back to it', (
+    testWidgets('a saved one comes first, and a tap goes back to it', (
       tester,
     ) async {
       final controller = FakeServers(const [nas]);
@@ -201,7 +224,7 @@ void main() {
         tester.getTopLeft(find.text('NAS')).dy,
         lessThan(tester.getTopLeft(find.text('Plex')).dy),
       );
-      await tester.tap(find.text(l10n.settingsServersUse));
+      await tester.tap(find.text('NAS'));
       await tester.pumpAndSettle();
       expect(controller.used, ['nas']);
     });
@@ -393,6 +416,29 @@ void main() {
       textScale: 1.5,
     );
     expect(tester.widget<EvenColumns>(find.byType(EvenColumns)).count, 2);
+  });
+
+  testWidgets('in large text a phone has four tiles, one under the other', (
+    tester,
+  ) async {
+    for (final (scale, columns) in [(1.0, 2), (1.5, 1), (2.0, 1)]) {
+      await pumpHome(
+        tester,
+        HomeData()
+          ..played = [for (var i = 0; i < 6; i++) homeSong(i, albumId: 'r$i')],
+        sections: ['shortcuts'],
+        width: 390,
+        textScale: scale,
+      );
+      final tiles = tester.widget<EvenColumns>(find.byType(EvenColumns));
+      expect(tiles.count, columns);
+      if (columns == 1) {
+        expect(tiles.children.length, lessThanOrEqualTo(4));
+      } else {
+        expect(tiles.children.length, greaterThan(4));
+      }
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets('the tile of the playing album pauses it and plays it on', (

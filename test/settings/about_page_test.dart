@@ -1,8 +1,11 @@
 // The information page holds together on a phone, in a wide window and with
 // large text, and says when a page did not open.
 
+import 'dart:io';
+
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/shared/providers/shared_preferences_provider.dart';
+import 'package:flumael/shared/services/project_links.dart';
 import 'package:flumael/shared/widgets/rows/slice_grid.dart';
 import 'package:flumael/theme/app_theme.dart';
 import 'package:flumael/views/settings/pages/info/about_page.dart';
@@ -99,6 +102,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(whole), findsOneWidget);
   });
+
+  for (final (locale, page) in [
+    ('en', 'PRIVACY.md'),
+    ('it', 'PRIVACY.it.md'),
+  ]) {
+    test('the $locale privacy page is one of the project', () {
+      expect(ProjectLinks.privacy(locale), endsWith('/$page'));
+      expect(File(page).existsSync(), isTrue);
+    });
+  }
 
   testWidgets('a page no browser opens is said', (tester) async {
     tester.binding.defaultBinaryMessenger.setMockMessageHandler(

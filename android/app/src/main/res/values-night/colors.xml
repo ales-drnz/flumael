@@ -4,4 +4,5 @@
     <color name="icon_ground">#24282D</color>
     <color name="icon_note">#FFFFFF</color>
     <color name="icon_ring">#BFBFBF</color>
+    <color name="icon_edge">#24282D</color>
 </resources>

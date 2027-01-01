@@ -1,122 +1,162 @@
 package io.github.ales_drnz.flumael.widget
 
-import android.appwidget.AppWidgetManager
 import android.content.Context
-import android.content.res.Configuration
-import android.graphics.Bitmap
-import android.graphics.BitmapShader
-import android.graphics.Canvas
-import android.graphics.Matrix
-import android.graphics.Paint
-import android.graphics.Shader
-import android.os.Build
-import android.os.Bundle
 import android.text.format.DateUtils
 import android.util.SizeF
-import android.view.View
 import android.widget.RemoteViews
 import io.github.ales_drnz.flumael.R
 
 /**
- * What the widget shows, at each of the sizes the launcher may give it.
+ * What plays, at each size: from Play alone on its cover to the heart, all the
+ * buttons and what is up next.
  *
- * With a [ready] player it has Play or Pause, and Next. Without one, the last
- * song in the second ink, where it was left, and a Play that starts it again.
+ * With a [ready] player it has Play or Pause, and the rest. Without one, the
+ * last song in the second ink, where it was left, and a Play that starts it
+ * again.
  */
 class HomeWidgetLook(
-    private val context: Context,
+    context: Context,
     private val song: HomeWidgetSong?,
     ready: Boolean,
     private val playing: Boolean,
     private val starting: Boolean = false,
-) {
+) : HomeWidgetDrawing(context) {
     private val ready = ready && song != null
-    private val resources = context.resources
-    private val density = resources.displayMetrics.density
-    private val textScale = resources.configuration.fontScale
-    private val colours = song?.colours ?: neutral()
+    private val colours = song?.colours ?: themed(NEUTRAL)
 
-    /** The covers drawn so far, by side: two sizes may have the same. */
-    private val covers = mutableMapOf<Int, Bitmap>()
-
-    fun views(options: Bundle): RemoteViews {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            @Suppress("DEPRECATION")
-            val sizes = options
-                .getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
-            if (!sizes.isNullOrEmpty()) {
-                return RemoteViews(sizes.distinct().take(MOST_SIZES).associateWith(::at))
-            }
+    override fun at(size: SizeF): RemoteViews {
+        val (width, height) = size.width to size.height
+        return when {
+            height < ROW && width < CELL -> tiny(size)
+            height < ROW && width < WIDE -> pair(size)
+            height < ROW -> bar(size)
+            width < WIDE && height < TALL -> small(size)
+            width < WIDE -> column(size)
+            rowsIn(height) > 0 && song?.upNext.isNullOrEmpty() -> large(size)
+            else -> wide(size)
         }
-        fun option(key: String, usual: Int) =
-            options.getInt(key).takeIf { it > 0 }?.toFloat() ?: usual.toFloat()
-
-        val upright = SizeF(
-            option(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250),
-            option(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 110),
-        )
-        val turned = SizeF(
-            option(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 250),
-            option(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110),
-        )
-        return RemoteViews(at(turned), at(upright))
     }
 
-    /** One size, in dp. */
-    private fun at(size: SizeF): RemoteViews =
-        if (size.width >= WIDE) wide(size) else small(size)
+    private fun tiny(size: SizeF) = layout(R.layout.home_widget_tiny).also {
+        it.square(song?.cover, size)
+        fill(it)
+    }
 
-    private fun wide(size: SizeF): RemoteViews {
-        val side = minOf(size.height - 2 * INSET, (size.width - 3 * INSET) / 2)
-            .coerceAtLeast(LEAST_COVER)
-        val views = RemoteViews(context.packageName, R.layout.home_widget_wide)
-        // As tall as the cover, in the middle.
-        val above = (size.height - side) / 2
-        views.pad(top = above, bottom = above - AROUND)
-        fill(views, side, next = ready, wordsRoom = side + AROUND - PRESSED)
-        return views
+    private fun pair(size: SizeF) = layout(R.layout.home_widget_pair).also {
+        it.rowPadding(size)
+        it.cover(rowCover(size))
+        fill(it)
+    }
+
+    private fun bar(size: SizeF) = layout(R.layout.home_widget_bar).also {
+        it.rowPadding(size)
+        it.cover(rowCover(size))
+        fill(it, next = size.width >= BAR_NEXT, wordsRoom = size.height - 2 * ROW_INSET)
     }
 
     private fun small(size: SizeF): RemoteViews {
         val room = size.height - 2 * INSET - GAP
-        val side = minOf(size.width - 2 * INSET - GAP - DRAWN, room - line(TITLE) - line(ARTIST))
+        // Next is under Play, beside the words, where both have their height.
+        val next = room >= 2 * BUTTON
+        val under = maxOf(line(TITLE) + 2 + line(ARTIST), if (next) BUTTON else 0f)
+        val side = minOf(size.width - 2 * INSET - GAP - BUTTON, room - under)
             .coerceAtLeast(LEAST_COVER)
-        val views = RemoteViews(context.packageName, R.layout.home_widget_small)
-        views.pad(top = INSET - AROUND, bottom = INSET)
-        // One under the other they need two buttons' height.
-        val both = side >= 2 * DRAWN + GAP
-        fill(views, side, next = ready && both, wordsRoom = room - side)
-        return views
+        return layout(R.layout.home_widget_small).also {
+            it.cover(side)
+            fill(it, next = next, wordsRoom = room - side)
+        }
     }
 
-    private fun RemoteViews.pad(top: Float, bottom: Float) = setViewPadding(
-        R.id.content, px(INSET), px(top), px(INSET - AROUND), px(bottom.coerceAtLeast(0f)),
-    )
+    private fun wide(size: SizeF): RemoteViews {
+        val rows = minOf(rowsIn(size.height), song?.upNext?.size ?: 0)
+        val side = if (rows > 0) TOP_COVER else {
+            minOf(size.height - 2 * INSET - APART - BUTTON, size.width * 0.45f)
+                .coerceAtLeast(LEAST_COVER)
+        }
+        return layout(R.layout.home_widget_wide).also {
+            it.cover(side)
+            // The heart stands at the cover's foot, under the words.
+            val hearted = ready && song?.favourite != null
+            fill(
+                it, next = true, heart = true, wordsRoom = if (hearted) side - BUTTON else side,
+                title = LARGE_TITLE, artist = LARGE_ARTIST,
+            )
+            it.show(R.id.up_next, rows > 0)
+            it.removeAllViews(R.id.rows)
+            it.paint(R.id.up_next_title, TEXT, colours, SOFT)
+            for (next in song?.upNext.orEmpty().take(rows)) it.addView(R.id.rows, row(next))
+        }
+    }
 
-    /** The height of a line of text of [sp], with a large font too. */
-    private fun line(sp: Float) = sp * 1.3f * textScale
+    /** How many songs up next go under the cover and the buttons. */
+    private fun rowsIn(height: Float): Int {
+        val room = height - 2 * INSET - TOP_COVER - APART - BUTTON - GAP - line(UP_NEXT)
+        val row = GAP + maxOf(ROW_COVER, line(ROW_TITLE) + 2 + line(ROW_ARTIST))
+        return (room / row).toInt().coerceAtLeast(0)
+    }
 
-    private fun fill(views: RemoteViews, side: Float, next: Boolean, wordsRoom: Float) {
-        val ink = if (ready) INK else SOFT
-        views.paint(R.id.ground, FILTER, GROUND)
-        views.paint(R.id.no_cover, FILTER, ink)
-        views.paint(R.id.title, TEXT, ink)
-        views.paint(R.id.artist, TEXT, SOFT)
-        views.paint(R.id.play_fill, FILTER, ACTION)
-        views.paint(R.id.play_glyph, FILTER, ON_ACTION)
-        views.paint(R.id.next_fill, FILTER, FILL)
-        views.paint(R.id.next_glyph, FILTER, INK)
-
-        val cover = song?.cover
-        views.show(R.id.cover, cover != null)
-        views.show(R.id.no_cover, cover == null)
-        views.setImageViewBitmap(
-            if (cover != null) R.id.cover else R.id.no_cover,
-            covers.getOrPut(px(side)) { if (cover != null) rounded(cover, px(side)) else noCover(px(side)) },
+    private fun row(next: HomeWidgetSong.Next) = layout(R.layout.home_widget_row).also {
+        it.cover(next.cover, ROW_COVER, colours, corner = ROW_CORNER)
+        it.setTextViewText(R.id.title, next.title)
+        it.setTextViewText(R.id.artist, next.artist)
+        it.show(R.id.artist, next.artist.isNotEmpty())
+        it.paint(R.id.title, TEXT, colours, if (ready) INK else SOFT)
+        it.paint(R.id.artist, TEXT, colours, SOFT)
+        it.setOnClickPendingIntent(
+            R.id.row,
+            if (ready) HomeWidgetProvider.pressing(context, "jump:${next.id}")
+            else HomeWidgetProvider.opening(context),
         )
+    }
+
+    private fun column(size: SizeF): RemoteViews {
+        val words = line(LARGE_TITLE) + 2 + line(LARGE_ARTIST)
+        val room = size.height - 2 * INSET - BUTTON - 2 * APART
+        val side = minOf(size.width - 2 * INSET, room - maxOf(words, BUTTON))
+            .coerceAtLeast(LEAST_COVER)
+        return layout(R.layout.home_widget_column).also {
+            it.cover(side)
+            fill(
+                it, next = true, previous = false, heart = true,
+                wordsRoom = room + 2 * APART - side, title = LARGE_TITLE, artist = LARGE_ARTIST,
+            )
+        }
+    }
+
+    /** With nothing up next: the cover as large as it can be with the same room round it. */
+    private fun large(size: SizeF): RemoteViews {
+        val words = maxOf(line(LARGE_TITLE) + 2 + line(LARGE_ARTIST), BUTTON)
+        val room = size.height - 2 * INSET - APART
+        val side = minOf(size.width - 2 * INSET - GAP - BUTTON, room - words)
+            .coerceAtLeast(LEAST_COVER)
+        return layout(R.layout.home_widget_large).also {
+            it.cover(side)
+            fill(
+                it, next = true, heart = true, wordsRoom = room - side,
+                title = LARGE_TITLE, artist = LARGE_ARTIST,
+            )
+        }
+    }
+
+    private fun RemoteViews.cover(side: Float) =
+        cover(song?.cover, side, colours, ink = if (ready) INK else SOFT)
+
+    private fun fill(
+        views: RemoteViews,
+        next: Boolean = false,
+        previous: Boolean = next,
+        heart: Boolean = false,
+        wordsRoom: Float = 0f,
+        title: Float = TITLE,
+        artist: Float = ARTIST,
+    ) {
+        views.paint(R.id.ground, FILTER, colours, GROUND)
+        views.paint(R.id.title, TEXT, colours, if (ready) INK else SOFT)
+        views.paint(R.id.artist, TEXT, colours, SOFT)
+        views.paintButtons(colours)
 
         val left = song?.at?.takeIf { !ready && it > 0 }
-        val artist = when {
+        val under = when {
             starting -> context.getString(R.string.home_widget_starting)
             left != null -> context.getString(
                 R.string.home_widget_resume,
@@ -124,12 +164,16 @@ class HomeWidgetLook(
             )
             else -> song?.artist ?: context.getString(R.string.home_widget_nothing)
         }
-        val both = line(TITLE) + 2 + line(ARTIST)
+        val both = line(title) + 2 + line(artist)
         views.setTextViewText(R.id.title, song?.title ?: context.getString(R.string.home_widget_name))
-        views.setTextViewText(R.id.artist, artist)
-        views.show(R.id.artist, artist.isNotEmpty() && wordsRoom >= both)
+        views.setTextViewText(R.id.artist, under)
+        views.show(R.id.artist, under.isNotEmpty() && wordsRoom >= both)
         // Whole lines only: a title goes on a second where there is one.
-        views.setInt(R.id.title, "setMaxLines", if (wordsRoom >= both + line(TITLE)) 2 else 1)
+        // What the app says in the artist's place is worth more than the title's.
+        val said = song == null || left != null || starting
+        val more = !said && wordsRoom >= both + line(title)
+        views.setInt(R.id.title, "setMaxLines", if (more) 2 else 1)
+        views.setInt(R.id.artist, "setMaxLines", if (said && wordsRoom >= both + line(artist)) 2 else 1)
 
         val opening = HomeWidgetProvider.opening(context)
         views.setOnClickPendingIntent(android.R.id.background, opening)
@@ -148,76 +192,31 @@ class HomeWidgetLook(
             R.id.play,
             if (song != null) HomeWidgetProvider.pressing(context, action) else opening,
         )
-        views.show(R.id.next, next)
+        views.show(R.id.next, ready && next)
         views.setOnClickPendingIntent(R.id.next, HomeWidgetProvider.pressing(context, "next"))
+        views.show(R.id.previous, ready && previous)
+        views.setOnClickPendingIntent(R.id.previous, HomeWidgetProvider.pressing(context, "previous"))
+        val favourite = song?.favourite
+        views.show(R.id.favourite, ready && heart && favourite != null)
+        views.setImageViewResource(
+            R.id.favourite_glyph,
+            if (favourite == true) R.drawable.home_widget_favourite
+            else R.drawable.home_widget_favourite_line,
+        )
+        views.setContentDescription(
+            R.id.favourite,
+            context.getString(
+                if (favourite == true) R.string.home_widget_unfavourite
+                else R.string.home_widget_favourite
+            ),
+        )
+        views.setOnClickPendingIntent(
+            R.id.favourite, HomeWidgetProvider.pressing(context, "favourite"),
+        )
     }
-
-    private fun RemoteViews.show(id: Int, shown: Boolean) =
-        setViewVisibility(id, if (shown) View.VISIBLE else View.GONE)
-
-    /**
-     * [role]'s colour through [method]. From Android 12 the launcher has both
-     * themes' and turns by itself; before, it is the one of now.
-     */
-    private fun RemoteViews.paint(id: Int, method: String, role: Int) {
-        val light = colours[role]
-        val dark = colours[ROLES + role]
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            setColorInt(id, method, light, dark)
-        } else {
-            setInt(id, method, if (isNight) dark else light)
-        }
-    }
-
-    private val isNight: Boolean
-        get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
-            Configuration.UI_MODE_NIGHT_YES
-
-    private fun px(dp: Float) = Math.round(dp * density)
-
-    /** The cover with its corners: a widget clips nothing before Android 12. */
-    private fun rounded(cover: Bitmap, side: Int): Bitmap {
-        val out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
-        val scale = side.toFloat() / cover.width
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        paint.shader = BitmapShader(cover, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            .apply { setLocalMatrix(Matrix().apply { setScale(scale, scale) }) }
-        val corner = COVER_CORNER * density
-        Canvas(out).drawRoundRect(0f, 0f, side.toFloat(), side.toFloat(), corner, corner, paint)
-        return out.apply { this.density = resources.displayMetrics.densityDpi }
-    }
-
-    private fun noCover(side: Int): Bitmap {
-        val out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
-        context.getDrawable(R.drawable.home_widget_no_cover)!!.apply {
-            setBounds(0, 0, side, side)
-            draw(Canvas(out))
-        }
-        return out.apply { this.density = resources.displayMetrics.densityDpi }
-    }
-
-    /** With nothing played yet: values/home_widget_colors.xml, in both themes. */
-    private fun neutral(): IntArray =
-        intArrayOf(Configuration.UI_MODE_NIGHT_NO, Configuration.UI_MODE_NIGHT_YES)
-            .flatMap { night ->
-                val themed = context.createConfigurationContext(
-                    Configuration(resources.configuration).apply {
-                        uiMode = uiMode and Configuration.UI_MODE_NIGHT_MASK.inv() or night
-                    }
-                )
-                NEUTRAL.map(themed::getColor)
-            }
-            .toIntArray()
 
     private companion object {
-        // Where each colour is in HomeWidgetSong.colours.
-        const val GROUND = 0
-        const val INK = 1
-        const val SOFT = 2
-        const val ACTION = 3
-        const val ON_ACTION = 4
-        const val FILL = 5
-        const val ROLES = 6
+        /** With nothing played yet: values/home_widget_colors.xml. */
         val NEUTRAL = listOf(
             R.color.home_widget_ground,
             R.color.home_widget_ink,
@@ -227,26 +226,19 @@ class HomeWidgetLook(
             R.color.home_widget_fill,
         )
 
-        const val FILTER = "setColorFilter"
-        const val TEXT = "setTextColor"
-
-        /** The launcher takes no more. */
-        const val MOST_SIZES = 16
-
         // In dp, as in the layouts.
-        const val WIDE = 240f
-        const val INSET = 16f
-        const val COVER_CORNER = 20f
-        const val GAP = 8f
+        const val BAR_NEXT = 300f
+        const val TOP_COVER = 100f
+        const val ROW_COVER = 48f
+        const val APART = 12f
 
-        /** A button as it is drawn and as it is pressed, and what is between. */
-        const val DRAWN = 40f
-        const val PRESSED = 48f
-        const val AROUND = 4f
-        const val LEAST_COVER = 28f
-
-        // In sp.
+        // In sp, as in the layouts.
         const val TITLE = 16f
         const val ARTIST = 14f
+        const val LARGE_TITLE = 20f
+        const val LARGE_ARTIST = 15f
+        const val UP_NEXT = 14f
+        const val ROW_TITLE = 14f
+        const val ROW_ARTIST = 12f
     }
 }

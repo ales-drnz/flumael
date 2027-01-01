@@ -25,7 +25,8 @@ class JellyfinMusicService
         LiveLibrary,
         StreamingServer,
         LatePlays,
-        LargeCovers {
+        LargeCovers,
+        SeveralLibraries {
   final JellyfinClient _root;
 
   /// One view of [_root] per [RequestScope], cancelled with the scope.
@@ -340,6 +341,17 @@ class JellyfinMusicService
     isPlayed: _isPlayed(played),
     fields: JellyfinItemsApi.browseFields,
   );
+
+  @override
+  Future<List<MediaEntity>> albumsIn(String libraryId, {int limit = 50}) =>
+      _getItems(
+        itemTypes: const [JellyfinItemKind.musicAlbum],
+        parentId: libraryId,
+        limit: limit,
+        sortBy: SortField.playCount,
+        descending: true,
+        fields: JellyfinItemsApi.browseFields,
+      );
 
   @override
   Future<List<MediaEntity>> getArtists({

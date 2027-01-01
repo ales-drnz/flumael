@@ -2,53 +2,30 @@ import SwiftUI
 import UIKit
 import WidgetKit
 
-/// The player's colours, in one theme.
-struct SongColours {
-  let ground: Color
-  let ink: Color
-  let soft: Color
-  let action: Color
-  let onAction: Color
-  let fill: Color
-
-  init(_ colours: [UInt32], dark: Bool) {
-    let all = colours.map { argb in
-      Color(
-        .sRGB,
-        red: Double((argb >> 16) & 0xFF) / 255,
-        green: Double((argb >> 8) & 0xFF) / 255,
-        blue: Double(argb & 0xFF) / 255,
-        opacity: 1
-      )
-    }
-    let first = dark ? 6 : 0
-    ground = all[first]
-    ink = all[first + 1]
-    soft = all[first + 2]
-    action = all[first + 3]
-    onAction = all[first + 4]
-    fill = all[first + 5]
-  }
-}
-
 struct SongView: View {
   let entry: SongEntry
 
   @Environment(\.widgetFamily) private var family
-  @Environment(\.colorScheme) private var scheme
 
   var body: some View {
-    let colours = SongColours(
-      entry.song?.colours ?? NowPlaying.neutral, dark: scheme == .dark
-    )
-    Group {
-      if family == .systemMedium {
-        MediumSong(entry: entry, colours: colours)
-      } else {
-        SmallSong(entry: entry, colours: colours)
+    if #available(iOS 17.0, *), family.onLockScreen {
+      LockScreenSong(entry: entry, family: family)
+    } else {
+      Coloured(colours: entry.song?.colours ?? NowPlaying.neutral) { colours in
+        switch family {
+        case _ where family.isTall:
+          TallSong(entry: entry, colours: colours)
+        case .systemMedium:
+          MediumSong(entry: entry, colours: colours)
+        case .systemLarge:
+          LargeSong(entry: entry, colours: colours)
+        case .systemExtraLarge:
+          ExtraLargeSong(entry: entry, colours: colours)
+        default:
+          SmallSong(entry: entry, colours: colours)
+        }
       }
     }
-    .modifier(Ground(color: colours.ground))
   }
 }
 
@@ -61,16 +38,106 @@ private struct MediumSong: View {
     HStack(spacing: 16) {
       Cover(image: entry.cover, colours: colours)
       VStack(alignment: .leading, spacing: 0) {
-        Words(entry: entry, colours: colours)
+        TitleAndHeart(entry: entry, colours: colours)
+        Spacer(minLength: 8)
+        Transport(entry: entry, colours: colours)
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+  }
+}
+
+/// The medium one over what is up next or, with nothing, the small one's shape
+/// at this size.
+private struct LargeSong: View {
+  let entry: SongEntry
+  let colours: SongColours
+
+  var body: some View {
+    if entry.next.isEmpty {
+      VStack(alignment: .leading, spacing: 16) {
+        CoverAndColumn(entry: entry, colours: colours)
+        TitleAndHeart(entry: entry, colours: colours)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    } else {
+      VStack(alignment: .leading, spacing: 16) {
+        MediumSong(entry: entry, colours: colours).frame(height: 112)
+        UpNext(entry: entry, colours: colours)
+      }
+    }
+  }
+}
+
+/// The cover, and beside it a Play as tall as it is, over Previous and Next.
+private struct CoverAndColumn: View {
+  let entry: SongEntry
+  let colours: SongColours
+
+  private static let button: CGFloat = 44
+  private static let gap: CGFloat = 12
+
+  private var column: CGFloat {
+    if #available(iOS 17.0, *) { return CoverAndColumn.button + CoverAndColumn.gap }
+    return 0
+  }
+
+  var body: some View {
+    GeometryReader { room in
+      let side = max(0, min(room.size.width - column, room.size.height))
+      HStack(spacing: 0) {
+        Cover(image: entry.cover, colours: colours).frame(width: side, height: side)
+        Spacer(minLength: 0)
         if #available(iOS 17.0, *) {
-          Spacer(minLength: 8)
-          HStack(spacing: 8) {
-            PlayButton(song: entry.song, colours: colours, size: 40, long: true)
+          VStack(spacing: 6) {
+            PlayButton(
+              song: entry.song, colours: colours, size: CoverAndColumn.button, long: false,
+              tall: true)
             if entry.song?.ready == true {
-              NextButton(colours: colours, size: 40)
+              PlayerButton(
+                action: "previous", glyph: "backward.end.fill", label: Text("Previous song"),
+                colours: colours, size: CoverAndColumn.button)
+              NextButton(colours: colours, size: CoverAndColumn.button)
             }
           }
+          .frame(height: side)
         }
+      }
+    }
+  }
+}
+
+/// The cover over all the width, and under it all the rest.
+private struct TallSong: View {
+  let entry: SongEntry
+  let colours: SongColours
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 16) {
+      Cover(image: entry.cover, colours: colours)
+        .frame(maxWidth: .infinity)
+        .layoutPriority(entry.next.isEmpty ? 0 : 1)
+      TitleAndHeart(entry: entry, colours: colours)
+        .fixedSize(horizontal: false, vertical: true)
+      Transport(entry: entry, colours: colours, size: 48)
+      if !entry.next.isEmpty { UpNext(entry: entry, colours: colours) }
+    }
+  }
+}
+
+/// An iPad's: the cover as tall as the widget.
+private struct ExtraLargeSong: View {
+  let entry: SongEntry
+  let colours: SongColours
+
+  var body: some View {
+    HStack(spacing: 20) {
+      Cover(image: entry.cover, colours: colours)
+      VStack(alignment: .leading, spacing: 12) {
+        TitleAndHeart(entry: entry, colours: colours)
+        if entry.next.isEmpty { Spacer(minLength: 0) }
+        Transport(entry: entry, colours: colours, size: 48)
+        if !entry.next.isEmpty { UpNext(entry: entry, colours: colours) }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
@@ -118,7 +185,7 @@ private struct SmallSong: View {
   }
 }
 
-private struct Words: View {
+struct Words: View {
   static func time(_ seconds: Int) -> String {
     let (hours, minutes, rest) = (seconds / 3600, seconds / 60 % 60, seconds % 60)
     return hours > 0
@@ -128,69 +195,118 @@ private struct Words: View {
 
   let entry: SongEntry
   let colours: SongColours
+  var large = false
+
+  private var second: Text? {
+    guard let song = entry.song else { return Text("Nothing played yet") }
+    if !song.ready, let at = song.at, at > 0 {
+      let time = Words.time(at)
+      return Text("Resume from \(time)")
+    }
+    return song.artist.isEmpty ? nil : Text(verbatim: song.artist)
+  }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 2) {
-      Group {
-        if let song = entry.song {
-          Text(verbatim: song.title)
-        } else {
-          Text(verbatim: "Flumael")
-        }
-      }
-      .font(.subheadline.weight(.semibold))
-      .foregroundColor(entry.song?.ready == true ? colours.ink : colours.soft)
-      Group {
-        if let song = entry.song {
-          if !song.ready, let at = song.at, at > 0 {
-            let time = Words.time(at)
-            Text("Resume from \(time)")
-          } else if !song.artist.isEmpty {
-            Text(verbatim: song.artist)
-          }
-        } else {
-          Text("Nothing played yet")
-        }
-      }
-      .font(.footnote)
-      .foregroundColor(colours.soft)
-    }
-    .lineLimit(1)
-    // Larger, the words would leave no room for the cover.
-    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-    .accessibilityElement(children: .combine)
+    TwoLines(
+      first: Text(verbatim: entry.song?.title ?? "Flumael"),
+      second: second,
+      colours: colours,
+      large: large,
+      quiet: entry.song?.ready != true,
+      flush: large
+    )
   }
 }
 
-private struct Cover: View {
-  let image: UIImage?
+private struct TitleAndHeart: View {
+  let entry: SongEntry
   let colours: SongColours
 
   var body: some View {
-    Color.clear
-      .aspectRatio(1, contentMode: .fit)
-      .overlay(picture)
-      // Concentric with the widget's own corners, which are the system's.
-      .clipShape(ContainerRelativeShape())
-      .accessibilityHidden(true)
-  }
-
-  @ViewBuilder private var picture: some View {
-    if let image = image {
-      if #available(iOS 18.0, *) {
-        // On a tinted home screen it would be a plain square.
-        Image(uiImage: image).resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill()
-      } else {
-        Image(uiImage: image).resizable().scaledToFill()
-      }
-    } else {
-      ZStack {
-        colours.ink.opacity(0.12)
-        Image(systemName: "music.note")
-          .font(.title)
-          .foregroundColor(colours.ink.opacity(0.6))
+    HStack(alignment: .top, spacing: 8) {
+      Words(entry: entry, colours: colours, large: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      if #available(iOS 17.0, *), let song = entry.song, song.ready, let full = song.favourite {
+        Button(intent: PlayerIntent(action: "favourite")) {
+          Image(systemName: full ? "heart.fill" : "heart")
+            .font(.system(size: 21, weight: .medium))
+            .foregroundColor(colours.ink)
+            .frame(width: 40, height: 40)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // Pressed in 40, and drawn level with the cover's top and Next's side.
+        .padding(EdgeInsets(top: -10, leading: -8, bottom: -10, trailing: -9))
+        .accessibilityLabel(full ? Text("Remove from favourites") : Text("Add to favourites"))
       }
     }
+  }
+}
+
+/// Previous, a long Play and Next; Play alone while the player has no song.
+private struct Transport: View {
+  let entry: SongEntry
+  let colours: SongColours
+  var size: CGFloat = 40
+
+  var body: some View {
+    if #available(iOS 17.0, *) {
+      let ready = entry.song?.ready == true
+      HStack(spacing: 6) {
+        if ready {
+          PlayerButton(
+            action: "previous", glyph: "backward.end.fill", label: Text("Previous song"),
+            colours: colours, size: size)
+        }
+        PlayButton(song: entry.song, colours: colours, size: size, long: true)
+        if ready { NextButton(colours: colours, size: size) }
+      }
+    }
+  }
+}
+
+/// As many of the songs up next as there is room for.
+private struct UpNext: View {
+  let entry: SongEntry
+  let colours: SongColours
+
+  private static let gap: CGFloat = 8
+  @ScaledMetric(relativeTo: .footnote) private var heading: CGFloat = 18
+  @ScaledMetric(relativeTo: .subheadline) private var row: CGFloat = 40
+
+  var body: some View {
+    GeometryReader { room in
+      let count = Int((room.size.height - heading) / (max(44, row) + UpNext.gap))
+      VStack(alignment: .leading, spacing: UpNext.gap) {
+        Text("Up next")
+          .font(.footnote.weight(.semibold))
+          .foregroundColor(colours.soft)
+          .frame(height: heading)
+        ForEach(Array(entry.next.prefix(max(0, count)).enumerated()), id: \.offset) { _, song in
+          if #available(iOS 17.0, *), entry.song?.ready == true {
+            Button(intent: PlayerIntent(action: "jump:\(song.next.id)")) { line(song) }
+              .buttonStyle(.plain)
+          } else {
+            line(song)
+          }
+        }
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+    }
+  }
+
+  private func line(_ song: SongEntry.Next) -> some View {
+    HStack(spacing: 10) {
+      Cover(image: song.cover, colours: colours, corner: 10).frame(width: 44, height: 44)
+      TwoLines(
+        first: Text(verbatim: song.next.title),
+        second: song.next.artist.isEmpty ? nil : Text(verbatim: song.next.artist),
+        colours: colours,
+        quiet: entry.song?.ready != true
+      )
+      Spacer(minLength: 0)
+    }
+    .contentShape(Rectangle())
   }
 }
 
@@ -202,26 +318,20 @@ private struct PlayButton: View {
   let colours: SongColours
   let size: CGFloat
   let long: Bool
+  var tall = false
 
   var body: some View {
     let playing = song?.playing == true
-    let face = ButtonFace(
-      glyph: playing ? "pause.fill" : "play.fill",
-      ink: colours.onAction,
-      fill: colours.action,
-      tintedInk: colours.ink,
-      size: size,
-      long: long
-    )
-    Group {
-      if song != nil {
-        Button(intent: PlayerIntent(action: playing ? "pause" : "play")) { face }
-          .buttonStyle(.plain)
-      } else {
-        face
-      }
+    let glyph = playing ? "pause.fill" : "play.fill"
+    let label = playing ? Text("Pause") : Text("Play")
+    if song != nil {
+      PlayerButton(
+        action: playing ? "pause" : "play", glyph: glyph, label: label,
+        colours: colours, size: size, long: long, tall: tall, main: true)
+    } else {
+      ButtonFace(glyph: glyph, colours: colours, size: size, long: long, tall: tall, main: true)
+        .accessibilityLabel(label)
     }
-    .accessibilityLabel(playing ? Text("Pause") : Text("Play"))
   }
 }
 
@@ -231,57 +341,8 @@ private struct NextButton: View {
   let size: CGFloat
 
   var body: some View {
-    Button(intent: PlayerIntent(action: "next")) {
-      ButtonFace(
-        glyph: "forward.end.fill",
-        ink: colours.ink,
-        fill: colours.fill,
-        tintedInk: colours.ink,
-        size: size,
-        long: false
-      )
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel(Text("Next song"))
-  }
-}
-
-@available(iOS 17.0, *)
-private struct ButtonFace: View {
-  let glyph: String
-  let ink: Color
-  let fill: Color
-  let tintedInk: Color
-  let size: CGFloat
-  let long: Bool
-
-  @Environment(\.widgetRenderingMode) private var mode
-
-  var body: some View {
-    // A tinted home screen has one colour for both: the fill gives way.
-    let plain = mode == .fullColor
-    Image(systemName: glyph)
-      .font(.system(size: size * 0.42))
-      .foregroundColor(plain ? ink : tintedInk)
-      .frame(width: long ? nil : size, height: size)
-      .frame(maxWidth: long ? .infinity : nil)
-      .background(Capsule().fill(fill.opacity(plain ? 1 : 0.2)))
-      .contentShape(Capsule())
-  }
-}
-
-private struct Ground: ViewModifier {
-  let color: Color
-
-  func body(content: Content) -> some View {
-    if #available(iOS 17.0, *) {
-      // The margins are the system's.
-      content.containerBackground(for: .widget) { color }
-    } else {
-      content
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(color)
-    }
+    PlayerButton(
+      action: "next", glyph: "forward.end.fill", label: Text("Next song"),
+      colours: colours, size: size)
   }
 }

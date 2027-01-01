@@ -257,7 +257,7 @@ void main() {
       );
       final bar = tester.getRect(find.byType(PlayerProgress));
       final cover = tester.getRect(_cover);
-      expect(bar.width, lessThanOrEqualTo(480));
+      expect(bar.width, lessThanOrEqualTo(640));
       expect(bar.center.dx, size.width / 2);
       if (size.width < 600) {
         // A phone's cover goes to the edges and the top, and the names

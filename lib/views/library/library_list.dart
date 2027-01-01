@@ -18,7 +18,6 @@ import 'package:flumael/shared/providers/library_cache.dart';
 import 'package:flumael/shared/providers/library_data_providers.dart';
 import 'package:flumael/shared/providers/library_local_state.dart';
 import 'package:flumael/shared/providers/retry_policy.dart';
-import 'package:flumael/shared/providers/track_selection.dart';
 import 'package:flumael/shared/services/error_reporter.dart';
 import 'package:flumael/shared/utils/breakpoints.dart';
 import 'package:flumael/shared/widgets/dialogs/create_playlist_dialog.dart';
@@ -42,10 +41,10 @@ import 'package:flumael/views/library/providers/library_filters.dart';
 import 'package:flumael/views/library/providers/library_sort_provider.dart';
 import 'package:flumael/views/library/utils/library_downloaded_source.dart';
 import 'package:flumael/views/library/utils/library_playback_utils.dart';
+import 'package:flumael/views/library/utils/picks_tracks.dart';
 import 'package:flumael/views/library/widgets/letter_scroll.dart';
 import 'package:flumael/views/library/widgets/list_controls.dart';
-import 'package:flumael/views/library/widgets/selection_actions.dart';
-import 'package:flumael/views/search/global_search.dart';
+import 'package:flumael/views/library/widgets/nothing_chosen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart'
     as isp;
@@ -63,7 +62,7 @@ class LibraryList extends ConsumerStatefulWidget {
   ConsumerState<LibraryList> createState() => _LibraryListState();
 }
 
-class _LibraryListState extends ConsumerState<LibraryList> {
+class _LibraryListState extends ConsumerState<LibraryList> with PicksTracks {
   late final PagedDataController<MediaEntity> _pager;
 
   /// The head of the list, by which its scroll view is found.
@@ -71,9 +70,17 @@ class _LibraryListState extends ConsumerState<LibraryList> {
 
   final _morph = GlobalKey<CoverMorphState>();
 
-  /// The Library is turning to everything, or to what was chosen: what is in
-  /// both goes from its old place to the new one.
+  /// Another list is on its way, narrowed, in another order, or of everything
+  /// after what was chosen: what is in both goes from its old place to the new
+  /// one.
   bool _turning = false;
+
+  /// Counts the lists asked for: the answer to one before the last turns
+  /// nothing.
+  int _reads = 0;
+
+  /// The count last shown: it stays until the next one is known.
+  int? _counted;
 
   /// Of the songs' sliver, for the thumb of the letters.
   final _songs = GlobalKey();
@@ -86,8 +93,6 @@ class _LibraryListState extends ConsumerState<LibraryList> {
 
   /// Whether a failed page was already said, since the last jump.
   bool _told = false;
-
-  late final TrackSelectionController _selection;
 
   LibrarySortCategory get _category => widget.category;
   Set<LibraryFilter> get _filters =>
@@ -110,15 +115,21 @@ class _LibraryListState extends ConsumerState<LibraryList> {
     );
     _far = FarPages(fetchPage: _fetch, onError: _farFailed)
       ..addListener(() => setState(() {}));
-    _selection = ref.read(trackSelectionProvider.notifier);
   }
 
   /// A page of the list; the first one after the Library has turned finds what
   /// is on screen taken, to go from there to its new place.
   Future<List<MediaEntity>> _page(int start) async {
+    final read = _reads;
     final items = await _fetch(start);
-    if (_turning && mounted) {
+    final frames = WidgetsBinding.instance;
+    // What is taken is what is on screen: with the list back at its start.
+    if (_turning && start == 0 && frames.hasScheduledFrame) {
+      await frames.endOfFrame;
+    }
+    if (_turning && start == 0 && read == _reads && mounted) {
       _turning = false;
+      if (!TickerMode.valuesOf(context).enabled) return items;
       _morph.currentState?.take(
         toGrid:
             ref.read(librarySortControllerProvider(_category)).viewMode ==
@@ -139,21 +150,27 @@ class _LibraryListState extends ConsumerState<LibraryList> {
     );
   }
 
-  /// What was picked here is let go as the list goes out of sight. A provider
-  /// cannot change while widgets are built.
-  void _letGo() {
-    if (_category == LibrarySortCategory.songs) {
-      scheduleMicrotask(_selection.clear);
-    }
-  }
+  @override
+  bool get listsSongs => _category == LibrarySortCategory.songs;
+
+  /// What is on screen of the pages read so far.
+  List<MediaEntity> _shown = const [];
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!TickerMode.valuesOf(context).enabled) _letGo();
+  Future<Iterable<(int, MediaEntity)>> everySong() async {
+    final songs = await _pager.everyItem(
+      (start, limit) => _fetch(start, limit: limit),
+      shown: _shown,
+    );
+    // By chance, a server may give one twice.
+    final ids = <String>{};
+    return [
+      for (final (i, song) in songs.indexed)
+        if (ids.add(song.id)) (i, song),
+    ];
   }
 
-  Future<List<MediaEntity>> _fetch(int start) async {
+  Future<List<MediaEntity>> _fetch(int start, {int limit = 50}) async {
     final filters = _filters;
     final service = ref.read(musicServiceProvider);
     final sort = ref.read(librarySortControllerProvider(_category));
@@ -192,6 +209,7 @@ class _LibraryListState extends ConsumerState<LibraryList> {
       ),
       _ => service.getSongs(
         startIndex: start,
+        limit: limit,
         sortBy: sortBy,
         descending: descending,
         isFavorite: favourites,
@@ -202,7 +220,6 @@ class _LibraryListState extends ConsumerState<LibraryList> {
 
   @override
   void dispose() {
-    _letGo();
     _far.dispose();
     _pager.dispose();
     super.dispose();
@@ -222,7 +239,9 @@ class _LibraryListState extends ConsumerState<LibraryList> {
 
   /// Another list than the one on screen: read from its start, seen from it.
   void _readAnother() {
-    _selection.clear();
+    _turning = true;
+    _reads++;
+    picks.clear();
     final head = _head.currentContext;
     if (head != null) Scrollable.of(head).position.jumpTo(0);
     _refresh();
@@ -402,7 +421,11 @@ class _LibraryListState extends ConsumerState<LibraryList> {
 
         final key = ValueKey(track.id);
         if (!_picks(context)) {
-          return TrackRow(key: key, track: track, place: place, onTap: play);
+          return HostTrackDrag(
+            key: key,
+            track: track,
+            child: TrackRow(track: track, place: place, onTap: play),
+          );
         }
         return SelectableTrackRow(
           key: key,
@@ -439,9 +462,9 @@ class _LibraryListState extends ConsumerState<LibraryList> {
       NumberFormat.decimalPattern(l10n.localeName).format(n);
 
   String _countLabel(AppLocalizations l10n, int n) =>
-      _counted(l10n, n).replaceFirst('$n', _figure(l10n, n));
+      _countWords(l10n, n).replaceFirst('$n', _figure(l10n, n));
 
-  String _counted(AppLocalizations l10n, int n) => switch (_category) {
+  String _countWords(AppLocalizations l10n, int n) => switch (_category) {
     LibrarySortCategory.albums => l10n.albumCount(n),
     LibrarySortCategory.artists => l10n.libraryArtistCount(n),
     LibrarySortCategory.genres => l10n.genreCount(n),
@@ -456,15 +479,14 @@ class _LibraryListState extends ConsumerState<LibraryList> {
       _category != LibrarySortCategory.playlists;
 
   PageMessage _empty(AppLocalizations l10n, {required bool creates}) {
-    if (_nothingChosen) {
+    if (_nothingChosen) return nothingChosen(context, ref);
+    if (creates && _filters.isEmpty) {
       return PageMessage(
-        icon: AppIcons.library_music,
-        title: AppLocalizations.of(context).collectionEmptyTitle,
-        message: AppLocalizations.of(context).collectionEmptyBody,
-        actionLabel: l10n.navSearch,
-        onAction: () => ref
-            .read(globalSearchProvider.notifier)
-            .open(write: !context.isPhoneWindow),
+        icon: AppIcons.queue_music,
+        title: l10n.libraryNoPlaylists,
+        message: l10n.libraryNoPlaylistsMessage,
+        actionLabel: l10n.libraryNewPlaylist,
+        onAction: _newPlaylist,
       );
     }
     final (icon, title) = switch (_category) {
@@ -485,20 +507,14 @@ class _LibraryListState extends ConsumerState<LibraryList> {
       title: title,
       message: _filters.isNotEmpty
           ? l10n.libraryNoMatchMessage
-          : creates
-          ? null
           : l10n.libraryEmptyMessage,
       onAction: _filters.isNotEmpty
           ? () => ref
                 .read(libraryFiltersProvider(_category).notifier)
                 .set(const {})
-          : creates
-          ? _newPlaylist
           : _refresh,
       actionLabel: _filters.isNotEmpty
           ? l10n.libraryRemoveFilters
-          : creates
-          ? l10n.libraryCreatePlaylist
           : l10n.refresh,
     );
   }
@@ -616,13 +632,17 @@ class _LibraryListState extends ConsumerState<LibraryList> {
           state.items,
           filters.contains(LibraryFilter.favorites),
         );
+        _shown = items;
         // The library's count while nothing narrows it; filtered, the
         // list's, once it is all here.
         final count = filters.isEmpty
             ? total
-            : state.hasNextPage
-            ? null
-            : items.length;
+            : state.error == null && (_turning || !state.hasFetched)
+            ? _counted
+            : _pager.isLastPage
+            ? items.length
+            : null;
+        _counted = count;
         // Nothing to play, to order or to count: only what narrows the list
         // stays, once the reading is over.
         final nothing =
@@ -667,13 +687,6 @@ class _LibraryListState extends ConsumerState<LibraryList> {
                   ? null
                   : _countLabel(l10n, count),
               figure: count == null ? null : _figure(l10n, count),
-              selection:
-                  _picks(context) &&
-                      ref.watch(
-                        trackSelectionProvider.select((s) => !s.isEmpty),
-                      )
-                  ? const SelectionActions()
-                  : null,
               sort: _category == LibrarySortCategory.genres || nothing
                   ? null
                   : _category,
@@ -687,6 +700,14 @@ class _LibraryListState extends ConsumerState<LibraryList> {
               onCreate: creates && !nothing ? _newPlaylist : null,
             ),
             list,
+            // The favourites are always there: none of the user's own.
+            if (_category == LibrarySortCategory.playlists &&
+                filters.isEmpty &&
+                items.isNotEmpty &&
+                state.hasFetched &&
+                state.error == null &&
+                state.items.isEmpty)
+              SliverPageMessage(child: _empty(l10n, creates: creates)),
           ],
         );
         // Songs are always rows: nothing to turn into.

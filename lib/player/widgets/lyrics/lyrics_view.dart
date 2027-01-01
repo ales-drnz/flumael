@@ -2,7 +2,9 @@ import 'package:flumael/infrastructure/domain/lyrics.dart';
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/player/audio/providers/player_controller_provider.dart';
 import 'package:flumael/player/audio/providers/player_state_providers.dart';
+import 'package:flumael/player/providers/lyric_shift_provider.dart';
 import 'package:flumael/player/widgets/lyrics/lyric_line.dart';
+import 'package:flumael/player/widgets/lyrics/lyric_tools.dart';
 import 'package:flumael/player/widgets/lyrics/synced_lyrics_view.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
 import 'package:flumael/shared/widgets/flumael/page_inset.dart';
@@ -67,10 +69,12 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
           );
         }
         final middle = document.isSynced ? c.maxHeight * 0.4 : 0.0;
-        return _FadedEdges(
+        final shift = document.isSynced ? ref.watch(lyricShiftProvider) : null;
+        final lines = _FadedEdges(
           child: SyncedLyricsView(
             key: const ValueKey('lyrics_view'),
             document: document,
+            shift: shift ?? Duration.zero,
             fontSize: fontSize,
             padding: EdgeInsets.fromLTRB(
               inset,
@@ -83,6 +87,13 @@ class _LyricsViewState extends ConsumerState<LyricsView> {
             ),
           ),
         );
+        return shift == null
+            ? lines
+            : LyricTools(
+                inset: inset,
+                translated: document.hasTranslations,
+                child: lines,
+              );
       },
     );
   }

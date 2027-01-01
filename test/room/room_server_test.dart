@@ -56,6 +56,28 @@ class _Delegate implements RoomHostDelegate {
   void onMembersChanged() => membersChanged++;
 }
 
+/// The network between two devices. While it is [cut] nothing goes through
+/// it, and nobody is told.
+class _Net {
+  _Net(this._door, int to) {
+    _door.listen((guest) async {
+      final host = await Socket.connect('127.0.0.1', to);
+      _ways
+        ..add(guest.listen(host.add, onError: (_) {}, onDone: host.destroy))
+        ..add(host.listen(guest.add, onError: (_) {}, onDone: guest.destroy));
+    });
+  }
+  final ServerSocket _door;
+  final _ways = <StreamSubscription<Uint8List>>[];
+  int get port => _door.port;
+
+  set cut(bool on) {
+    for (final way in _ways) {
+      on ? way.pause() : way.resume();
+    }
+  }
+}
+
 void main() {
   late Directory dir;
   late File audio;
@@ -357,6 +379,81 @@ void main() {
     await sub.cancel();
     await one.leave();
     await two.leave();
+  });
+
+  Future<RoomJoinOutcome> letIn(RoomAddress address) async {
+    final joining = RoomClient.join(
+      address,
+      identity: guestId,
+      profile: profile,
+    );
+    final request = await delegate.requests.stream.first;
+    delegate.decisions[request.id]!.complete(
+      const RoomAdmit(RoomPermissions.listenOnly),
+    );
+    return joining;
+  }
+
+  test('a host that vanished is noticed, unless it is only paused', () async {
+    RoomClient.pingEvery = const Duration(milliseconds: 50);
+    addTearDown(() => RoomClient.pingEvery = const Duration(seconds: 2));
+    await open();
+    final door = await ServerSocket.bind('127.0.0.1', 0);
+    addTearDown(door.close);
+    final net = _Net(door, server.port);
+    final client =
+        ((await letIn(RoomAddress('127.0.0.1', net.port))) as RoomJoined)
+            .client;
+    var ended = false;
+    unawaited(client.ended.then((_) => ended = true));
+    Future<void> pause() =>
+        Future<void>.delayed(const Duration(milliseconds: 600));
+
+    server.publishClock(const RoomClock(playing: true));
+    await pause();
+    expect(ended, isFalse, reason: 'it answers');
+
+    server.publishClock(const RoomClock());
+    await pause();
+    net.cut = true;
+    await pause();
+    expect(ended, isFalse, reason: 'its device may be asleep');
+
+    net.cut = false;
+    server.publishClock(const RoomClock(playing: true));
+    await pause();
+    expect(ended, isFalse, reason: 'it is back');
+
+    net.cut = true;
+    expect(await client.ended.timeout(const Duration(seconds: 2)), isNull);
+  });
+
+  test('a room with a very long queue can be entered', () async {
+    await open();
+    server.setRoom(
+      queue: [
+        for (var i = 0; i < 20000; i++)
+          RoomTrack(
+            key: 'a1b2c3d4e5f6',
+            itemId: '0123456789abcdef0123456789abc$i',
+            title: 'Undertow $i',
+            artist: 'Neon Harbour',
+            album: 'Il lungo inverno',
+            albumId: '0123456789abcdef0123456789abcdef',
+            artistId: 'fedcba9876543210fedcba9876543210',
+            durationMs: 214000,
+          ),
+      ],
+    );
+    expect(
+      encodeRoomFrame('state', server.state.toJson()).length,
+      greaterThan(roomMaxFrameLength),
+    );
+    final client = ((await letIn(at())) as RoomJoined).client;
+    expect(client.state.queue, hasLength(20000));
+    server.setRoom(name: 'Festa');
+    await client.states.firstWhere((s) => s.name == 'Festa');
+    await client.leave();
   });
 
   test('a room cannot send who looks for it to another address', () async {

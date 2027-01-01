@@ -34,6 +34,7 @@ class _Streams implements PlayerStream {
   final list = StreamController<Playlist>.broadcast();
   final errors = StreamController<PlayerError>.broadcast();
   final logs = StreamController<MpvLogEntry>.broadcast();
+  final ends = StreamController<MpvFileEndedEvent>.broadcast(sync: true);
   final commands = StreamController<MediaSessionCommand>.broadcast();
 
   @override
@@ -54,6 +55,8 @@ class _Streams implements PlayerStream {
   Stream<bool> get pausedForCache => const Stream.empty();
   @override
   Stream<bool> get completed => const Stream.empty();
+  @override
+  Stream<MpvFileEndedEvent> get endFile => ends.stream;
   @override
   Stream<bool> get shuffle => const Stream.empty();
   @override
@@ -802,6 +805,24 @@ void main() {
       expect(ErrorReporter.recent, hasLength(3));
     });
 
+    test('a track that ends with a part never heard is', () async {
+      MpvFileEndedEvent end(int skipped, [MpvEndFileReason? why]) =>
+          MpvFileEndedEvent(
+            reason: why ?? MpvEndFileReason.eof,
+            error: 0,
+            readError: false,
+            skippedSegments: skipped,
+          );
+      player.stream.ends
+        ..add(end(0))
+        ..add(end(3, MpvEndFileReason.stop));
+      await settle();
+      expect(ErrorReporter.recent, isEmpty);
+      player.stream.ends.add(end(23));
+      await settle();
+      expect(ErrorReporter.recent.single.message, contains('skipped: 23'));
+    });
+
     test('an attempt that another follows is not', () async {
       player.stream.errors
         ..add(const NetworkError(cause: NetworkCause.network, attempt: 1))
@@ -996,12 +1017,28 @@ void main() {
       at(0);
       await controller.addAllToQueue([song('a')]);
       expect(ids(), ['a', 'b', 'a']);
-      await controller.removeLastAdded('a');
+      await controller.removeAdded(['a']);
       expect(ids(), ['a', 'b']);
       expect(player.calls.last, 'remove 2');
-      await controller.removeLastAdded('a');
-      await controller.removeLastAdded('gone');
+      await controller.removeAdded(['a']);
+      await controller.removeAdded(['gone']);
       expect(ids(), ['a', 'b']);
+    });
+
+    test('puts songs after one to come, and takes back those alone', () async {
+      await controller.playAlbum([for (final id in 'abcd'.split('')) song(id)]);
+      at(0);
+      final b = service.queue.value[1].id;
+      final more = [song('x'), song('c')];
+      await controller.playAllNext(more, after: b);
+      expect(ids(), ['a', 'b', 'x', 'c', 'c', 'd']);
+      await controller.removeAdded(['x', 'c'], after: b);
+      expect(ids(), ['a', 'b', 'c', 'd']);
+      // Behind what plays by now, they come right after it.
+      at(2);
+      service.current.add(service.queue.value[2]);
+      await controller.playAllNext([song('x')], after: b);
+      expect(ids(), ['a', 'b', 'c', 'x', 'd']);
     });
 
     test('takes out an entry wherever the queue has gone since', () async {

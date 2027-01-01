@@ -1,11 +1,15 @@
 // The message of a failed download, over the app's own structure: the
 // listener stands above the router's navigator, and must reach it. The same
-// for an output device that is gone.
+// for an output device that is gone, and for music that stopped.
+import 'dart:async';
+
 import 'package:flumael/infrastructure/downloads/download_service.dart';
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/main.dart';
 import 'package:flumael/navigation/router.dart';
 import 'package:flumael/player/audio/core/playback_service.dart';
+import 'package:flumael/player/audio/models/playback_snapshot.dart';
+import 'package:flumael/player/audio/providers/player_controller_provider.dart';
 import 'package:flumael/player/audio/providers/player_state_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -69,13 +73,33 @@ class _Playback implements PlaybackService {
   @override
   final ValueNotifier<String?> missingDevice;
 
+  final gaveUp = StreamController<bool>.broadcast();
+  @override
+  Stream<bool> get gaveUpOnNetwork => gaveUp.stream;
+
+  final failed = StreamController<int>.broadcast();
+  @override
+  Stream<int> get couldNotPlay => failed.stream;
+  @override
+  bool playWhenReady = false;
+
   @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+var _played = 0;
+
+class _Controller extends PlayerController {
+  @override
+  Stream<PlaybackSnapshot> build() => const Stream.empty();
+  @override
+  void play() => _played++;
 }
 
 void main() {
   late _Downloads downloads;
   late GoRouter router;
+  late _Playback playback;
 
   Future<void> pump(
     WidgetTester tester, {
@@ -83,6 +107,9 @@ void main() {
     ValueNotifier<String?>? missingDevice,
   }) async {
     downloads = _Downloads();
+    playback = _Playback(missingDevice ?? ValueNotifier(null));
+    addTearDown(playback.gaveUp.close);
+    addTearDown(playback.failed.close);
     router = GoRouter(
       routes: [
         GoRoute(
@@ -97,9 +124,8 @@ void main() {
         overrides: [
           downloadServiceProvider.overrideWith(() => downloads),
           routerProvider.overrideWithValue(router),
-          playbackServiceProvider.overrideWithValue(
-            _Playback(missingDevice ?? ValueNotifier(null)),
-          ),
+          playbackServiceProvider.overrideWithValue(playback),
+          playerControllerProvider.overrideWith(_Controller.new),
         ],
         child: MaterialApp.router(
           locale: locale,
@@ -166,6 +192,50 @@ void main() {
     missing.value = 'usb';
     await tester.pumpAndSettle();
     expect(words, findsOneWidget);
+  });
+
+  testWidgets('music that stopped for the network says so, and tries again', (
+    tester,
+  ) async {
+    _played = 0;
+    await pump(tester, locale: const Locale('it'));
+    playback.gaveUp.add(true);
+    await tester.pumpAndSettle();
+    expect(find.text('La musica si è fermata'), findsOneWidget);
+    await tester.tap(find.text('Riprova'));
+    await tester.pumpAndSettle();
+    expect(_played, 1);
+    expect(find.text('La musica si è fermata'), findsNothing);
+
+    // It plays again before anybody looks.
+    playback.gaveUp
+      ..add(false)
+      ..add(true)
+      ..add(false);
+    await tester.pumpAndSettle();
+    expect(find.text('La musica si è fermata'), findsNothing);
+  });
+
+  testWidgets('a song that did not open says so, and tries again', (
+    tester,
+  ) async {
+    _played = 0;
+    await pump(tester, locale: const Locale('it'));
+    final words = find.text('Impossibile riprodurre il brano');
+    playback.failed.add(1);
+    await tester.pumpAndSettle();
+    expect(words, findsOneWidget);
+    await tester.tap(find.text('Riprova'));
+    await tester.pumpAndSettle();
+    expect(_played, 1);
+    expect(words, findsNothing);
+
+    // Something else plays before anybody looks.
+    playback
+      ..playWhenReady = true
+      ..failed.add(2);
+    await tester.pumpAndSettle();
+    expect(words, findsNothing);
   });
 
   testWidgets('what has no room is said, once', (tester) async {

@@ -1,13 +1,18 @@
+import 'dart:async';
+
 import 'package:flumael/infrastructure/room/room_protocol.dart';
 import 'package:flumael/infrastructure/room/room_server.dart';
 import 'package:flumael/l10n/app_localizations.dart';
+import 'package:flumael/player/friends/friends_controller.dart';
 import 'package:flumael/player/room/room_host.dart';
+import 'package:flumael/player/room/room_settings.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_sheet.dart';
 import 'package:flumael/shared/widgets/people/fingerprint.dart';
 import 'package:flumael/shared/widgets/people/room_widgets.dart';
 import 'package:flumael/shared/widgets/rows/setting_row.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
+import 'package:flumael/views/friends/block_person.dart';
 import 'package:flumael/views/room/room_people.dart';
 import 'package:flumael/views/room/room_permissions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,6 +29,36 @@ Future<void> showRoomRequestSheet(
   context,
   builder: (_) => _RequestSheet(request: request),
 );
+
+/// Who asks to come in. Their picture is shown only if this device knows them,
+/// a friend or a device it remembers; anyone else is an initial on their colour
+/// until they are let in.
+class RequestAvatar extends ConsumerWidget {
+  final RoomJoinRequest request;
+  final double size;
+
+  const RequestAvatar(this.request, {super.key, this.size = 40});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final friend = ref.watch(
+      friendsControllerProvider.select(
+        (s) => s.data.friend(request.id) != null,
+      ),
+    );
+    final remembered = ref.watch(
+      roomSettingsControllerProvider.select(
+        (s) => s.rememberedDevice(request.id) != null,
+      ),
+    );
+    return RoomAvatar(
+      name: request.name,
+      color: request.color,
+      size: size,
+      image: friend || remembered ? request.avatar : null,
+    );
+  }
+}
 
 class _RequestSheet extends ConsumerStatefulWidget {
   final RoomJoinRequest request;
@@ -49,6 +84,19 @@ class _RequestSheetState extends ConsumerState<_RequestSheet> {
         );
   }
 
+  Future<void> _block() async {
+    final r = widget.request;
+    // The request goes with it, and the sheet with the request.
+    await blockPerson(
+      context,
+      ref,
+      id: r.id,
+      name: r.name,
+      color: r.color,
+      device: r.device,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = FlumaelTokens.of(context);
@@ -70,12 +118,7 @@ class _RequestSheetState extends ConsumerState<_RequestSheet> {
           children: [
             Row(
               children: [
-                RoomAvatar(
-                  name: r.name,
-                  color: r.color,
-                  size: 48,
-                  image: r.avatar,
-                ),
+                RequestAvatar(r, size: 48),
                 const SizedBox(width: FlumaelTokens.controlGap),
                 Expanded(
                   child: Text(
@@ -109,6 +152,8 @@ class _RequestSheetState extends ConsumerState<_RequestSheet> {
                 ),
               ],
             ),
+            const SizedBox(height: FlumaelTokens.inlineGap),
+            RowGroup(children: [BlockRow(onTap: () => unawaited(_block()))]),
           ],
         ),
         actions: [

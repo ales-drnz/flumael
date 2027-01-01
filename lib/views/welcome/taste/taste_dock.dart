@@ -125,6 +125,7 @@ class TasteDock extends StatelessWidget {
                             : FlumaelButtonStyle.primary,
                         loading: loading,
                         expand: true,
+                        shrinks: true,
                         onTap: onGo,
                       ),
                     ),

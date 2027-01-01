@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dart_plex/dart_plex.dart';
 import 'package:flumael/shared/providers/retry_policy.dart';
 import 'package:flumael/shared/services/error_reporter.dart';
@@ -21,6 +23,7 @@ import 'package:flutter/foundation.dart';
 /// | [register] | from `PlexMusicService.getStreamUrl` when bitrate>0 — builds the `plex-transcode://{session}` marker URL handed to mpv. |
 /// | [resolve] | from the player's source resolver — turns the marker into a real `start.m3u8` / `start.mpd` URL via `/decision`. |
 /// | [ping] | from the player's `QueueStreams` while paused — keeps the session warm. |
+/// | [stopLeft] | from `QueueStreams`, as the player goes on — ends the sessions of the tracks it left. |
 /// | [extractMarker] | static parser for `plex-transcode://…` URLs. |
 /// | [buildDownloadUrl] | from `PlexMusicService.getDownloadUrl` when bitrate>0 — produces the HTTP-protocol transcoded download URL. |
 ///
@@ -129,6 +132,7 @@ class PlexTranscodeSessionManager {
     }
 
     if (isRetry) pending.renewSession();
+    pending.givenAt = DateTime.now();
 
     final cached = pending.resolved;
     if (cached != null) {
@@ -277,16 +281,47 @@ class PlexTranscodeSessionManager {
   /// `plex-transcode://`). Looks up the actually-registered Plex
   /// session ID inside [_pending] so the ping always targets the live
   /// session.
-  Future<void> ping(String markerSessionId) async {
+  Future<void> ping(String markerSessionId, {DateTime? now}) async {
     if (_client.baseUrl == null || markerSessionId.isEmpty) return;
     final pending = _pending[markerSessionId];
     final plexSessionId =
         pending?.params['session'] as String? ?? markerSessionId;
     try {
       await _client.streaming.pingUniversal(session: plexSessionId);
+    } on PlexException catch (e) {
+      // Plex closed it, as it does with one nobody asked about for two minutes:
+      // a phone that slept. The next open starts another.
+      if (e.isNotFound) pending?.sessionGone(plexSessionId, now: now);
     } catch (_) {
       // Silent failure — the next tick will retry. Logging every miss
       // would spam the console during transient network hiccups.
+    }
+  }
+
+  // ─── The end of a session ─────────────────────────────────────────
+
+  /// How long a session just given to the player is left alone, whatever is
+  /// said of it: the player may open it before its queue says so, and Plex
+  /// knows a DASH one only from its first segment.
+  static const openingGrace = Duration(seconds: 30);
+
+  /// Ends on the server the sessions that the player opened and left, all but
+  /// those of [inUse] (marker session ids). One left open can make Plex ignore
+  /// the bitrate asked for the next. A track played again gets a new one.
+  void stopLeft(Set<String> inUse, {DateTime? now}) {
+    for (final MapEntry(key: marker, value: entry) in _pending.entries) {
+      if (inUse.contains(marker) || entry.isOpening(now)) continue;
+      if (!entry.hasSession) continue;
+      unawaited(_stop(entry.params['session'] as String));
+      entry.renewSession();
+    }
+  }
+
+  Future<void> _stop(String session) async {
+    try {
+      await _client.streaming.stopUniversal(session: session);
+    } catch (_) {
+      // Best effort: Plex closes by itself one that nobody asks about.
     }
   }
 
@@ -453,11 +488,16 @@ class PlexTranscodeSessionManager {
   /// `plex-transcode://` URL it has no handler for.
   void retainOnly(Set<String> queuedSessions, {DateTime? now}) {
     final cutoff = (now ?? DateTime.now()).subtract(registrationGrace);
-    _pending.removeWhere(
-      (session, entry) =>
-          !queuedSessions.contains(session) &&
-          entry.registeredAt.isBefore(cutoff),
-    );
+    _pending.removeWhere((session, entry) {
+      if (queuedSessions.contains(session) ||
+          !entry.registeredAt.isBefore(cutoff)) {
+        return false;
+      }
+      if (entry.hasSession) {
+        unawaited(_stop(entry.params['session'] as String));
+      }
+      return true;
+    });
   }
 
   /// Number of live sessions. For tests.
@@ -482,9 +522,27 @@ class _PendingTranscode {
   Future<String>? deciding;
   int _renewals = 0;
 
+  /// When the player was last given the address.
+  DateTime? givenAt;
+
+  bool isOpening([DateTime? now]) =>
+      givenAt != null &&
+      (now ?? DateTime.now()).difference(givenAt!) <
+          PlexTranscodeSessionManager.openingGrace;
+
+  /// Whether the server was asked for one: not for a track never opened, nor
+  /// for one that plays the original.
+  bool get hasSession => resolved != null && resolved != fallbackUrl;
+
   /// Keeps [url] as the decision, while [session] is still the one in use.
   void memoise(String session, String url) {
     if (params['session'] == session) resolved = url;
+  }
+
+  /// The server has no [session] any more.
+  void sessionGone(String session, {DateTime? now}) {
+    if (params['session'] != session || isOpening(now)) return;
+    if (hasSession) renewSession();
   }
 
   /// Starts over with a new Plex session. The marker stays the same.

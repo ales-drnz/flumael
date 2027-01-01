@@ -42,6 +42,9 @@ class DownloadTransfer {
   /// ([removeStaleDownloadParts]).
   final Set<String> _activeTargets = {};
 
+  /// How much came of the copies that seemed cut short.
+  final Map<DownloadKey, int> _short = {};
+
   /// Whether [path] is a partial file a running transfer writes.
   bool isActivePart(String path) =>
       _activeTargets.any((target) => isPartOf(path, target));
@@ -55,6 +58,9 @@ class DownloadTransfer {
   /// Copies [url] to the place of [key] with [extension], or with the one
   /// the server's answer declares. Returns null when [isCanceled] stopped
   /// it, throws when it failed; either way nothing is left on disk.
+  ///
+  /// [expected] bytes should come: it is how a conversion that stopped midway
+  /// is told, since the server ends its answer as if it were whole.
   Future<DownloadedFile?> run(
     DownloadKey key, {
     required String url,
@@ -62,6 +68,7 @@ class DownloadTransfer {
     required MusicService service,
     required void Function(double progress) onProgress,
     required bool Function() isCanceled,
+    int? expected,
   }) async {
     debugPrint(
       'DownloadTransfer: starting download for ${key.itemId} ($extension)',
@@ -99,6 +106,7 @@ class DownloadTransfer {
               extension,
               onProgress,
               isCanceled,
+              expected,
             );
       // iOS and macOS: the backup skips the file, which can be fetched again.
       await ServerStoragePaths.markSongExcludedFromBackup(path);
@@ -156,6 +164,7 @@ class DownloadTransfer {
     String extension,
     void Function(double progress) onProgress,
     bool Function() isCanceled,
+    int? expected,
   ) async {
     final part = File('$target.part');
     final client = HttpClient()
@@ -211,6 +220,15 @@ class DownloadTransfer {
       if (await looksLikePage(part, text: type?.primaryType == 'text')) {
         throw const NotMusicException('a page');
       }
+      // Under half of it, and no length said. A quiet song can take that
+      // little: it ends at the same byte twice, and a broken one does not.
+      if (total < 0 && expected != null && received * 2 < expected) {
+        if (_short[key] != received) {
+          _short[key] = received;
+          throw InterruptedCopyException('$received bytes of about $expected');
+        }
+      }
+      _short.remove(key);
 
       final mimeType = type?.mimeType;
       final sent = extensionFromMimeType(mimeType) ?? extension;

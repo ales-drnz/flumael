@@ -13,7 +13,7 @@ import 'package:flumael/infrastructure/models/media_entity.dart';
 import 'package:flumael/infrastructure/music_service_controller/music_service_controller.dart';
 import 'package:flumael/infrastructure/music_service_controller/music_service_factory.dart';
 import 'package:flumael/infrastructure/music_service_controller/providers/library_check_provider.dart';
-import 'package:flumael/infrastructure/servers/local/ios_bookmark_service.dart';
+import 'package:flumael/infrastructure/servers/local/folder_bookmarks.dart';
 import 'package:flumael/infrastructure/servers/local/local_indexing_service.dart';
 import 'package:flumael/infrastructure/servers/local/local_music_service.dart';
 import 'package:flumael/infrastructure/servers/shared/artwork/artwork_cache_service.dart';
@@ -24,6 +24,7 @@ import 'package:flumael/infrastructure/servers/shared/indexing/indexing_state.da
 import 'package:flumael/infrastructure/storage/server_storage_paths.dart';
 import 'package:flumael/shared/providers/image_cache_generation.dart';
 import 'package:flumael/shared/providers/shared_preferences_provider.dart';
+import 'package:flumael/shared/services/network_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,6 +34,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../helpers/fake_music_service.dart';
 import '../helpers/memory_database.dart';
 import '../helpers/memory_path_provider.dart';
+import '../helpers/tagged_mp3.dart';
 
 const _bookmarks = MethodChannel('com.flumael/bookmarks');
 
@@ -67,7 +69,7 @@ void main() {
   });
 
   tearDown(() async {
-    IosBookmarkService.debugIsNeeded = null;
+    FolderBookmarks.debugIsNeeded = null;
     await pumpEventQueue();
     container.dispose();
     folder.deleteSync(recursive: true);
@@ -312,6 +314,53 @@ void main() {
     expect(indexing().lastIndexedAt, isEmpty);
   });
 
+  test('nor is one whose songs could not be written', () async {
+    await song('Ann/Sea/01.mp3');
+    await db.customStatement(
+      'CREATE TRIGGER full BEFORE INSERT ON local_tracks '
+      "BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+    );
+    await library().startIndexing(force: true);
+    expect(await songs(), 0);
+    expect(indexing().lastIndexedAt, isEmpty);
+  });
+
+  for (final (what, had, rebuild) in [
+    ('changed in the files', true, false),
+    ('put in files that had none', false, false),
+    ('changed, seen by a rebuild', true, true),
+  ]) {
+    test('a cover $what is made again', () async {
+      final picture = File('test/fixtures/audio/cover.jpg').readAsBytesSync();
+      final file = File('${folder.path}/01.mp3');
+      Future<void> write(List<int>? picture) => file.writeAsBytes(
+        taggedMp3(artist: 'Ann', album: 'Sea', title: 'A', picture: picture),
+      );
+      await write(had ? picture : null);
+      final service = library();
+      await service.startIndexing();
+      final album = (await db.select(db.localTracks).get()).single.albumId!;
+      Future<String?> cover() => ArtworkCacheService.getOrFetch(
+        service: service,
+        serverId: 'f',
+        itemId: album,
+      );
+      final before = await cover();
+      expect(before, had ? isNotNull : isNull);
+      // Told from the one made next.
+      if (before != null) File(before).writeAsBytesSync([1]);
+
+      final generation = container.read(imageCacheGenerationProvider);
+      await write([...picture, 0, 0]);
+      await file.setLastModified(DateTime(2024));
+      await service.startIndexing(force: true, override: rebuild);
+      await until(
+        () => container.read(imageCacheGenerationProvider) > generation,
+      );
+      expect(File((await cover())!).lengthSync(), greaterThan(1));
+    });
+  }
+
   test('a new image in a folder has its cover made again', () async {
     await song('Ann/Sea/01.mp3');
     final service = library();
@@ -360,7 +409,7 @@ void main() {
     var open = true;
 
     setUp(() {
-      IosBookmarkService.debugIsNeeded = true;
+      FolderBookmarks.debugIsNeeded = true;
       calls = [];
       open = true;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -369,7 +418,7 @@ void main() {
             return switch (call.method) {
               'pickFolder' => {
                 'path': folder.path,
-                'bookmark': Uint8List.fromList([1, 200, 3]),
+                'bookmark': Uint8List.fromList([1, 0, 200, 3]),
               },
               'resolveBookmark' => {'path': folder.path, 'granted': open},
               _ => null,
@@ -382,7 +431,7 @@ void main() {
           .setMockMethodCallHandler(_bookmarks, null),
     );
 
-    String? stored(String id) => prefs.getString('ios_bookmark_$id');
+    String? stored(String id) => prefs.getString('folder_bookmark_$id');
 
     test(
       'the folder is kept from when it is added to when it is removed',
@@ -391,7 +440,7 @@ void main() {
         final controller = container.read(
           musicServiceControllerProvider.notifier,
         );
-        final path = await IosBookmarkService.pickFolder();
+        final path = await FolderBookmarks.pickFolder();
         await controller.login(
           name: 'Phone',
           url: path!,
@@ -403,7 +452,7 @@ void main() {
             .read(musicServiceControllerProvider)
             .value!
             .currentServer!;
-        expect(stored(server.id)!.codeUnits, [1, 200, 3]);
+        expect(base64Decode(stored(server.id)!), [1, 0, 200, 3]);
 
         await controller.logout();
         expect(stored(server.id), isNotNull, reason: 'only disconnected');
@@ -417,12 +466,57 @@ void main() {
         calls.clear();
         await controller.connectToServer(server);
         expect(calls.single.method, 'resolveBookmark');
-        expect(calls.single.arguments, [1, 200, 3]);
+        expect(calls.single.arguments, [1, 0, 200, 3]);
 
         await controller.removeServer(server.id);
         expect(stored(server.id), isNull);
       },
     );
+  });
+
+  test('a look that found the folder away is made again when there is a '
+      'network', () async {
+    await song('disk/01.mp3');
+    final disk = Directory('${folder.path}/disk');
+    await prefs.setString(
+      'music_service_config',
+      jsonEncode({
+        'deviceId': 'd',
+        'servers': [
+          {'id': 'f', 'name': 'Folder', 'url': disk.path, 'type': 'local'},
+        ],
+        'currentServerId': 'f',
+      }),
+    );
+    final network = _Network();
+    final app = ProviderContainer(
+      overrides: [
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        localMusicDatabaseProvider.overrideWithValue(db),
+        deviceNetworkProvider.overrideWithValue(network),
+      ],
+    );
+    addTearDown(app.dispose);
+    await app.read(musicServiceControllerProvider.future);
+    await until(() async => await songs() == 1);
+    await app.read(localIndexingProvider.notifier).whenIdle('f');
+    app.read(musicServiceControllerProvider.notifier).debugForgetLooks();
+
+    final away = disk.renameSync('${folder.path}/away');
+    app.read(libraryCheckProvider);
+    await until(() => app.read(localIndexingProvider.notifier).hasFailed('f'));
+    await pumpEventQueue();
+    away.renameSync(disk.path);
+    await song('disk/02.mp3');
+    network.back.add(null);
+    await until(() async => await songs() == 2);
+
+    // That one counts.
+    await app.read(localIndexingProvider.notifier).whenIdle('f');
+    await song('disk/03.mp3');
+    network.back.add(null);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(await songs(), 2);
   });
 
   test(
@@ -486,6 +580,13 @@ void main() {
       expect(share.looks, 1, reason: 'it was a moment ago');
     },
   );
+}
+
+class _Network extends DeviceNetwork {
+  final back = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get connections => back.stream;
 }
 
 class _Factory extends MusicServiceFactory {

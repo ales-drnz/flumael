@@ -159,6 +159,8 @@ class _PlexCodeFormState extends ConsumerState<PlexCodeForm> {
           ? (l10n.settingsAddConnected(name), l10n.settingsAddConnectedHome)
           : null,
       onAdded: () => leaveForHome(context),
+      pass: ask.pass,
+      without: ask.permission == null ? null : ask.other,
     );
   }
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flumael/infrastructure/domain/music_service.dart';
 import 'package:flumael/infrastructure/favourites/favourites_place.dart';
 import 'package:flumael/infrastructure/favourites/favourites_store.dart';
+import 'package:flumael/infrastructure/favourites/unsent_hearts.dart';
 import 'package:flumael/infrastructure/models/media_entity.dart';
 import 'package:flumael/infrastructure/music_service_controller/providers/music_service_provider.dart';
 import 'package:flumael/infrastructure/servers/shared/database/local_music_database.dart';
@@ -102,6 +103,10 @@ class FavoritesRepository extends Notifier<FavoritesState> {
   String? _server;
   FavouritesStore? _store;
 
+  /// The server these are of; null with none chosen.
+  @visibleForTesting
+  String? get server => _server;
+
   /// The writes to [_store], one after the other.
   Future<void> _writing = Future.value();
 
@@ -144,6 +149,7 @@ class FavoritesRepository extends Notifier<FavoritesState> {
       if (ts == null) continue;
       favoritedAt[id] = ts;
     }
+    if (server != null) unawaited(_loadUnsent(server));
     return FavoritesState(
       favoritedAt: favoritedAt,
       unfavoritedThisSession:
@@ -182,6 +188,43 @@ class FavoritesRepository extends Notifier<FavoritesState> {
     }
   }
 
+  /// What [server] was not told of yet, over what it says: its lists are as
+  /// they were before.
+  Future<void> _loadUnsent(String server) async {
+    try {
+      final waiting = await ref.read(unsentHeartsProvider).of(server);
+      if (!ref.mounted || _server != server || state.onDevice) return;
+      if (waiting.isEmpty) return;
+      final favoritedAt = {...state.favoritedAt};
+      final unfavorited = {...state.unfavoritedThisSession};
+      final entities = {...state.entities};
+      for (final heart in waiting) {
+        final id = heart.item.id;
+        if (heart.favourite) {
+          if (unfavorited.contains(id)) continue;
+          favoritedAt[id] ??= heart.changedAt;
+          entities[id] ??= heart.item.copyWith(isFavorite: true);
+        } else if (!favoritedAt.containsKey(id)) {
+          unfavorited.add(id);
+        }
+      }
+      state = state.copyWith(
+        favoritedAt: favoritedAt,
+        unfavoritedThisSession: unfavorited,
+        entities: entities,
+      );
+      _rememberUnfavorited();
+    } catch (e, s) {
+      ErrorReporter.reportOnce(
+        e,
+        s,
+        source: 'favourites',
+        key: 'unsent',
+        context: 'reading what the server was not told of',
+      );
+    }
+  }
+
   /// Keeps on this device that [entity] is a favorite, or no longer.
   Future<void> keep(MediaEntity entity, {required bool isFav}) {
     final store = _store;
@@ -198,7 +241,14 @@ class FavoritesRepository extends Notifier<FavoritesState> {
   /// Flips the effective favorite flag for [entity] locally. Does
   /// **not** call the server — [toggleFavorite] orchestrates the
   /// full flow including the server call + rollback on failure.
-  void setFavorite(MediaEntity entity, bool isFav) {
+  ///
+  /// The answer takes it back: the item is again as it was, its date too, on
+  /// the server it was changed on, which may no longer be the one in use.
+  void Function() setFavorite(MediaEntity entity, bool isFav) {
+    final before = state;
+    final server = _server;
+    final prefs = ref.read(sharedPreferencesProvider);
+    final unfavorited = ref.read(_unfavoritedProvider);
     final nextFavoritedAt = Map<String, DateTime>.from(state.favoritedAt);
     final nextUnfav = Set<String>.from(state.unfavoritedThisSession);
     final nextEntities = Map<String, MediaEntity>.from(state.entities);
@@ -220,7 +270,50 @@ class FavoritesRepository extends Notifier<FavoritesState> {
     );
     _rememberUnfavorited();
     _persistFavoritedAt();
+
+    final id = entity.id;
+    return () {
+      final here =
+          ref.mounted && state.onDevice == before.onDevice && _server == server;
+      if (here) {
+        state = state.copyWith(
+          favoritedAt: _asBefore(state.favoritedAt, before.favoritedAt, id),
+          unfavoritedThisSession: before.unfavoritedThisSession.contains(id)
+              ? {...state.unfavoritedThisSession, id}
+              : ({...state.unfavoritedThisSession}..remove(id)),
+          entities: _asBefore(state.entities, before.entities, id),
+        );
+        _rememberUnfavorited();
+        _persistFavoritedAt();
+        return;
+      }
+      if (before.onDevice || server == null) return;
+      final since = before.favoritedAt[id];
+      prefs.setStringList(prefKeyOf(server), [
+        for (final entry
+            in prefs.getStringList(prefKeyOf(server)) ?? const <String>[])
+          if (!entry.startsWith('$id|')) entry,
+        if (since != null) _entryOf(id, since),
+      ]);
+      if (!before.unfavoritedThisSession.contains(id)) {
+        unfavorited[server] = {...?unfavorited[server]}..remove(id);
+      }
+      // The player may show its heart.
+      if (ref.mounted) ref.invalidate(favoritesOfServerProvider(server));
+    };
   }
+
+  /// [now], with what [before] had for [id].
+  static Map<String, T> _asBefore<T>(
+    Map<String, T> now,
+    Map<String, T> before,
+    String id,
+  ) => {...now}
+    ..remove(id)
+    ..addAll({id: ?before[id]});
+
+  static String _entryOf(String id, DateTime since) =>
+      '$id|${since.toIso8601String()}';
 
   /// The server says [id] is (or is not) a favorite: a change made on another
   /// device, heard live (`liveLibraryUpdatesProvider`). What this app
@@ -228,8 +321,10 @@ class FavoritesRepository extends Notifier<FavoritesState> {
   /// is dropped here, and one added elsewhere is not held "unfavorited this
   /// session". The date it was favorited here is kept while it stays a
   /// favorite.
+  ///
+  /// Not over what the server is still to be told of: the last word is here.
   void applyServerFavorite(String id, bool isFavorite) {
-    if (state.onDevice) return;
+    if (state.onDevice || _waits(id)) return;
     final inFavorites = state.favoritedAt.containsKey(id);
     final inUnfavorited = state.unfavoritedThisSession.contains(id);
     if (isFavorite && !inUnfavorited) return;
@@ -252,6 +347,11 @@ class FavoritesRepository extends Notifier<FavoritesState> {
     if (!isFavorite && inFavorites) _persistFavoritedAt();
   }
 
+  bool _waits(String id) {
+    final server = _server;
+    return server != null && ref.read(unsentHeartsProvider).waits(server, id);
+  }
+
   /// Lets go of what [service] has as a favourite no more: taken away on another
   /// device while this app was closed, or where the server says nothing of it
   /// (Plex). What was changed here meanwhile stays.
@@ -259,11 +359,17 @@ class FavoritesRepository extends Notifier<FavoritesState> {
     final before = state.favoritedAt;
     if (state.onDevice || before.isEmpty) return;
     final settled = DateTime.now().subtract(const Duration(minutes: 1));
+    final waiting = {
+      for (final id in before.keys)
+        if (_waits(id)) id,
+    };
     final there = {for (final e in await readFavourites(service)) e.id};
     if (!ref.mounted || state.onDevice) return;
     final gone = {
       for (final MapEntry(key: id, value: since) in before.entries)
         if (!there.contains(id) &&
+            !waiting.contains(id) &&
+            !_waits(id) &&
             state.favoritedAt[id] == since &&
             // The server may still be hearing of it.
             since.isBefore(settled))
@@ -288,8 +394,7 @@ class FavoritesRepository extends Notifier<FavoritesState> {
     final prefs = ref.read(sharedPreferencesProvider);
     final server = _server;
     prefs.setStringList(server == null ? _oldKey : prefKeyOf(server), [
-      for (final e in state.favoritedAt.entries)
-        '${e.key}|${e.value.toIso8601String()}',
+      for (final e in state.favoritedAt.entries) _entryOf(e.key, e.value),
     ]);
   }
 }
@@ -325,22 +430,26 @@ final favouritesFollowServerProvider = Provider<void>((ref) {
 ///   1. Updates the local repo optimistically (UI reflects instantly).
 ///   2. Calls `musicService.toggleFavorite` to persist server-side, or keeps
 ///      it on this device.
-///   3. Rolls the repo back if that throws.
+///   3. With the server out of reach it stays as it is, and the server is
+///      told later ([UnsentHeartStore]).
+///   4. Rolls the repo back if it throws otherwise.
+///
+/// Answers false when the server is still to be told.
 ///
 /// This is the **only** path to change a favorite — menu, picker
 /// sheet, detail screens all funnel through it.
-Future<void> toggleFavorite(WidgetRef ref, MediaEntity entity) =>
+Future<bool> toggleFavorite(WidgetRef ref, MediaEntity entity) =>
     _toggleFavorite(ref.read, entity);
 
 /// [toggleFavorite] for what outlives its widget: a message's "Undo".
-Future<void> toggleFavoriteIn(
+Future<bool> toggleFavoriteIn(
   ProviderContainer container,
   MediaEntity entity,
 ) => _toggleFavorite(container.read, entity);
 
 /// [toggleFavorite] on [server], which is no longer the one in use: [entity]
 /// is of [service], which still answers for it.
-Future<void> toggleFavoriteOf(
+Future<bool> toggleFavoriteOf(
   WidgetRef ref,
   MediaEntity entity, {
   required String server,
@@ -350,9 +459,10 @@ Future<void> toggleFavoriteOf(
   ref.read(favoritesOfServerProvider(server)),
   entity,
   service,
+  ref.read(unsentHeartsProvider),
 );
 
-Future<void> _toggleFavorite(
+Future<bool> _toggleFavorite(
   T Function<T>(ProviderListenable<T>) read,
   MediaEntity entity,
 ) => _toggle(
@@ -360,31 +470,72 @@ Future<void> _toggleFavorite(
   read(favoritesRepositoryProvider),
   entity,
   read(ownMusicServiceProvider),
+  read(unsentHeartsProvider),
 );
 
-Future<void> _toggle(
+Future<bool> _toggle(
   FavoritesRepository repo,
   FavoritesState now,
   MediaEntity entity,
   MusicService service,
+  UnsentHeartStore hearts,
 ) async {
+  final server = repo._server;
   final previous = now.effectiveFavorite(
     entity.id,
     serverIsFavorite: entity.isFavorite,
   );
   final next = !previous;
 
-  repo.setFavorite(entity, next);
+  final takeBack = repo.setFavorite(entity, next);
   try {
     if (now.onDevice) {
       await repo.keep(entity, isFav: next);
-    } else {
-      await service.toggleFavorite(entity.id, next);
+      return true;
     }
+    if (server == null) {
+      await service.toggleFavorite(entity.id, next);
+      return true;
+    }
+    return await hearts.inTurn(server, entity.id, () async {
+      // Away since the launch, a server has no service to tell.
+      if (service.capabilities.favourites) {
+        try {
+          await service.toggleFavorite(entity.id, next);
+        } catch (e) {
+          if (!isNetworkFailure(e)) rethrow;
+          await hearts.keep(server, entity, favourite: next);
+          return false;
+        }
+        try {
+          await hearts.told(server, entity.id);
+        } catch (e, s) {
+          // The server has it: nothing to take back.
+          ErrorReporter.reportOnce(
+            e,
+            s,
+            source: 'favourites',
+            key: 'told',
+            context: 'letting go of what the server was to be told',
+          );
+        }
+        return true;
+      }
+      await hearts.keep(server, entity, favourite: next);
+      return false;
+    });
   } catch (_) {
-    repo.setFavorite(entity, previous);
+    takeBack();
     rethrow;
   }
+}
+
+/// Whether the server in use keeps favourites, or may: one away since the launch
+/// cannot say, and is told later.
+bool canFavourite(WidgetRef ref) {
+  final service = ref.read(ownMusicServiceProvider);
+  return service.capabilities.favourites ||
+      !service.isAuthenticated && ref.read(ownServerIdProvider) != null;
 }
 
 /// Shape of the optimistic overlay applied by [applyFavoriteOverlay].

@@ -1,20 +1,23 @@
-// The server in use on its page: while its library is read again the library's
-// slice is the one bar there is, and another server chosen changes place with
-// it.
+// "Listen from": a tile for each music library, one tap to listen from
+// another, and what the page says of the server in use.
 
 import 'package:flumael/infrastructure/domain/music_server.dart';
+import 'package:flumael/infrastructure/models/media_entity.dart';
+import 'package:flumael/infrastructure/music_service_controller/known_libraries.dart';
 import 'package:flumael/infrastructure/music_service_controller/music_service_controller.dart';
 import 'package:flumael/infrastructure/music_service_controller/music_service_controller_state.dart';
 import 'package:flumael/infrastructure/music_service_controller/providers/server_ping_provider.dart';
 import 'package:flumael/infrastructure/servers/shared/indexing/indexing_state.dart';
 import 'package:flumael/l10n/app_localizations.dart';
+import 'package:flumael/shared/providers/shared_preferences_provider.dart';
 import 'package:flumael/theme/app_theme.dart';
-import 'package:flumael/views/settings/pages/servers/providers/server_settings_providers.dart';
+import 'package:flumael/views/library/providers/downloads_providers.dart';
 import 'package:flumael/views/settings/pages/servers/server_settings_page.dart';
-import 'package:flumael/views/settings/pages/servers/widgets/server_swap.dart';
+import 'package:flumael/views/settings/pages/servers/widgets/source_tile.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'server_fakes.dart';
 
@@ -32,33 +35,68 @@ const _plex = MusicServer(
 );
 
 class _Servers extends FakeServers {
-  _Servers() : super(const [_share, _plex]);
+  _Servers(this.first, {List<MusicServer> servers = const [_share, _plex]})
+    : super(servers);
 
-  MusicServiceControllerState _using(MusicServer server) =>
+  final MusicServer? first;
+
+  MusicServiceControllerState _using(MusicServer? server) =>
       MusicServiceControllerState(servers: saved, currentServer: server);
 
   @override
-  Future<MusicServiceControllerState> build() async => _using(_share);
+  Future<MusicServiceControllerState> build() async => _using(first);
 
   @override
-  Future<void> connectToServer(MusicServer server) async =>
-      state = AsyncData(_using(server));
+  Future<void> connectToServer(MusicServer server) async {
+    used.add(server.id);
+    state = AsyncData(_using(server));
+  }
+
+  @override
+  Future<void> useLibrary(MusicServer server, String libraryId) async {
+    chosen.add(libraryId);
+    used.add(server.id);
+    state = AsyncData(_using(server.copyWith(libraryId: libraryId)));
+  }
 }
 
-Future<ProviderContainer> _pump(
+class _Known extends KnownLibraries {
+  @override
+  Map<String, List<KnownLibrary>> build() => const {
+    'plex': [
+      KnownLibrary(id: '1', name: 'Records'),
+      KnownLibrary(id: '2', name: 'Vinyl'),
+    ],
+  };
+
+  @override
+  Future<void> look() async {}
+}
+
+Future<(ProviderContainer, _Servers)> _pump(
   WidgetTester tester, {
-  bool reduce = false,
+  MusicServer? active = _share,
+  List<MusicServer> servers = const [_share, _plex],
+  Set<String> away = const {},
+  int downloads = 0,
+  Size size = const Size(393, 1000),
+  double scale = 1,
 }) async {
-  tester.view.physicalSize = const Size(900, 1000);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
+  final controller = _Servers(active, servers: servers);
   final container = ProviderContainer.test(
     overrides: [
-      musicServiceControllerProvider.overrideWith(_Servers.new),
-      serverPingProvider.overrideWith((ref, _) async => true),
-      activeLibrariesProvider.overrideWith((ref) async => const []),
-      activeLibraryCountsProvider.overrideWith(
-        (ref) async => (albums: 12, artists: 7, songs: 140),
+      sharedPreferencesProvider.overrideWithValue(prefs),
+      musicServiceControllerProvider.overrideWith(() => controller),
+      knownLibrariesProvider.overrideWith(_Known.new),
+      serverPingProvider.overrideWith((ref, s) async => !away.contains(s.id)),
+      downloadedTracksProvider.overrideWith(
+        (ref) => [
+          for (var i = 0; i < downloads; i++)
+            MediaEntity(id: 's$i', name: 'Song $i', type: MediaItemType.song),
+        ],
       ),
     ],
   );
@@ -70,7 +108,9 @@ Future<ProviderContainer> _pump(
         supportedLocales: AppLocalizations.supportedLocales,
         theme: AppTheme.light,
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(disableAnimations: reduce),
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(scale)),
           child: child!,
         ),
         home: const ServerSettingsPage(),
@@ -78,15 +118,55 @@ Future<ProviderContainer> _pump(
     ),
   );
   await tester.pumpAndSettle();
-  return container;
+  return (container, controller);
 }
 
+SourceTile _tile(WidgetTester tester, String name) =>
+    tester.widget<SourceTile>(find.widgetWithText(SourceTile, name));
+
+late SharedPreferences prefs;
+
 void main() {
-  testWidgets('the library slice says how far its reading is', (tester) async {
-    final container = await _pump(tester);
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    prefs = await SharedPreferences.getInstance();
+  });
+
+  testWidgets('a tile for each library, and a tap listens from it', (
+    tester,
+  ) async {
+    final (_, controller) = await _pump(tester);
+    expect(find.text('Listen from'), findsOneWidget);
+    expect(find.byType(SourceTile), findsNWidgets(3));
+    expect(_tile(tester, 'Living room').inUse, isTrue);
+    expect(find.text('In use'), findsOneWidget);
+    final place = tester.getTopLeft(find.widgetWithText(SourceTile, 'Vinyl'));
+
+    await tester.tap(find.text('Vinyl'));
+    await tester.pumpAndSettle();
+    // Server and library in one step, and nothing changes place.
+    expect(controller.used, ['plex']);
+    expect(controller.chosen, ['2']);
+    expect(_tile(tester, 'Vinyl').inUse, isTrue);
+    expect(_tile(tester, 'Records').inUse, isFalse);
+    expect(_tile(tester, 'Living room').inUse, isFalse);
+    expect(find.text('In use'), findsOneWidget);
+    expect(tester.getTopLeft(find.widgetWithText(SourceTile, 'Vinyl')), place);
+    expect(find.text('Answering'), findsOneWidget);
+  });
+
+  testWidgets('with no library chosen the first is played', (tester) async {
+    await _pump(tester, active: _plex);
+    expect(_tile(tester, 'Records').inUse, isTrue);
+    expect(_tile(tester, 'Vinyl').inUse, isFalse);
+  });
+
+  testWidgets('the row of a folder says how far its reading is', (
+    tester,
+  ) async {
+    final (container, _) = await _pump(tester);
     final indexing = container.read(localIndexingProvider.notifier);
-    final before = tester.getSize(find.byType(ServerSettingsPage));
-    final other = tester.getTopLeft(find.text('Attic'));
+    expect(find.text('Update'), findsOneWidget);
 
     indexing.startIndexing('share');
     await tester.pumpAndSettle();
@@ -95,77 +175,91 @@ void main() {
 
     indexing.updateProgress(scanned: 1250, total: 5000);
     await tester.pumpAndSettle();
-    expect(find.text('1,250 of 5,000 songs read'), findsOneWidget);
-    // One way to stop it, and the figures stay where they are.
+    expect(find.text('1,250 of 5,000 songs'), findsOneWidget);
     expect(find.text('Stop'), findsOneWidget);
-    expect(find.text('140'), findsOneWidget);
+    expect(_tile(tester, 'Living room').read, 0.25);
     expect(find.byType(LinearProgressIndicator), findsNothing);
-    expect(tester.getTopLeft(find.text('Attic')), other);
-    expect(tester.getSize(find.byType(ServerSettingsPage)), before);
 
     indexing.finishIndexing('share');
     await tester.pumpAndSettle();
+    expect(find.text('Read today'), findsOneWidget);
     expect(find.text('Update'), findsOneWidget);
-    expect(find.textContaining('Read today'), findsOneWidget);
+    expect(_tile(tester, 'Living room').read, isNull);
   });
 
-  testWidgets('another server\'s reading does not show on this one', (
+  testWidgets("another server's reading does not show on this one", (
     tester,
   ) async {
-    final container = await _pump(tester);
+    final (container, _) = await _pump(tester);
     container.read(localIndexingProvider.notifier)
       ..startIndexing('other')
       ..updateProgress(scanned: 1, total: 2);
     await tester.pumpAndSettle();
     expect(find.text('Stop'), findsNothing);
+    expect(_tile(tester, 'Living room').read, isNull);
   });
 
-  double opacityOf(WidgetTester tester, String id) => tester
-      .widget<Opacity>(
-        find
-            .descendant(
-              of: find.byKey(ValueKey(id)).last,
-              matching: find.byType(Opacity),
-            )
-            .first,
-      )
-      .opacity;
-
-  testWidgets('the server chosen and the one in use change places', (
+  testWidgets('one in use that is away is said first, with what is left', (
     tester,
   ) async {
+    await _pump(
+      tester,
+      active: _plex,
+      away: {'plex'},
+      downloads: 148,
+      size: const Size(393, 1400),
+    );
+    expect(find.text('Attic is not answering'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
+    expect(find.text('New address'), findsOneWidget);
+    double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    expect(find.text('148 songs, always here'), findsOneWidget);
+    expect(top('Living room'), greaterThan(top('Meanwhile, listen from')));
+    expect(top('Records'), greaterThan(top('Living room')));
+    expect(find.text('In use'), findsNothing);
+    expect(find.text('Not answering'), findsNWidgets(3));
+  });
+
+  testWidgets('one alone takes the whole width', (tester) async {
+    await _pump(tester, servers: const [_share]);
+    expect(tester.getSize(find.byType(SourceTile)).width, 353);
+  });
+
+  testWidgets('no server in use: one of them is chosen', (tester) async {
+    final (_, controller) = await _pump(tester, active: null);
+    expect(find.text('No music in use. Choose one here.'), findsOneWidget);
+    await tester.tap(find.widgetWithText(SourceTile, 'Living room'));
+    await tester.pumpAndSettle();
+    expect(controller.used, ['share']);
+  });
+
+  testWidgets('"Add" asks where the music is', (tester) async {
     await _pump(tester);
-    final top = tester.getCenter(find.text('Living room')).dy;
-    final low = tester.getCenter(find.text('Attic')).dy;
-    expect(low, greaterThan(top));
-
-    await tester.tap(find.text('Use'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 16));
-    // Each is drawn on its way, and its place is empty.
-    expect(opacityOf(tester, 'plex'), 0);
-    expect(opacityOf(tester, 'share'), 0);
-    expect(find.text('Attic'), findsNWidgets(2));
-    await tester.pump(const Duration(milliseconds: 90));
-    final flying = tester.getCenter(find.text('Attic').last).dy;
-    expect(flying, inExclusiveRange(top, low));
-
+    await tester.tap(find.text('Add'));
     await tester.pumpAndSettle();
-    expect(find.text('Attic'), findsOneWidget);
-    expect(opacityOf(tester, 'plex'), 1);
-    expect(tester.getCenter(find.text('Attic')).dy, closeTo(top, 1));
-    expect(tester.getCenter(find.text('Living room')).dy, greaterThan(top));
-    expect(find.byType(ServerSwap), findsOneWidget);
+    expect(find.text('Where is your music?'), findsOneWidget);
+    expect(find.text('Jellyfin'), findsOneWidget);
   });
 
-  testWidgets('with reduced motion they are there at once', (tester) async {
-    await _pump(tester, reduce: true);
-    final top = tester.getCenter(find.text('Living room')).dy;
-    await tester.tap(find.text('Use'));
-    await tester.pump();
-    await tester.pump();
-    expect(find.text('Attic'), findsOneWidget);
-    expect(tester.getCenter(find.text('Attic')).dy, closeTo(top, 1));
-    await tester.pumpAndSettle();
-  });
+  for (final width in [340.0, 393.0, 700.0, 1100.0]) {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('$width wide, text at $scale: nothing overflows', (
+        tester,
+      ) async {
+        for (final away in [
+          <String>{},
+          {'share'},
+        ]) {
+          await _pump(
+            tester,
+            away: away,
+            downloads: 3,
+            size: Size(width, 1600),
+            scale: scale,
+          );
+          expect(tester.takeException(), isNull);
+        }
+      });
+    }
+  }
 }

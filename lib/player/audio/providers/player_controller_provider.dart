@@ -21,8 +21,10 @@ import 'package:flumael/player/audio/services/own_track_factory.dart';
 import 'package:flumael/player/audio/services/playable_track_factory.dart';
 import 'package:flumael/player/audio/services/playback_reporter.dart';
 import 'package:flumael/player/audio/services/queue_streams.dart';
+import 'package:flumael/player/audio/services/similar_music.dart';
 import 'package:flumael/player/audio/services/taskbar_integration_service.dart';
 import 'package:flumael/player/audio/services/track_details_loader.dart';
+import 'package:flumael/player/car/car_channel.dart';
 import 'package:flumael/player/models/queue_source.dart';
 import 'package:flumael/player/providers/replaced_queue.dart';
 import 'package:flumael/player/room/room_guest.dart';
@@ -61,8 +63,10 @@ class PlayerController extends _$PlayerController {
     initTaskbarIntegration(ref, this);
     initDockMenuIntegration(ref, this);
     initHomeWidget(ref, this);
+    initCar(ref, this);
     initQueueStreams(ref);
     initOfflineArt(ref);
+    initSimilarMusic(ref, _goOnWith);
     _details = initTrackDetails(ref);
 
     // The OS media session's commands that are the app's to carry out.
@@ -380,15 +384,20 @@ class PlayerController extends _$PlayerController {
     await _service.playNow(playable);
   }
 
-  /// [tracks] right after the playing one, in order: one queue build and
-  /// one queue update for a whole album, not one per track.
-  Future<void> playAllNext(List<MediaEntity> tracks, {bool own = false}) async {
+  /// [tracks] right after the playing one, or after the entry [after] of what
+  /// is to come, in order: one queue build and one queue update for a whole
+  /// album, not one per track.
+  Future<void> playAllNext(
+    List<MediaEntity> tracks, {
+    bool own = false,
+    String? after,
+  }) async {
     if (tracks.isEmpty) return;
     if (_toRoom(own)) return _sendToRoom(tracks, next: true);
     if (_refuseOwnInRoom()) return;
     final playable = await buildQueue(tracks);
     _dropSourceOfNothing();
-    await _service.playAllNext(playable);
+    await _service.playAllNext(playable, after: after);
   }
 
   /// [tracks] at the end of the queue, in order (see [playAllNext]).
@@ -402,6 +411,19 @@ class PlayerController extends _$PlayerController {
     final playable = await buildQueue(tracks);
     _dropSourceOfNothing();
     await _service.addAllToQueue(playable);
+  }
+
+  /// Similar music after the last song: not something the user put there.
+  Future<bool> _goOnWith(
+    List<MediaEntity> tracks, {
+    required bool Function() stillWanted,
+  }) async {
+    final playable = await buildQueue(tracks);
+    if (!stillWanted()) return false;
+    await _service.addAllToQueue([
+      for (final t in playable) t.copyWith(similar: true),
+    ], byHand: false);
+    return true;
   }
 
   /// "Shuffle": [tracks] in a random order, with the player's shuffle mode on,
@@ -575,6 +597,18 @@ class PlayerController extends _$PlayerController {
     }
   }
 
+  /// Pauses this device: of a room's guest nobody else's sound, whatever they
+  /// are allowed. Says whether the queue is this device's own.
+  Future<bool> pauseHere() async {
+    final g = _guest;
+    if (g == null) {
+      await _service.pause();
+      return true;
+    }
+    g.holdLocally();
+    return false;
+  }
+
   void seek(Duration position) {
     final g = _guest;
     g == null
@@ -640,14 +674,19 @@ class PlayerController extends _$PlayerController {
     if (now > playing) await removeQueueItem(now);
   }
 
-  /// Takes back what [addAllToQueue] just added: the last entry of the track
-  /// [itemId], while it is still to play. Not in a room, whose queue is the
-  /// host's.
-  Future<void> removeLastAdded(String itemId) async {
+  /// Takes back what was just added: the tracks [itemIds] where they follow
+  /// the entry [after], or each other for the last time, while they are still
+  /// to play. Not in a room, whose queue is the host's.
+  Future<void> removeAdded(List<String> itemIds, {String? after}) async {
     if (_inRoom) return;
-    final at = _service.queue.value.lastIndexWhere((t) => t.itemId == itemId);
-    if (at <= _service.snapshot.value.queueIndex) return;
-    await _service.removeQueueItem(at);
+    final queue = _service.queue.value;
+    final now = _service.snapshot.value.queueIndex;
+    for (var at = queue.length - itemIds.length; at > now && at >= 0; at--) {
+      if (after != null && (at == 0 || queue[at - 1].id != after)) continue;
+      if (itemIds.indexed.every((e) => queue[at + e.$1].itemId == e.$2)) {
+        return _service.removeQueueItem(at, count: itemIds.length);
+      }
+    }
   }
 
   /// Takes out everything after the track that is playing.

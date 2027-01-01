@@ -19,20 +19,23 @@ import 'package:flumael/player/audio/providers/player_state_providers.dart';
 import 'package:flumael/player/audio/services/playback_reporter.dart'
     show LapWatch;
 import 'package:flumael/player/friends/friend_pictures.dart';
+import 'package:flumael/player/friends/sharing_rules.dart';
 import 'package:flumael/player/room/room_guest.dart';
 import 'package:flumael/player/room/room_host.dart';
 import 'package:flumael/player/room/room_settings.dart';
+import 'package:flumael/shared/providers/permissions.dart';
 import 'package:flumael/shared/providers/shared_preferences_provider.dart';
+import 'package:flumael/shared/services/device_name.dart';
 import 'package:flumael/shared/services/error_reporter.dart';
 import 'package:flumael/shared/services/network_service.dart';
+import 'package:flumael/shared/services/permissions/permission_backend.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-part 'friends_controller.g.dart';
-
 part 'friend_requests.dart';
+part 'friends_controller.g.dart';
 part 'friends_state.dart';
 
 /// Where friends, requests and the shared histories are kept: one JSON
@@ -150,6 +153,9 @@ class FriendsController extends _$FriendsController {
   DateTime? _historySince;
   final _laps = LapWatch();
 
+  /// The listen under way, once told because the app was left.
+  FriendPlay? _told;
+
   /// How long [_historyTrack] has been heard: only playing time counts
   /// toward a listen, so a track paused for a minute after five seconds is
   /// not told to friends as played.
@@ -170,10 +176,22 @@ class FriendsController extends _$FriendsController {
     ref.onDispose(() => unawaited(_stop()));
     final settings = _readSettings();
     unawaited(_start());
+    ref.listen(permissionProvider(SystemPermission.localNetwork), (was, now) {
+      if (!now.allowed || (was ?? now).allowed || _node == null) return;
+      _away.clear();
+      unawaited(_announce().then((_) => _search()));
+      _reachAll();
+    });
     return FriendsState(settings: settings);
   }
 
+  /// Off until the rules are accepted, whatever was chosen before.
   FriendsSettings _readSettings() {
+    final s = _keptSettings();
+    return ref.read(sharingRulesProvider) ? s : s.copyWith(enabled: false);
+  }
+
+  FriendsSettings _keptSettings() {
     try {
       final raw = ref.read(sharedPreferencesProvider).getString(_settingsKey);
       if (raw == null) return const FriendsSettings();
@@ -226,7 +244,7 @@ class FriendsController extends _$FriendsController {
         ),
       );
       // The friends first: the rule is forgotten once they have it.
-      await flush();
+      await _write();
     }
     _oldJoinRule = null;
     if (ref.mounted) await _keepSettings(state.settings);
@@ -256,13 +274,17 @@ class FriendsController extends _$FriendsController {
     }
     if (gone()) return node.stop();
     _node = node;
+    state = state.copyWith(reachable: true);
+    // Before anything is said on the network, or looked for.
+    await _permissions.ask(SystemPermission.localNetwork);
+    if (gone()) return;
     final discovery = FriendDiscovery(selfId: identity.id);
     _discovery = discovery;
     // Its own field, not one of `_subs`: it goes with the discovery.
     _peopleSub = discovery.people.listen((people) {
       if (!ref.mounted) return;
       state = state.copyWith(
-        nearby: people,
+        nearby: _unblocked(people),
         discoveryAvailable: discovery.available,
       );
       // A friend just showed up on the network: reach it now.
@@ -289,14 +311,25 @@ class FriendsController extends _$FriendsController {
     _reachAll();
   }
 
+  List<NearbyPerson> _unblocked(List<NearbyPerson> people) => [
+    for (final p in people)
+      if (!state.data.isBlocked(p.id)) p,
+  ];
+
   /// The network is searched for the friends there are; for new ones, only
   /// while somebody would see them.
   @visibleForTesting
   bool get searches => _lookers > 0 || state.data.friends.isNotEmpty;
 
+  Permissions get _permissions => ref.read(permissionsProvider.notifier);
+
+  /// Nothing is said or sought before the user has answered.
+  bool get _mayUseNetwork =>
+      _permissions.of(SystemPermission.localNetwork).allowed;
+
   Future<void> _search() async {
     final d = _discovery;
-    if (d == null) return;
+    if (d == null || !_mayUseNetwork) return;
     if (!searches) return d.rest();
     await d.browse();
     if (ref.mounted && d == _discovery) {
@@ -318,7 +351,7 @@ class FriendsController extends _$FriendsController {
   Future<void> _announce() async {
     final d = _discovery;
     final node = _node;
-    if (d == null || node == null) return;
+    if (d == null || node == null || !_mayUseNetwork) return;
     if (!state.settings.discoverable) {
       // Still browsing (to find friends), just not announcing.
       await d.unannounce();
@@ -365,20 +398,27 @@ class FriendsController extends _$FriendsController {
     _discovery = null;
     _node = null;
     _forgetAsks([..._askTimers.keys]);
-    if (ref.mounted) state = state.copyWith(online: const {}, nearby: const []);
+    if (ref.mounted) {
+      state = state.copyWith(
+        reachable: false,
+        online: const {},
+        nearby: const [],
+      );
+    }
     if (node != null) _nodeStopped = node.stop();
     for (final l in links) {
       await l.close();
     }
     await people?.cancel();
-    await network?.cancel();
+    // Not waited for: `connections` ends only at the network's next change.
+    unawaited(network?.cancel().catchError((Object _) {}));
     await discovery?.stop();
     await _nodeStopped;
   }
 
   Future<void> _stop() async {
     _statusDebounce?.cancel();
-    final saved = flush();
+    final saved = _write();
     for (final s in _subs) {
       await s.cancel();
     }
@@ -390,9 +430,20 @@ class FriendsController extends _$FriendsController {
   // ── Settings ─────────────────────────────────────────────────────────
 
   Future<void> updateSettings(FriendsSettings next) async {
+    if (next.enabled && !ref.read(sharingRulesProvider)) return;
     final before = state.settings;
     if (next == before) return;
-    state = state.copyWith(settings: next);
+    if (next.privateSession != before.privateSession) {
+      // At once with the session: what plays is never seen in between.
+      state = state.copyWith(
+        settings: next,
+        privateListen: _heard.elapsed > Duration.zero,
+      );
+      _takeBack();
+    } else {
+      state = state.copyWith(settings: next);
+    }
+    if (next.enabled && !before.enabled) _beginHistory();
     await _keepSettings(next);
     if (next.enabled != before.enabled) {
       next.enabled ? await _goOnline() : await _goOffline();
@@ -412,6 +463,11 @@ class FriendsController extends _$FriendsController {
   void _onLink(FriendLink link) {
     // Offline by now: its handshake was still running.
     if (!ref.mounted || _node == null) {
+      unawaited(link.close());
+      return;
+    }
+    // Blocked: without a word, as if nobody were here.
+    if (state.data.isBlocked(link.peerId)) {
       unawaited(link.close());
       return;
     }
@@ -452,7 +508,11 @@ class FriendsController extends _$FriendsController {
 
   Map<String, dynamic>? _profile() {
     final me = ref.read(roomSettingsControllerProvider);
-    return {'n': me.displayName, 'col': me.color, 'dev': roomDeviceLabel()};
+    return {
+      'n': me.displayName,
+      'col': me.color,
+      'dev': ref.read(deviceNameProvider).kind,
+    };
   }
 
   void _promote(FriendLink link) {
@@ -490,7 +550,11 @@ class FriendsController extends _$FriendsController {
 
   void _onClosed(FriendLink link) {
     final id = link.peerId;
-    if (identical(_strangers[id], link)) _strangers.remove(id);
+    if (identical(_strangers[id], link)) {
+      _strangers.remove(id);
+      // A friend who answers and hangs up each time is tried less often too.
+      if (link.outgoing && state.data.friend(id) != null) _away.grow(id);
+    }
     if (identical(_links[id], link)) {
       _links.remove(id);
       _joinReplies.remove(id)?.complete(null);
@@ -770,7 +834,8 @@ class FriendsController extends _$FriendsController {
 
   /// Asks the device at [address] to be friends. Returns its id (to show
   /// its fingerprint), or null when nobody answered, or someone other than
-  /// [expectedId] did.
+  /// [expectedId] did. Who is blocked is not asked: see
+  /// [FriendData.isBlocked].
   Future<FriendLink?> sendRequest(
     RoomAddress address, {
     String? name,
@@ -784,7 +849,10 @@ class FriendsController extends _$FriendsController {
       unawaited(link.close());
       return null;
     }
-    if (state.data.friend(link.peerId) != null) return link;
+    if (state.data.friend(link.peerId) != null ||
+        state.data.isBlocked(link.peerId)) {
+      return link;
+    }
     link.send('friendReq', _profile());
     _save(
       state.data.copyWith(
@@ -886,6 +954,64 @@ class FriendsController extends _$FriendsController {
     _save(state.data.copyWith(ended: _endedWith(id)));
   }
 
+  /// Refuses [person] from now on, as a friend and in this device's rooms, and
+  /// ends what there is with them. Nobody is told: to them this device is out
+  /// of reach, and its rooms say no. Only who is in the room is told that they
+  /// were sent out.
+  void block(BlockedPerson person) {
+    final id = person.id;
+    if (id == _myId || state.data.isBlocked(id)) return;
+    final asked = state.data.outgoing.any((r) => r.id == id);
+    final friend = state.data.friend(id) != null;
+    // Before anything is closed: whoever comes back meanwhile finds it.
+    _save(
+      state.data.copyWith(
+        blocked: [person, ...state.data.blocked],
+        incoming: [
+          for (final r in state.data.incoming)
+            if (r.id != id) r,
+        ],
+        outgoing: [
+          for (final r in state.data.outgoing)
+            if (r.id != id) r,
+        ],
+        // Told only once they are no longer blocked.
+        ended: friend || asked ? _endedWith(id) : null,
+      ),
+    );
+    cancelJoin(id);
+    _forget(id);
+    unawaited(_strangers.remove(id)?.close());
+    state = state.copyWith(nearby: _unblocked(state.nearby));
+    unawaited(ref.read(roomSettingsControllerProvider.notifier).forget(id));
+    if (ref.read(roomHostProvider) != null) {
+      final host = ref.read(roomHostProvider.notifier);
+      host.decide(id, admit: false);
+      unawaited(host.kick(id));
+    }
+    if (ref.read(roomGuestProvider)?.host?.id == id) {
+      unawaited(ref.read(roomGuestProvider.notifier).leave());
+    }
+    unawaited(_write());
+  }
+
+  /// [id] may ask again. The friendship does not come back by itself.
+  void unblock(String id) {
+    if (!state.data.isBlocked(id)) return;
+    _save(
+      state.data.copyWith(
+        blocked: [
+          for (final p in state.data.blocked)
+            if (p.id != id) p,
+        ],
+      ),
+    );
+    if (_discovery case final d?) {
+      state = state.copyWith(nearby: _unblocked(d.current));
+    }
+    unawaited(_write());
+  }
+
   /// A yes to [id] is spent: sent away, they are asked about again.
   void forgetLetIn(String id) => _preAdmitted.remove(id);
 
@@ -937,13 +1063,18 @@ class FriendsController extends _$FriendsController {
     // write off for as long as it runs.
     _saveDebounce ??= Timer(
       const Duration(milliseconds: 500),
-      () => unawaited(flush()),
+      () => unawaited(_write()),
     );
   }
 
-  /// Writes what changed and is not on disk yet: what the timer does, and
-  /// leaving the app at once.
-  Future<void> flush() async {
+  /// Leaving the app, which may not come back: the listen under way is told,
+  /// and what is not on disk yet is written.
+  Future<void> flush() {
+    if (ref.mounted) _closeListen();
+    return _write();
+  }
+
+  Future<void> _write() async {
     _saveDebounce?.cancel();
     _saveDebounce = null;
     final data = _unsaved;
@@ -1008,10 +1139,9 @@ class FriendsController extends _$FriendsController {
     }
     _closeListen();
     _historyTrack = track;
-    _historySince = track == null ? null : DateTime.now();
+    _newListen(track == null ? null : DateTime.now());
     _laps.reset();
     if (track != null) _prepareMyCover(track);
-    _heard.reset();
     if (track != null && _player.snapshot.value.playing) {
       _heard.start();
     } else {
@@ -1025,8 +1155,7 @@ class FriendsController extends _$FriendsController {
     final lap = _laps.add(position, _historyTrack?.duration);
     if (lap == null) return;
     _closeListen();
-    _historySince = lap.next;
-    _heard.reset();
+    _newListen(lap.next);
     _statusSoon();
   }
 
@@ -1034,20 +1163,58 @@ class FriendsController extends _$FriendsController {
   @visibleForTesting
   static Duration listenAfter = const Duration(seconds: 30);
 
-  /// The one that just stopped counts as a listen after [listenAfter].
+  void _newListen(DateTime? since) {
+    _historySince = since;
+    _told = null;
+    _heard.reset();
+    final private = state.settings.privateSession;
+    if (state.privateListen != private) {
+      state = state.copyWith(privateListen: private);
+    }
+  }
+
+  /// Friends are told of what is heard from the moment they are turned on:
+  /// nothing from before, nor the part heard of what plays.
+  void _beginHistory() {
+    if (_historyTrack != null) _historySince = DateTime.now();
+    _told = null;
+    _heard.reset();
+    if (state.data.myHistory.isNotEmpty) {
+      _save(state.data.copyWith(myHistory: const []));
+    }
+  }
+
+  /// The one that just stopped counts as a listen after [listenAfter], once.
   void _closeListen() {
     final prev = _historyTrack;
     final since = _historySince;
-    if (prev != null &&
+    if (state.settings.enabled &&
+        prev != null &&
         since != null &&
         _heard.elapsed >= listenAfter &&
-        !state.settings.privateSession) {
+        !state.hidesPlaying) {
+      _historySince = null;
       _recordListen(prev, since);
     }
   }
 
+  /// A listen told halfway that then goes private.
+  void _takeBack() {
+    final told = _told;
+    if (told == null) return;
+    _told = null;
+    _save(
+      state.data.copyWith(
+        myHistory: [
+          for (final p in state.data.myHistory)
+            if (!identical(p, told)) p,
+        ],
+      ),
+    );
+  }
+
   void _recordListen(PlayableTrack t, DateTime at) {
-    final play = FriendPlay(
+    final play = _told = FriendPlay(
       title: t.title,
       artist: t.artist,
       album: t.album,
@@ -1074,6 +1241,8 @@ class FriendsController extends _$FriendsController {
   bool _sharesWith(Friend f) =>
       !state.settings.privateSession && !f.hideMyActivity;
 
+  bool _sharesPlayingWith(Friend f) => _sharesWith(f) && !state.privateListen;
+
   void _statusSoon() {
     _statusDebounce?.cancel();
     _statusDebounce = Timer(
@@ -1094,7 +1263,7 @@ class FriendsController extends _$FriendsController {
     final s = _player;
     final t = s.current.value;
     FriendNowPlaying? now;
-    if (t != null && _sharesWith(f)) {
+    if (t != null && _sharesPlayingWith(f)) {
       now = FriendNowPlaying(
         title: t.title,
         artist: t.artist,
@@ -1128,7 +1297,7 @@ class FriendsController extends _$FriendsController {
     return FriendStatus(
       name: me.displayName,
       color: me.color,
-      device: roomDeviceLabel(),
+      device: ref.read(deviceNameProvider).kind,
       nowPlaying: now,
       room: room,
       inRoom: inRoom,
@@ -1203,7 +1372,7 @@ class FriendsController extends _$FriendsController {
   Set<String> _coverKeysFor(Friend f) {
     final t = _player.current.value;
     return {
-      if (t != null && _sharesWith(f)) ?_pictures.coverKeyOf(t),
+      if (t != null && _sharesPlayingWith(f)) ?_pictures.coverKeyOf(t),
       if (_sharesWith(f))
         for (final p in trimHistory(
           state.data.myHistory,
@@ -1406,15 +1575,7 @@ class FriendsController extends _$FriendsController {
     if (node == null) return null;
     final hosts = await _hostAddresses();
     if (hosts.isEmpty) return null;
-    return Uri(
-      scheme: 'flumael',
-      host: 'friend',
-      queryParameters: {
-        'h': hosts.join(','),
-        'p': '${node.port}',
-        'i': node.identity.id,
-      },
-    ).toString();
+    return friendLinkOf(hosts, node.port, node.identity.id);
   }
 
   Future<List<String>> _hostAddresses() async {

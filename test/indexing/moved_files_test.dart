@@ -165,6 +165,90 @@ void main() {
     expect(await count(), 2);
   });
 
+  group('a disk that is away for one look', () {
+    late Directory aside;
+
+    setUp(() async {
+      aside = await Directory.systemTemp.createTemp('flumael_aside_');
+      await song('a/1.mp3', 'One');
+      await song('a/2.mp3', 'Two');
+      await index();
+    });
+    tearDown(() => aside.delete(recursive: true));
+
+    Future<void> away(String path) async {
+      await file(path).rename(p.join(aside.path, 'x.mp3'));
+      await index();
+      expect(outcome.removed, 1);
+      expect(await at(path), isNull);
+    }
+
+    Future<void> back(String path) async {
+      await file(path).parent.create(recursive: true);
+      await File(p.join(aside.path, 'x.mp3')).rename(file(path).path);
+      await index();
+    }
+
+    for (final (what, from, to) in [
+      ('where it was', 'a/1.mp3', 'a/1.mp3'),
+      ('where it had been moved', 'b/1.mp3', 'b/1.mp3'),
+      ('in another place', 'b/1.mp3', 'c/1.mp3'),
+    ]) {
+      test('gives back its songs as they were, $what', () async {
+        final one = await idAt('a/1.mp3');
+        await hold(one);
+        if (from != 'a/1.mp3') {
+          await move('a/1.mp3', from);
+          await index();
+        }
+        await away(from);
+        await back(to);
+        await expectHeld(to, one);
+        expect(await db.select(db.removedTracks).get(), isEmpty);
+        await index();
+        expect(outcome.changed, isFalse);
+      });
+    }
+
+    test('and what was played since is added', () async {
+      final one = await idAt('a/1.mp3');
+      await hold(one);
+      await away('a/1.mp3');
+      // Written, and cut short before the rest.
+      await db
+          .into(db.localTracks)
+          .insert(
+            LocalTracksCompanion.insert(
+              id: one,
+              serverId: _s,
+              filePath: file('a/1.mp3').path,
+              title: 'One',
+              playCount: const Value(2),
+            ),
+          );
+      await back('a/1.mp3');
+      expect((await at('a/1.mp3'))!.playCount, 9);
+    });
+
+    test('and another song in its place is not that one', () async {
+      final one = await idAt('a/1.mp3');
+      await hold(one);
+      await (db.update(db.localTracks)..where((t) => t.id.equals(one))).write(
+        const LocalTracksCompanion(durationMs: Value(200000)),
+      );
+      await away('a/1.mp3');
+      await File('test/fixtures/audio/id3v24.mp3').copy(file('a/1.mp3').path);
+      await index();
+      final now = (await at('a/1.mp3'))!;
+      expect(now.id, isNot(one));
+      expect(now.playCount, 0);
+
+      await back('b/1.mp3');
+      await expectHeld('b/1.mp3', one);
+      expect(await idAt('a/1.mp3'), now.id);
+    });
+  });
+
   test('of two that are the same nothing is guessed', () async {
     await song('a/1.mp3', 'One');
     await song('b/1.mp3', 'One');

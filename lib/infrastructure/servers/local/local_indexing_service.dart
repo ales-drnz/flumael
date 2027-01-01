@@ -232,11 +232,7 @@ class LocalIndexingService implements IndexingService {
       for (final track in read) {
         if (track != null) run.add(track);
       }
-      try {
-        await run.writer.flushIfFull();
-      } catch (e, s) {
-        run.errors.add(e, s, 'writing a batch');
-      }
+      await run.flushIfFull();
       processed += batch.length;
       _onProgress(
         scanned: processed,

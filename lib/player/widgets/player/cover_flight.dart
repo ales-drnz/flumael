@@ -23,6 +23,11 @@ class CoverFlight {
   /// The open player fades over the window: nothing flies.
   bool off = false;
 
+  /// How far ahead of the field the cover is on its way, most half way: a
+  /// phone's reaches both edges with it, and leaves no strip beside it. It
+  /// gains that only once the name beside it has gone under.
+  double lead = 0;
+
   /// A phone's cover may start on its way to another track, or from a swipe.
   final DeckSlide slide = DeckSlide();
 
@@ -58,6 +63,20 @@ class CoverFlight {
       spot.getTransformTo(_roots[end]),
       Offset.zero & spot.size,
     );
+  }
+
+  /// Where the open one stands.
+  Rect get open => _rectOf(CoverEnd.open);
+
+  /// Where the picture is now in the player's field. Its place goes with the
+  /// field, only its size ahead.
+  Rect get rect {
+    final e = expansion.value;
+    final from = _rectOf(CoverEnd.docked);
+    final to = open;
+    final grown = lead == 0 ? e : e * e * 1.15 / (e + 0.15);
+    return Offset.lerp(from.topLeft, to.topLeft, e)! &
+        Size.lerp(from.size, to.size, grown + lead * grown * (1 - grown))!;
   }
 
   void _changed() {
@@ -247,9 +266,7 @@ class RenderCoverSpot extends RenderProxyBox {
 class FlyingCover extends StatelessWidget {
   final CoverFlight flight;
 
-  /// The field's two places in the window, its own now, and its corners.
-  final Rect docked;
-  final Rect field;
+  /// The field's corners.
   final double corner;
 
   /// How large the picture is made: at least the larger of the two.
@@ -258,20 +275,12 @@ class FlyingCover extends StatelessWidget {
   /// A phone's: tracks go by in it as in the open one.
   final bool slides;
 
-  /// How far ahead of the field the cover is on its way, most half way: a
-  /// phone's reaches both edges with it, and leaves no strip beside it. It
-  /// gains that only once the names beside it have gone.
-  final double lead;
-
   const FlyingCover({
     super.key,
     required this.flight,
-    required this.docked,
-    required this.field,
     required this.corner,
     required this.side,
     this.slides = false,
-    this.lead = 0,
   });
 
   @override
@@ -279,11 +288,8 @@ class FlyingCover extends StatelessWidget {
     child: ExcludeSemantics(
       child: _FlightPaint(
         flight: flight,
-        docked: docked,
-        field: field,
         corner: corner,
         side: side,
-        lead: lead,
         ground: FlumaelTokens.of(context).ground,
         child: slides
             ? TrackDeck(
@@ -302,20 +308,14 @@ class FlyingCover extends StatelessWidget {
 
 class _FlightPaint extends SingleChildRenderObjectWidget {
   final CoverFlight flight;
-  final Rect docked;
-  final Rect field;
   final double corner;
   final double side;
-  final double lead;
   final Color ground;
 
   const _FlightPaint({
     required this.flight,
-    required this.docked,
-    required this.field,
     required this.corner,
     required this.side,
-    required this.lead,
     required this.ground,
     super.child,
   });
@@ -365,17 +365,7 @@ class _RenderFlight extends RenderProxyBox {
     final e = flight.expansion.value;
     final from = flight._spots[CoverEnd.docked]!;
     final to = flight._spots[CoverEnd.open]!;
-    final start = flight._rectOf(CoverEnd.docked).shift(_spec.docked.topLeft);
-    final end = flight._rectOf(CoverEnd.open);
-    // Its place goes with the field, only its size ahead.
-    final grown = _spec.lead == 0 ? e : e * e * 1.15 / (e + 0.15);
-    final rect =
-        (Offset.lerp(start.topLeft, end.topLeft, e)! - _spec.field.topLeft) &
-        Size.lerp(
-          start.size,
-          end.size,
-          grown + _spec.lead * grown * (1 - grown),
-        )!;
+    final rect = flight.rect;
     if (rect.isEmpty) return;
     // Near the field's corner it stays concentric with it.
     final radius = math.max(

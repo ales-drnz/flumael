@@ -2,16 +2,21 @@
 // and when there are none, and a synced file followed and sought in.
 
 import 'package:flumael/infrastructure/room/room_protocol.dart';
+import 'package:flumael/infrastructure/servers/shared/database/local_music_database.dart';
 import 'package:flumael/player/audio/models/playable_track.dart';
 import 'package:flumael/player/audio/models/playback_snapshot.dart';
 import 'package:flumael/player/room/room_controls.dart';
 import 'package:flumael/player/widgets/lyrics/lyric_line.dart';
+import 'package:flumael/player/widgets/lyrics/lyric_tools.dart';
 import 'package:flumael/player/widgets/lyrics/lyrics_view.dart';
 import 'package:flumael/player/widgets/lyrics/synced_lyrics_view.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../helpers/memory_database.dart';
 import '../helpers/rebuilds.dart';
 import '../player/player_harness.dart';
 
@@ -27,6 +32,7 @@ Future<PlayerHarness> _pump(
   PlaybackSnapshot snapshot = paused,
   bool reduceMotion = false,
   RoomControls controls = const RoomControls(),
+  List<Override> more = const [],
 }) async {
   final h = await pumpPlayer(
     tester,
@@ -35,7 +41,7 @@ Future<PlayerHarness> _pump(
     position: position,
     snapshot: snapshot,
     reduceMotion: reduceMotion,
-    overrides: [roomControlsProvider.overrideWithValue(controls)],
+    overrides: [roomControlsProvider.overrideWithValue(controls), ...more],
   );
   await tester.pump(const Duration(milliseconds: 700));
   return h;
@@ -75,6 +81,112 @@ void main() {
     await _pump(tester, track('1', lyrics: 'first\nsecond'));
     expect(tester.getRect(find.text('first')).top, greaterThanOrEqualTo(24));
     expect(find.text('first').hitTestable(), findsOneWidget);
+  });
+
+  group('moved', () {
+    late LocalMusicDatabase db;
+    Future<PlayerHarness> open(
+      WidgetTester tester, {
+      String id = '1',
+      bool room = false,
+      String? lyrics,
+    }) => _pump(
+      tester,
+      track(
+        id,
+        lyrics: lyrics ?? _synced,
+      ).copyWith(serverId: room ? null : 's'),
+      position: const Duration(seconds: 20),
+      more: [localMusicDatabaseProvider.overrideWithValue(db)],
+    );
+    setUp(() => db = memoryDatabase());
+
+    Future<void> card(WidgetTester tester) async {
+      await tester.tap(find.byType(SyncedLyricsView));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Move the lyrics'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the button comes with a touch and leaves after it', (
+      tester,
+    ) async {
+      await open(tester);
+      final button = find.byTooltip('Move the lyrics');
+      expect(button.hitTestable(), findsNothing);
+      await tester.tap(find.byType(SyncedLyricsView));
+      await tester.pumpAndSettle();
+      expect(button.hitTestable(), findsOneWidget);
+      await tester.pump(LyricTools.stay);
+      await tester.pumpAndSettle();
+      expect(button.hitTestable(), findsNothing);
+    });
+
+    testWidgets('later by a second, another line is sung, a press on one goes '
+        'where it is heard, and it is kept for that song', (tester) async {
+      final h = await open(tester);
+      await tester.tap(find.text('line 20'));
+      await tester.pumpAndSettle();
+      h.player.calls.clear();
+      await card(tester);
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.byTooltip('Later'));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('+1.0 s'), findsOneWidget);
+      final t = FlumaelTokens.of(tester.element(find.text('line 19')));
+      expect(_colorOf(tester, 'line 19'), t.ink);
+      expect(_colorOf(tester, 'line 20'), t.inkQuiet);
+      final row = await db.select(db.lyricShifts).getSingle();
+      expect((row.serverId, row.trackId, row.shiftMs), ('s', '1', 1000));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      h.player.calls.clear();
+      await tester.tap(find.text('line 22'));
+      await tester.pumpAndSettle();
+      expect(h.player.calls.first, 'seek 23');
+
+      await tester.pumpWidget(const SizedBox());
+      await open(tester);
+      await tester.pumpAndSettle();
+      expect(_colorOf(tester, 'line 19'), t.ink);
+      await card(tester);
+      await tester.tap(find.text('Reset'));
+      await tester.pumpAndSettle();
+      expect(find.text('0 s'), findsOneWidget);
+      expect(await db.select(db.lyricShifts).get(), isEmpty);
+    });
+
+    testWidgets('not where it could not be kept', (tester) async {
+      await open(tester, room: true);
+      expect(find.byType(LyricTools), findsNothing);
+      await open(tester, lyrics: 'one\ntwo');
+      expect(find.byType(LyricTools), findsNothing);
+    });
+
+    testWidgets('a text with a translation has its choice there', (
+      tester,
+    ) async {
+      await open(tester);
+      await card(tester);
+      expect(find.text('Translation'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await open(
+        tester,
+        id: '2',
+        lyrics: [
+          for (var i = 0; i < 30; i++)
+            for (final words in ['riga $i', 'line $i'])
+              '[00:${'$i'.padLeft(2, '0')}.00]$words',
+        ].join('\n'),
+      );
+      await card(tester);
+      expect(find.text('riga 20'), findsOneWidget);
+      await tester.tap(find.text('Hidden'));
+      await tester.pumpAndSettle();
+    });
   });
 
   group('a synced file', () {

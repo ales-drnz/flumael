@@ -9,13 +9,15 @@ import 'package:flumael/infrastructure/music_service_controller/music_service_co
 import 'package:flumael/infrastructure/music_service_controller/providers/music_service_provider.dart';
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/navigation/open_page.dart';
+import 'package:flumael/navigation/settings_pages.dart';
 import 'package:flumael/player/audio/providers/player_state_providers.dart';
 import 'package:flumael/player/providers/playback_settings_provider.dart';
-import 'package:flumael/player/providers/player_collapse_provider.dart';
 import 'package:flumael/player/providers/player_view_requests.dart';
 import 'package:flumael/player/room/room_library.dart';
+import 'package:flumael/player/widgets/player/playing_choices.dart';
 import 'package:flumael/shared/services/error_reporter.dart';
 import 'package:flumael/shared/utils/playback_labels.dart';
+import 'package:flumael/shared/widgets/app_menu/app_menu.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_sheet.dart';
 import 'package:flumael/shared/widgets/flumael/on_edge.dart';
@@ -27,12 +29,11 @@ import 'package:flumael/shared/widgets/image/common_image.dart';
 import 'package:flumael/shared/widgets/library/loading.dart';
 import 'package:flumael/shared/widgets/rows/list_segments.dart';
 import 'package:flumael/shared/widgets/rows/setting_row.dart';
-import 'package:flumael/shared/widgets/track_info/conversion_info_dialog.dart';
+import 'package:flumael/shared/widgets/track_info/conversion_sheet.dart';
 import 'package:flumael/shared/widgets/track_info/conversion_status.dart';
 import 'package:flumael/shared/widgets/track_info/track_info_data.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -66,11 +67,9 @@ Future<void> showTrackInfo(
       knownDownloaded: downloaded,
       hostLibrary: hostLibrary,
       inSheet: true,
-      onOpenEntity: opener == null
+      onOpenPage: opener == null
           ? null
-          : (entity) {
-              final page = detailPageFor(entity);
-              if (page == null) return;
+          : (page) {
               Navigator.of(sheetContext).pop();
               opener(page);
             },
@@ -104,10 +103,10 @@ class TrackInfoView extends ConsumerStatefulWidget {
   /// the tags the entity carries are all there is.
   final bool hostLibrary;
 
-  /// Opens the artist's or the album's page from a link. Null in a sheet
-  /// with no shell to open it in (the names are then plain text); the
-  /// player's page opens through `openEntity`.
-  final void Function(MediaEntity entity)? onOpenEntity;
+  /// Opens the page a row leads to. Null in a sheet with no shell to open it
+  /// in (the names are then plain text); the player's page opens through
+  /// `openPage`.
+  final ValueChanged<Widget>? onOpenPage;
 
   const TrackInfoView({
     super.key,
@@ -115,7 +114,7 @@ class TrackInfoView extends ConsumerStatefulWidget {
     this.knownDownloaded = false,
     this.inSheet = false,
     this.hostLibrary = false,
-    this.onOpenEntity,
+    this.onOpenPage,
   }) : followPlayer = false,
        onClose = null;
 
@@ -128,7 +127,7 @@ class TrackInfoView extends ConsumerStatefulWidget {
       knownDownloaded = false,
       inSheet = false,
       hostLibrary = false,
-      onOpenEntity = null;
+      onOpenPage = null;
 
   /// The narrowest a group's column may be before the groups stack (at
   /// text scale 1; it grows with the scale up to 1.3×). A label and a value
@@ -188,14 +187,8 @@ class _TrackInfoViewState extends ConsumerState<TrackInfoView> {
     );
   }
 
-  void _open(String route, {String? section}) {
-    if (widget.inSheet) Navigator.of(context).pop();
-    ref.read(playerCollapseProvider).collapse();
-    context.goNamed(
-      route,
-      queryParameters: section == null ? const {} : {'section': section},
-    );
-  }
+  void _open(Widget page) =>
+      widget.inSheet ? widget.onOpenPage?.call(page) : openPage(context, page);
 
   @override
   Widget build(BuildContext context) {
@@ -249,7 +242,11 @@ class _TrackInfoViewState extends ConsumerState<TrackInfoView> {
     final open = !opens || dummy
         ? null
         : widget.inSheet
-        ? widget.onOpenEntity
+        ? widget.onOpenPage == null
+              ? null
+              : (MediaEntity e) {
+                  if (detailPageFor(e) case final page?) _open(page);
+                }
         : (MediaEntity e) => openEntity(context, e);
 
     return LayoutBuilder(
@@ -295,7 +292,8 @@ class _TrackInfoViewState extends ConsumerState<TrackInfoView> {
                         icon: AppIcons.help,
                         size: FlumaelTokens.controlS,
                         tooltip: l10n.trackInfoAboutConversions,
-                        onTap: () => showConversionInfoDialog(context),
+                        onTap: () =>
+                            showConversions(context, data, open: _open),
                       )
                     : null,
                 child: RowGroup(
@@ -348,7 +346,7 @@ class _TrackInfoViewState extends ConsumerState<TrackInfoView> {
                 ],
               )
             else
-              _stack([file, ?playback, rest]),
+              _stack([?playback, file, rest]),
           ],
         );
         if (dummy) {
@@ -530,24 +528,30 @@ class _TrackInfoViewState extends ConsumerState<TrackInfoView> {
           label: l10n.trackInfoVerdictServer,
           value: _join([d.transcodeCodec, d.transcodeBitrate]),
           note: _limit(l10n, d),
-          onTap: () => _open('settings_playback', section: 'transcoding'),
+          onTap: () => _open(playbackSettings(section: 'transcoding')),
         ),
-      _SpecRow(
-        label: l10n.trackInfoEffects,
-        value: dummy
-            ? null
-            : effects.isEmpty
-            ? l10n.trackInfoNoEffects
-            : [
-                for (final e in effects)
-                  '${_keep(effectName(e))} ${_keep(effectValue(e))}'.trim(),
-              ].join(_separator),
-        onTap: dummy
-            ? null
-            : () => _open(
-                'settings_audio_effects',
+      MenuDrop(
+        menuBuilder: (_) => [
+          SituationChoices(
+            onAll: () => _open(
+              soundSettings(
                 section: effects.length == 1 ? effects.single.section : null,
               ),
+            ),
+          ),
+        ],
+        builder: (context, toggle) => _SpecRow(
+          label: l10n.trackInfoEffects,
+          value: dummy
+              ? null
+              : effects.isEmpty
+              ? l10n.trackInfoNoEffects
+              : [
+                  for (final e in effects)
+                    '${_keep(effectName(e))} ${_keep(effectValue(e))}'.trim(),
+                ].join(_separator),
+          onTap: dummy ? null : toggle,
+        ),
       ),
       _SpecRow(
         label: l10n.trackInfoOutput,
@@ -563,7 +567,7 @@ class _TrackInfoViewState extends ConsumerState<TrackInfoView> {
               ].join('\n'),
         noteWaits: verdict == null,
         failed: refused,
-        onTap: dummy ? null : () => _open('settings_advanced'),
+        onTap: dummy ? null : () => _open(outputSettings()),
       ),
     ];
   }

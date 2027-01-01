@@ -201,6 +201,56 @@ class FriendRequest {
   }
 }
 
+/// Somebody this device refuses, as they were when they were blocked. The
+/// [id] is the device's, the same for a friend, a request and a room's guest.
+@immutable
+class BlockedPerson {
+  final String id;
+  final String name;
+  final int color;
+  final String device;
+  final int atMs;
+
+  const BlockedPerson({
+    required this.id,
+    required this.name,
+    required this.color,
+    required this.device,
+    required this.atMs,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'n': name,
+    'col': color,
+    'dev': device,
+    'at': atMs,
+  };
+
+  static BlockedPerson? fromJson(Object? j) {
+    if (j is! Map || j['id'] is! String) return null;
+    return BlockedPerson(
+      id: j['id'] as String,
+      name: j['n'] is String ? j['n'] as String : '',
+      color: (wireInt(j['col']) ?? 0) % roomAvatarPaletteSize,
+      device: j['dev'] is String ? j['dev'] as String : '',
+      atMs: wireInt(j['at']) ?? 0,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is BlockedPerson &&
+      other.id == id &&
+      other.name == name &&
+      other.color == color &&
+      other.device == device &&
+      other.atMs == atMs;
+
+  @override
+  int get hashCode => Object.hash(id, name, color, device, atMs);
+}
+
 /// Everything the friends feature keeps on disk.
 @immutable
 class FriendData {
@@ -216,6 +266,9 @@ class FriendData {
   /// The most of them remembered.
   static const int maxEnded = 64;
 
+  /// Those this device refuses, newest first: as friends, and in its rooms.
+  final List<BlockedPerson> blocked;
+
   /// This device's own shareable history, newest first.
   final List<FriendPlay> myHistory;
 
@@ -228,6 +281,7 @@ class FriendData {
     this.incoming = const [],
     this.outgoing = const [],
     this.ended = const [],
+    this.blocked = const [],
     this.myHistory = const [],
     this.myAvatarKey,
   });
@@ -237,6 +291,7 @@ class FriendData {
     List<FriendRequest>? incoming,
     List<FriendRequest>? outgoing,
     List<String>? ended,
+    List<BlockedPerson>? blocked,
     List<FriendPlay>? myHistory,
     String? myAvatarKey,
     bool clearMyAvatar = false,
@@ -245,6 +300,7 @@ class FriendData {
     incoming: incoming ?? this.incoming,
     outgoing: outgoing ?? this.outgoing,
     ended: ended ?? this.ended,
+    blocked: blocked ?? this.blocked,
     myHistory: myHistory ?? this.myHistory,
     myAvatarKey: clearMyAvatar ? null : (myAvatarKey ?? this.myAvatarKey),
   );
@@ -256,12 +312,15 @@ class FriendData {
     return null;
   }
 
+  bool isBlocked(String id) => blocked.any((p) => p.id == id);
+
   Map<String, dynamic> toJson() => {
     'v': 1,
     'friends': [for (final f in friends) f.toJson()],
     'in': [for (final r in incoming) r.toJson()],
     'out': [for (final r in outgoing) r.toJson()],
     if (ended.isNotEmpty) 'ended': ended,
+    if (blocked.isNotEmpty) 'blocked': [for (final p in blocked) p.toJson()],
     'mine': [for (final p in myHistory) p.toJson()],
     'myav': ?myAvatarKey,
   };
@@ -281,6 +340,10 @@ class FriendData {
     ended: [
       for (final id in (j['ended'] as List? ?? const []))
         if (id is String) id,
+    ],
+    blocked: [
+      for (final p in (j['blocked'] as List? ?? const []))
+        ?BlockedPerson.fromJson(p),
     ],
     myHistory: [
       for (final p in (j['mine'] as List? ?? const [])) ?FriendPlay.fromJson(p),

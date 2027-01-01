@@ -42,6 +42,8 @@ class _Shell {
       onShortcuts: () => log.add('shortcuts'),
       onPane: (by) => log.add('pane $by'),
       onRefresh: () => log.add('refresh'),
+      onSettings: () => log.add('settings'),
+      onSection: (s) => log.add(s.name),
       child: Navigator(
         key: nav,
         onGenerateRoute: (_) =>
@@ -271,6 +273,29 @@ void main() {
         LogicalKeyboardKey.controlLeft,
       ),
     ]) {
+      testWidgets('the settings and the sections, from a field and the player '
+          'too, on ${platform.name}', (tester) async {
+        final shell = _Shell();
+        await tester.pumpWidget(shell.build());
+        await shell.pushPage(tester, withField: true);
+        await tester.tap(find.byKey(const Key('field')));
+        await tester.pump();
+        shell.playerOpen = true;
+        await tester.sendKeyDownEvent(main);
+        for (final key in [
+          LogicalKeyboardKey.comma,
+          LogicalKeyboardKey.digit1,
+          LogicalKeyboardKey.digit4,
+          LogicalKeyboardKey.keyF,
+        ]) {
+          await tester.sendKeyEvent(key);
+        }
+        await tester.sendKeyUpEvent(main);
+        expect(shell.log, ['settings', 'home', 'friends', 'search:null']);
+        await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+        expect(shell.log, hasLength(4));
+      }, variant: TargetPlatformVariant.only(platform));
+
       testWidgets('the parts of the window, and the page read again, on '
           '${platform.name}', (tester) async {
         final shell = _Shell();

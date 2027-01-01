@@ -4,4 +4,9 @@ abstract final class ProjectLinks {
   static const String changelog = '$code/blob/main/CHANGELOG.md';
   static const String guide = '$code/blob/main/doc/guide.md';
   static const String issues = '$code/issues';
+
+  /// The privacy policy, in the language of the app.
+  static String privacy(String languageCode) => languageCode == 'it'
+      ? '$code/blob/main/PRIVACY.it.md'
+      : '$code/blob/main/PRIVACY.md';
 }

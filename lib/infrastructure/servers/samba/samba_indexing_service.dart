@@ -174,6 +174,8 @@ class SambaIndexingService implements IndexingService {
     _cancel = Smb2CancelToken();
     _unlisted.clear();
     _walkError = null;
+    _dropped.clear();
+    _inARow = 0;
     _images = FolderImages();
     _fileSizes.clear();
     _fileModDates.clear();
@@ -186,8 +188,6 @@ class SambaIndexingService implements IndexingService {
       firstTime: _firstTime,
     );
     var complete = false;
-
-    var failed = false;
 
     IndexedShare? share;
     try {
@@ -208,13 +208,13 @@ class SambaIndexingService implements IndexingService {
           ))
             path,
       ];
-      failed = _unlisted.contains(_rootPath);
+      run.failed = _unlisted.contains(_rootPath);
 
-      if (!_cancelled && !failed) {
+      if (!_cancelled && !run.failed) {
         run.walked(unlisted: _unlisted);
         if (quiet && run.hasNews) _onFound?.call();
         await _readAll(run, share, toRead);
-        if (!_cancelled) {
+        if (!_cancelled && !_gaveUp) {
           final from = share;
           await run.readPlaylists(
             (path) => from.open(
@@ -226,10 +226,11 @@ class SambaIndexingService implements IndexingService {
         }
       }
 
-      complete = !_cancelled && !failed;
+      if (_gaveUp) run.failed = true;
+      complete = !_cancelled && !run.failed;
       await share.close();
     } catch (e, s) {
-      failed = !complete;
+      if (!complete) run.failed = true;
       // A cancelled run ends here too, and that is no failure. Nor is a share
       // that is away, when nobody asked for it.
       if (!_cancelled && !(quiet && _isAway(e))) {
@@ -246,14 +247,14 @@ class SambaIndexingService implements IndexingService {
     // deletes the tracks of missing files only after a complete walk.
     final outcome = await run.finish(
       complete: complete,
-      follow: !_cancelled && !failed,
+      follow: !_cancelled && !run.failed,
       imagesOf: _imagesOf,
     );
     _running = false;
     // A cancel already told the notifier (DbMusicService.cancelIndexing);
     // reporting "done" would stamp a partial run as the last full one.
     if (!_cancelled) {
-      _onDone(failed ? const IndexingOutcome(failed: true) : outcome);
+      _onDone(outcome);
     }
   }
 
@@ -279,6 +280,8 @@ class SambaIndexingService implements IndexingService {
   ///
   /// Sliding window of 4 keeps all pool workers saturated — a new file
   /// starts as soon as any worker finishes, no waiting for the slowest.
+  ///
+  /// It ends early when the share is away ([_gaveUp]).
   Future<void> _readAll(
     IndexingRun run,
     IndexedShare share,
@@ -290,16 +293,16 @@ class SambaIndexingService implements IndexingService {
     Completer<void> gate = Completer<void>();
 
     for (final path in paths) {
-      if (_cancelled) break;
       while (active >= 4) {
         gate = Completer<void>();
         await gate.future;
       }
+      if (_cancelled || _gaveUp) break;
       active++;
       unawaited(
         _processFile(run, share, path)
-            .then((track) {
-              if (track != null) run.add(track);
+            .then((read) {
+              if (read != null) _take(run, read);
               completed++;
               _onProgress(
                 scanned: completed,
@@ -312,20 +315,34 @@ class SambaIndexingService implements IndexingService {
               if (!gate.isCompleted) gate.complete();
             }),
       );
-      await _flushIfFull(run);
+      await run.flushIfFull();
     }
     // Drain remaining in-flight work.
     while (active > 0) {
       gate = Completer<void>();
       await gate.future;
     }
+    if (!_cancelled && !_gaveUp) _dropped.forEach(run.add);
   }
 
-  Future<void> _flushIfFull(IndexingRun run) async {
-    try {
-      await run.writer.flushIfFull();
-    } catch (e, s) {
-      run.errors.add(e, s, 'writing a batch');
+  /// Files the network did not give, known by name alone: written at the end,
+  /// if the share is still there.
+  final List<IndexedTrack> _dropped = [];
+  int _inARow = 0;
+
+  /// Two for each worker: one line that drops takes four files along.
+  static const _mostDropped = 8;
+
+  bool get _gaveUp => _inARow >= _mostDropped;
+
+  void _take(IndexingRun run, ({IndexedTrack track, bool dropped}) read) {
+    if (_gaveUp) return;
+    if (read.dropped) {
+      _inARow++;
+      _dropped.add(read.track);
+    } else {
+      _inARow = 0;
+      run.add(read.track);
     }
   }
 
@@ -430,7 +447,8 @@ class SambaIndexingService implements IndexingService {
   static String _parentOf(String path) =>
       path.contains('/') ? path.substring(0, path.lastIndexOf('/')) : '';
 
-  Future<IndexedTrack?> _processFile(
+  /// Whether the network `dropped` it, too.
+  Future<({IndexedTrack track, bool dropped})?> _processFile(
     IndexingRun run,
     IndexedShare share,
     String relativePath,
@@ -441,6 +459,7 @@ class SambaIndexingService implements IndexingService {
       var meta = const AudioMetadata();
       String? fingerprint;
       var unread = false;
+      var dropped = false;
       try {
         final found = await share.open(
           relativePath,
@@ -461,6 +480,7 @@ class SambaIndexingService implements IndexingService {
         // Unreadable tags: the file still indexes by its name and folders. A
         // file the share did not give is asked for again by the next run.
         unread = e is Smb2Exception;
+        dropped = _isAway(e);
         // Gone since the walk: said by the next one.
         if (e is Smb2Exception && e.isNotFound) return null;
         if (!_cancelled) run.errors.add(e, s, relativePath);
@@ -469,7 +489,7 @@ class SambaIndexingService implements IndexingService {
       // would not be read again until it changes.
       if (_cancelled) return null;
 
-      return IndexedTrack.of(
+      final track = IndexedTrack.of(
         serverId: _serverId,
         filePath: relativePath,
         folders: _foldersOf(relativePath),
@@ -480,6 +500,7 @@ class SambaIndexingService implements IndexingService {
         fileModifiedAt: _fileModDates[relativePath],
         unread: unread,
       );
+      return (track: track, dropped: dropped);
     } catch (e, s) {
       run.errors.add(e, s, relativePath);
       return null;

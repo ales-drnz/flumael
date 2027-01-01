@@ -118,6 +118,7 @@ void main() {
   late RoomIdentity hostId;
   late _Door door;
   late _Store store;
+  late Set<String> blocked;
   late RoomServer server;
   final hostPicture = picture(1);
   final hostKey = friendImageKeyOfBytes(hostPicture);
@@ -126,6 +127,7 @@ void main() {
     hostId = await RoomIdentity.ephemeral();
     door = _Door();
     store = _Store()..files[hostKey] = hostPicture;
+    blocked = {};
     server = RoomServer(
       identity: hostId,
       delegate: door,
@@ -141,6 +143,7 @@ void main() {
       code: 'K7Q2M9',
       readAvatar: store.read,
       keepAvatar: store.keep,
+      isBlocked: blocked.contains,
       avatarTimeout: const Duration(milliseconds: 500),
     );
     await server.start(port: 0);
@@ -432,8 +435,17 @@ void main() {
     });
     tearDown(() => back.close());
 
-    test('a ban holds', () async {
-      await server.kick(id.id, ban: true);
+    test('blocked, it is told no like anybody', () async {
+      blocked.add(id.id);
+      final knock = await _RawGuest.join(server.port, id);
+      addTearDown(knock.close);
+      await _until(() => knock.seen.contains('reject'));
+      expect(knock.seen, ['pending', 'reject']);
+    });
+
+    test('blocked meanwhile, it stays out', () async {
+      blocked.add(id.id);
+      await server.kick(id.id);
       await _until(() => back.seen.contains('reject'));
       expect(back.seen, isNot(contains('welcome')));
       expect(server.guests, isEmpty);

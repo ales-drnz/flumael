@@ -1,9 +1,11 @@
 import 'dart:io';
 
 import 'package:flumael/infrastructure/domain/music_server.dart';
+import 'package:flumael/infrastructure/servers/local/folder_bookmarks.dart';
 import 'package:flumael/infrastructure/servers/samba/samba_indexing_service.dart';
 import 'package:flumael/infrastructure/servers/samba/samba_path.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -14,7 +16,9 @@ Future<bool> serverPing(Ref ref, MusicServer server) async {
   debugPrint('PingProvider: Pinging server ${server.name} at ${server.url}');
 
   if (server.type == 'local') {
-    return Directory(server.url).existsSync();
+    return Directory(server.url).existsSync() ||
+        // Moved or renamed: its bookmark still finds it.
+        await FolderBookmarks.resolveBookmark(server.id) != null;
   }
 
   if (server.type == 'samba') {
@@ -35,6 +39,15 @@ Future<bool> serverPing(Ref ref, MusicServer server) async {
   ]);
   return answers.contains(true);
 }
+
+/// Whether the folder of [server] is there and has to be chosen again, which
+/// is no server away. Asked again with the ping.
+final folderToChooseProvider = FutureProvider.autoDispose
+    .family<bool, MusicServer>((ref, server) async {
+      if (server.type != 'local') return false;
+      await ref.watch(serverPingProvider(server).future);
+      return FolderBookmarks.needsChoosing(server.id, server.url);
+    });
 
 Future<bool> _answers(String url, {required String type}) async {
   // Any HTTP answer, even an error status, means the server is up (a

@@ -15,8 +15,13 @@ import 'package:material_ui/material_ui.dart';
 /// The main switch, the system's permission while it is missing, and a switch
 /// for each [NotificationGroup].
 abstract final class NotificationsSettings {
-  /// Its one section, last in Settings → Sharing. Watches through [ref].
-  static List<Widget> parts(BuildContext context, WidgetRef ref) {
+  /// Its one section, last in Settings → Sharing, or all of its own page on a
+  /// phone, which has its [title] already. Watches through [ref].
+  static List<Widget> parts(
+    BuildContext context,
+    WidgetRef ref, {
+    bool title = true,
+  }) {
     final l10n = AppLocalizations.of(context);
     final s = ref.watch(appNotificationsProvider);
     final n = ref.read(appNotificationsProvider.notifier);
@@ -36,7 +41,7 @@ abstract final class NotificationsSettings {
 
     return [
       SettingsSection(
-        title: l10n.settingsTabNotifications,
+        title: title ? l10n.settingsTabNotifications : null,
         rows: [
           SwitchRow(
             leading: const IconMark(AppIcons.notifications),
@@ -71,10 +76,12 @@ abstract final class NotificationsSettings {
                     ),
                   ),
                   FlumaelButton(
-                    label: l10n.notifyPermissionAsk,
+                    label: s.asked
+                        ? l10n.permissionOpenSettings
+                        : l10n.permissionGive,
                     style: FlumaelButtonStyle.soft,
                     size: ControlSize.s,
-                    onTap: n.requestPermission,
+                    onTap: n.allow,
                   ),
                 ],
               ),
@@ -99,4 +106,15 @@ abstract final class NotificationsSettings {
       ),
     ];
   }
+}
+
+/// Settings → Notifications, a page of its own only on a phone.
+class NotificationsPage extends ConsumerWidget {
+  const NotificationsPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => SettingsPage(
+    title: AppLocalizations.of(context).settingsTabNotifications,
+    sections: NotificationsSettings.parts(context, ref, title: false),
+  );
 }

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flumael/shared/widgets/flumael/dock_ride.dart';
 import 'package:flumael/shared/widgets/flumael/page_inset.dart';
 import 'package:flumael/shared/widgets/flumael/page_scroll.dart';
 import 'package:flumael/shared/widgets/flumael/pressable.dart';
@@ -10,8 +11,9 @@ import 'package:flumael/theme/flumael_shape.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The names of a page's sections: a row of pills, the one shown filled.
-/// Scrolls sideways where they do not fit, and brings the chosen one into
+/// The names of a page's sections, and the pill that slides under the one
+/// shown. They close up to be all in sight; where they do not fit even so the
+/// row scrolls sideways, a name cut at its end, and brings the chosen one into
 /// view.
 class SectionTabs extends StatefulWidget {
   final List<String> labels;
@@ -79,22 +81,11 @@ class _SectionTabsState extends State<SectionTabs> {
   Widget _tiles(List<IconData> icons) => LayoutBuilder(
     builder: (context, c) {
       final inset = PageInset.of(context);
-      double wordWidth(String label) {
-        final painter = TextPainter(
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-          text: TextSpan(text: label, style: _Tile.word(chosen: true)),
-        )..layout();
-        final width = painter.width;
-        painter.dispose();
-        return width;
-      }
-
       final widths = [
         for (final label in widget.labels)
           math.max(
             _tileLeast,
-            wordWidth(label).ceilToDouble() + 2 * _Tile.side,
+            _widthOf(context, label, _Tile.word(chosen: true)) + 2 * _Tile.side,
           ),
       ];
       final n = widths.length;
@@ -127,50 +118,111 @@ class _SectionTabsState extends State<SectionTabs> {
     },
   );
 
+  /// Beside a name: as much as there is room for.
+  static const double _most = 16;
+  static const double _least = 4;
+  static const double _gap = 4;
+
+  /// How much stands beside each of [names], and between two, in a page [room]
+  /// wide between its edges and [inset] more to the window's.
+  static ({double side, double gap}) _air(
+    List<double> names,
+    double room,
+    double inset,
+  ) {
+    final n = names.length;
+    final left = room - names.fold(0.0, (sum, w) => sum + w);
+    final side = math.min(_most, left / (2 * n));
+    if (side >= _least) {
+      final over = n < 2 ? 0.0 : (left - 2 * n * side) / (n - 1);
+      return (side: side, gap: math.min(_gap, over));
+    }
+    // Not all of them fit: the last in sight is cut well inside its name, or
+    // the row would look whole.
+    for (var side = _most; side >= 10; side--) {
+      var x = 0.0;
+      for (final name in names) {
+        final seen = (room + inset - x - side) / name;
+        if (seen > 0.25 && seen < 0.75) return (side: side, gap: _gap);
+        x += name + 2 * side + _gap;
+      }
+    }
+    return (side: _most, gap: _gap);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final t = FlumaelTokens.of(context);
     if (widget.icons case final icons?) return _tiles(icons);
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: EdgeInsets.symmetric(horizontal: PageInset.of(context)),
-      child: Row(
-        children: [
-          for (final (i, label) in widget.labels.indexed) ...[
-            if (i > 0) const SizedBox(width: 4),
-            Pressable(
-              key: _keys[i],
-              onTap: () => widget.onSelected(i),
-              selected: i == widget.selected,
-              shape: const ControlShape.pill(),
-              pressedShape: const ControlShape.rounded(FlumaelShape.s),
-              fill: i == widget.selected
-                  ? t.secondaryContainer
-                  : Colors.transparent,
-              overlayColor: t.ink,
-              child: Container(
-                constraints: const BoxConstraints(
-                  minHeight: FlumaelTokens.controlM,
-                ),
-                alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  style: FlumaelTokens.titleM(
-                    color: i == widget.selected
-                        ? t.onSecondaryContainer
-                        : t.onSurfaceVariant,
-                  ),
-                ),
+    final t = FlumaelTokens.of(context);
+    final inset = PageInset.of(context);
+    final style = FlumaelTokens.titleM();
+    final names = [
+      for (final label in widget.labels) _widthOf(context, label, style),
+    ];
+    final tall = math.max(
+      FlumaelTokens.controlM,
+      MediaQuery.textScalerOf(context).scale(style.fontSize! * style.height!) +
+          8,
+    );
+    return LayoutBuilder(
+      builder: (context, c) {
+        final (:side, :gap) = _air(names, c.maxWidth - 2 * inset, inset);
+        var x = 0.0;
+        final places = <DockRoom>[];
+        for (final name in names) {
+          places.add((start: x, width: name + 2 * side));
+          x += name + 2 * side + gap;
+        }
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.symmetric(horizontal: inset),
+          child: DockTrack(
+            selected: widget.selected,
+            laid: (_, _) => places,
+            thickness: tall,
+            across: tall,
+            color: t.secondaryContainer,
+            builder: (context, track) => SizedBox(
+              width: x - gap,
+              height: tall,
+              child: Stack(
+                children: [
+                  ...track.pill(),
+                  for (final (i, label) in widget.labels.indexed)
+                    track.place(
+                      i,
+                      key: _keys[i],
+                      reach: names[i] / 2,
+                      Pressable(
+                        onTap: () => widget.onSelected(i),
+                        selected: i == widget.selected,
+                        shape: const ControlShape.pill(),
+                        overlayColor: t.ink,
+                        child: DockGlyph(
+                          on: t.onSecondaryContainer,
+                          off: t.onSurfaceVariant,
+                          glyph: (ink) => Text(
+                            label,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: FlumaelTokens.titleM(color: ink),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
-          ],
-        ],
-      ),
+          ),
+        );
+      },
     );
   }
 }
+
+/// How wide [word] is on one line.
+double _widthOf(BuildContext context, String word, TextStyle style) =>
+    TitleText.widthOf(context, word, style).ceilToDouble();
 
 /// A section as a tile: its icon over its word.
 class _Tile extends StatelessWidget {

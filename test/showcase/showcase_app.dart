@@ -17,6 +17,7 @@ import 'package:flumael/infrastructure/storage/cache_controller.dart';
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/navigation/router.dart';
 import 'package:flumael/player/friends/friends_controller.dart';
+import 'package:flumael/player/friends/sharing_rules.dart';
 import 'package:flumael/player/room/room_host.dart';
 import 'package:flumael/player/widgets/album_tint_scope.dart';
 import 'package:flumael/player/widgets/player/open_player.dart';
@@ -185,6 +186,7 @@ Future<ShowcaseApp> pumpShowcaseApp(
     'room_settings': '{"name":"$me"}',
     'room_avatar_color': 4,
     WelcomeGate.prefKey: firstRun == null,
+    SharingRules.prefKey: true,
   });
   final prefs = await SharedPreferences.getInstance();
   final container = ProviderContainer(

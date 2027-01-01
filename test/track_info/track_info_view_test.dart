@@ -20,6 +20,7 @@ import 'package:flumael/player/audio/providers/player_state_providers.dart';
 import 'package:flumael/player/providers/player_view_requests.dart';
 import 'package:flumael/shared/providers/shared_preferences_provider.dart';
 import 'package:flumael/shared/utils/playback_labels.dart';
+import 'package:flumael/shared/widgets/flumael/flumael_sheet.dart';
 import 'package:flumael/shared/widgets/rows/setting_row.dart';
 import 'package:flumael/shared/widgets/track_info/track_info_view.dart';
 import 'package:flumael/theme/app_theme.dart';
@@ -433,20 +434,46 @@ void main() {
       expect(tester.getCenter(help).dy, closeTo(heading.center.dy, 1));
     });
 
-    testWidgets('its examples are of something that changed, in the figures '
-        'of who reads', (tester) async {
+    testWidgets('it is explained on the song itself, in the figures of who '
+        'reads', (tester) async {
       await _pump(
         tester,
-        stats: {..._plainStats, 'outSamplerate': '48000'},
+        stats: {..._plainStats, 'outSamplerate': '44100'},
         locale: const Locale('it'),
       );
       final it = lookupAppLocalizations(const Locale('it'));
       await tester.tap(find.byTooltip(it.trackInfoAboutConversions));
       await tester.pumpAndSettle();
-      expect(find.text('da 44,1 kHz a 192 kHz'), findsOneWidget);
-      expect(find.text('da 192 kHz a 44,1 kHz'), findsOneWidget);
+      final sheet = find.byType(FlumaelSheetBody);
+      Finder inSheet(String text) =>
+          find.descendant(of: sheet, matching: find.text(text));
+      expect(inSheet('96 kHz'), findsOneWidget);
+      expect(inSheet('44,1 kHz'), findsOneWidget);
+      expect(inSheet(it.trackInfoVerdictOutput), findsOneWidget);
+      expect(inSheet(it.conversionOutputWhy), findsOneWidget);
       expect(find.textContaining('44.1'), findsNothing);
-      expect(find.textContaining('?'), findsNothing);
+      expect(
+        find.descendant(of: sheet, matching: find.textContaining('?')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('it says what the device refused', (tester) async {
+      await _pump(
+        tester,
+        stats: {..._plainStats, 'outSamplerate': '48000'},
+        prefs: const {'playback_audio_output_samplerate': 'hz192000'},
+      );
+      await tester.tap(find.byTooltip(l10n.trackInfoAboutConversions));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('192'), findsWidgets);
+      expect(
+        find.descendant(
+          of: find.byType(FlumaelSheetBody),
+          matching: find.textContaining('is not supported'),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('nothing converted: no explanation', (tester) async {

@@ -64,6 +64,7 @@ class SecureChannel {
     this.peerHello,
     this._sendKey,
     this._receiveKey,
+    this._maxFrameLength,
   );
 
   final WebSocket _ws;
@@ -78,6 +79,7 @@ class SecureChannel {
 
   final SecretKeyData _sendKey;
   final SecretKeyData _receiveKey;
+  final int _maxFrameLength;
   int _sent = 0;
   int _received = 0;
 
@@ -104,6 +106,7 @@ class SecureChannel {
     Map<String, dynamic> extra = const {},
     String? expectedPeerId,
     Duration timeout = const Duration(seconds: 8),
+    int maxFrameLength = roomMaxFrameLength,
   }) async {
     final frames = StreamIterator<dynamic>(ws);
     try {
@@ -116,6 +119,7 @@ class SecureChannel {
         extra: extra,
         expectedPeerId: expectedPeerId,
         timeout: timeout,
+        maxFrameLength: maxFrameLength,
       );
     } on SecureChannelFailed {
       unawaited(frames.cancel().catchError((_) {}));
@@ -132,6 +136,7 @@ class SecureChannel {
     required Map<String, dynamic> extra,
     required String? expectedPeerId,
     required Duration timeout,
+    required int maxFrameLength,
   }) async {
     Future<String> next() async {
       try {
@@ -230,6 +235,7 @@ class SecureChannel {
       hello.body,
       initiator ? toResponder : toInitiator,
       initiator ? toInitiator : toResponder,
+      maxFrameLength,
     );
   }
 
@@ -292,7 +298,10 @@ class SecureChannel {
           ),
           secretKey: _receiveKey,
         );
-        final frame = decodeRoomFrame(utf8.decode(clear));
+        final frame = decodeRoomFrame(
+          utf8.decode(clear),
+          maxLength: _maxFrameLength,
+        );
         if (frame != null) yield frame;
       }
     } catch (_) {

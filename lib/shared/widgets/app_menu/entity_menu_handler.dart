@@ -26,6 +26,7 @@ import 'package:flumael/shared/widgets/dialogs/remove_download.dart';
 import 'package:flumael/shared/widgets/dialogs/rename_playlist_dialog.dart';
 import 'package:flumael/shared/widgets/flumael/app_message.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_sheet.dart';
+import 'package:flumael/shared/widgets/library/favourite_words.dart';
 import 'package:flumael/shared/widgets/room/own_library_scope.dart';
 import 'package:flumael/shared/widgets/sheets/add_to_playlist_sheet.dart';
 import 'package:flumael/shared/widgets/track_info/track_info_view.dart';
@@ -249,10 +250,16 @@ class EntityMenuHandler {
         await attempt(l10n.menuFavoriteFailed, () async {
           // Single entry point that unifies local optimistic state
           // (repo), server toggle, timestamp, and rollback on failure.
-          await toggleFavoriteIn(
+          final told = await toggleFavoriteIn(
             container,
             entity.copyWith(isFavorite: isFavorite),
           );
+          if (!told) {
+            showAppMessage(
+              messenger,
+              favouriteWords(l10n, added: newFavorite, told: false),
+            );
+          }
           if (context.mounted) {
             onFavoriteChanged?.call(
               entity.copyWith(isFavorite: newFavorite),
@@ -370,25 +377,25 @@ class EntityMenuHandler {
               if (downloader.isTrackDownloadedSync(t.id)) t.id,
           ];
         }
-        if (ids.isEmpty || !target.mounted) return;
+        if (ids.isEmpty) return;
+        final removal = isSong
+            ? null
+            : await downloader.removalOf(entity.id, ids);
+        if (!target.mounted) return;
         final ok = await confirmRemoveDownload(
           target,
           ref,
           name: entity.name,
-          count: ids.length,
+          count: removal?.going.length ?? 1,
           song: isSong,
+          removal: removal,
         );
         if (!ok) return;
-        if (isSong) {
-          unawaited(downloader.deleteTrack(entity.id));
-        } else {
-          unawaited(
-            downloader.deleteAlbum([
-              for (final id in ids)
-                MediaEntity(id: id, name: '', type: MediaItemType.song),
-            ]),
-          );
-        }
+        unawaited(
+          removal == null
+              ? downloader.deleteTrack(entity.id)
+              : downloader.remove(removal),
+        );
 
       case 'remove_from_playlist':
         if (playlistId == null) return;

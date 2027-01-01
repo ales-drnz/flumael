@@ -7,8 +7,8 @@ import 'package:flumael/player/widgets/player/open_player.dart';
 import 'package:flumael/player/widgets/player/player_controls.dart';
 import 'package:flumael/player/widgets/player/player_queue.dart';
 import 'package:flumael/player/widgets/player/player_track.dart';
-import 'package:flumael/player/widgets/player/sheet_travel.dart';
 import 'package:flumael/player/widgets/player/track_deck.dart';
+import 'package:flumael/player/widgets/player/track_travel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -113,7 +113,10 @@ void main() {
     // The name brings the cover back.
     final name = find.descendant(
       of: find.byWidgetPredicate(
-        (w) => w is TravelStop && w.end == TravelEnd.headerNames,
+        (w) =>
+            w is TravelStop &&
+            w.travel is SheetTravel &&
+            w.end == TravelEnd.toNames,
       ),
       matching: find.text('Song 1'),
     );
@@ -227,7 +230,7 @@ void main() {
       double rise() => tester
           .widget<TravellingTrack>(find.byType(TravellingTrack))
           .travel
-          .rise
+          .way
           .value;
       held.show(PlayerView.queue);
       await tester.pump();

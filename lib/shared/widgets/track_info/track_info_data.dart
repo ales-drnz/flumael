@@ -3,6 +3,7 @@ import 'package:flumael/infrastructure/models/track_details.dart';
 import 'package:flumael/player/audio/models/playable_track.dart';
 import 'package:flumael/player/providers/playback_settings_provider.dart';
 import 'package:flumael/shared/utils/format_bytes.dart';
+import 'package:flumael/shared/utils/playback_labels.dart';
 import 'package:flumael/shared/widgets/track_info/conversion_status.dart';
 import 'package:intl/intl.dart';
 
@@ -271,7 +272,13 @@ class TrackInfoData {
             )
           : null,
       outFormat: playing
-          ? formatConversion(engineStats['format'], engineStats['outFormat'])
+          ? formatConversion(
+              engineStats['format'],
+              engineStats['outFormat'],
+              fileBits: transcoding
+                  ? null
+                  : _int(d?.bitDepth ?? extras['bitDepth']),
+            )
           : null,
       outChannels: playing
           ? channelsConversion(
@@ -279,7 +286,7 @@ class TrackInfoData {
               engineStats['outChannels'],
             )
           : null,
-      effects: playing ? activeEffects(settings) : const [],
+      effects: playing ? activeEffects(settings, locale: locale) : const [],
       outputDevice: playing ? settings.audioDevice : null,
       exclusive: playing && settings.audioExclusive,
       transcodeNetwork: limit?.$1,
@@ -458,16 +465,24 @@ class TrackInfoData {
     );
   }
 
-  static ConversionValue? formatConversion(String? inFmt, String? outFmt) {
+  /// The engine has no format of 24 bits: it holds a file of [fileBits] 24 in
+  /// 32, and loses nothing. What is said is the file's own.
+  static ConversionValue? formatConversion(
+    String? inFmt,
+    String? outFmt, {
+    int? fileBits,
+  }) {
     final i = _nonEmpty(inFmt)?.toLowerCase();
     final o = _nonEmpty(outFmt)?.toLowerCase();
     if (i == null) {
       return o == null ? null : ConversionValue.plain(o.toUpperCase());
     }
+    final held = fileBits == 24 && (i == 's32' || i == 's32p');
+    final own = held ? 's24' : i;
     return _conversion(
-      display: i.toUpperCase(),
+      display: own.toUpperCase(),
       outDisplay: o?.toUpperCase(),
-      same: i == o,
+      same: i == o || own == o,
       hasOutput: o != null,
       forced: false,
       forcedOk: () => true,
@@ -498,10 +513,13 @@ class TrackInfoData {
 
   /// The effects that change the sound right now, with the value that says
   /// how. Ids are resolved to labels by the view.
-  static List<ActiveEffect> activeEffects(PlaybackSettings s) => [
+  static List<ActiveEffect> activeEffects(
+    PlaybackSettings s, {
+    String? locale,
+  }) => [
     if (s.eqEnabled) ActiveEffect('eq', s.activeEqLabel, 'equalizer'),
     if (s.playbackRate != 1.0)
-      ActiveEffect('speed', '${s.playbackRate.toStringAsFixed(2)}×', 'speed'),
+      ActiveEffect('speed', speedLabel(locale, s.playbackRate), 'speed'),
     if (s.playbackSemitones != 0)
       ActiveEffect(
         'pitch',
@@ -513,7 +531,7 @@ class TrackInfoData {
     if (s.drcEnabled)
       ActiveEffect(
         'compressor',
-        '${s.drcRatio.toStringAsFixed(1)}:1',
+        '${decimalLabel(locale, s.drcRatio)}:1',
         'compressor',
       ),
     if (s.loudnormEnabled)
@@ -525,13 +543,13 @@ class TrackInfoData {
     if (s.extraStereoEnabled)
       ActiveEffect(
         'stereo',
-        '${s.extraStereoAmount.toStringAsFixed(1)}×',
+        '${decimalLabel(locale, s.extraStereoAmount)}×',
         'stereo',
       ),
     if (s.crystalizerEnabled)
       ActiveEffect(
         'crystalizer',
-        s.crystalizerIntensity.toStringAsFixed(1),
+        decimalLabel(locale, s.crystalizerIntensity),
         'crystalizer',
       ),
   ];

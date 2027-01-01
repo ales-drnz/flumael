@@ -6,8 +6,10 @@ import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/player/friends/friends_controller.dart';
 import 'package:flumael/player/room/room_guest.dart';
 import 'package:flumael/player/room/room_host.dart';
+import 'package:flumael/shared/providers/age_signal_provider.dart';
 import 'package:flumael/shared/providers/shared_preferences_provider.dart';
 import 'package:flumael/shared/providers/theme_controller.dart';
+import 'package:flumael/shared/services/age_signal.dart';
 import 'package:flumael/shared/services/discord/discord_account.dart';
 import 'package:flumael/shared/services/discord/discord_presence_service.dart';
 import 'package:flutter/widgets.dart';
@@ -27,6 +29,25 @@ DiscordPresenceService discordPresenceService(Ref ref) {
   return service;
 }
 
+/// Ties the presence to what plays. An app started with no window, by the
+/// home screen's widget or a car, has no [DiscordPresenceSync]: that the session
+/// is private is known before anything is shown.
+void startDiscordPresence(
+  ProviderContainer container,
+  DiscordPlayerSource source,
+) {
+  container.read(discordPresenceServiceProvider)
+    ..setExtras(
+      DiscordPresenceExtras(
+        hidden: container.read(friendsControllerProvider).hidesPlaying,
+      ),
+    )
+    ..attach(
+      source,
+      enabled: container.read(discordSettingsControllerProvider).enabled,
+    );
+}
+
 /// Whether an account is linked, for the settings.
 @Riverpod(keepAlive: true)
 class DiscordLinkState extends _$DiscordLinkState {
@@ -40,6 +61,14 @@ class DiscordLinkState extends _$DiscordLinkState {
   }
 }
 
+/// Whether the user is old enough for Discord.
+enum DiscordAge {
+  /// Not known: their date of birth is asked before Discord turns on.
+  unknown,
+  oldEnough,
+  tooYoung,
+}
+
 @immutable
 class DiscordSettings {
   final bool enabled;
@@ -47,47 +76,147 @@ class DiscordSettings {
   /// Name the people in the room instead of counting them.
   final bool roomNames;
 
-  const DiscordSettings({required this.enabled, required this.roomNames});
+  final DiscordAge age;
+
+  const DiscordSettings({
+    required this.enabled,
+    required this.roomNames,
+    required this.age,
+  });
+
+  DiscordSettings copyWith({bool? enabled, bool? roomNames, DiscordAge? age}) =>
+      DiscordSettings(
+        enabled: enabled ?? this.enabled,
+        roomNames: roomNames ?? this.roomNames,
+        age: age ?? this.age,
+      );
 
   @override
   bool operator ==(Object other) =>
       other is DiscordSettings &&
       other.enabled == enabled &&
-      other.roomNames == roomNames;
+      other.roomNames == roomNames &&
+      other.age == age;
 
   @override
-  int get hashCode => Object.hash(enabled, roomNames);
+  int get hashCode => Object.hash(enabled, roomNames, age);
 }
 
 /// The two Discord switches in Settings → Sharing, over SharedPreferences.
 @Riverpod(keepAlive: true)
 class DiscordSettingsController extends _$DiscordSettingsController {
+  /// How long a date that was too recent keeps another from being given.
+  static const Duration refusedFor = Duration(days: 30);
+
   @override
   DiscordSettings build() {
     final prefs = ref.watch(sharedPreferencesProvider);
+    ref.listen(deviceAgeProvider, (_, signal) {
+      if (signal == AgeSignal.tooYoung) unawaited(_leave());
+    });
+    final age = _age();
     return DiscordSettings(
+      // One turned on before the age was asked waits for the answer.
       enabled:
-          prefs.getBool(DiscordPresenceService.enabledPrefKey) ??
-          DiscordPresenceService.enabledByDefault,
+          age == DiscordAge.oldEnough &&
+          (prefs.getBool(DiscordPresenceService.enabledPrefKey) ??
+              DiscordPresenceService.enabledByDefault),
+      age: age,
       roomNames:
           prefs.getBool(DiscordPresenceService.roomNamesPrefKey) ?? false,
     );
   }
 
+  /// The system's word comes before the user's.
+  DiscordAge _age() {
+    switch (ref.read(deviceAgeProvider)) {
+      case AgeSignal.oldEnough:
+        return DiscordAge.oldEnough;
+      case AgeSignal.tooYoung:
+        return DiscordAge.tooYoung;
+      case AgeSignal.unknown:
+    }
+    final prefs = ref.read(sharedPreferencesProvider);
+    if (prefs.getBool(DiscordPresenceService.agePrefKey) ?? false) {
+      return DiscordAge.oldEnough;
+    }
+    final refused = prefs.getInt(DiscordPresenceService.ageRefusedPrefKey);
+    if (refused == null) return DiscordAge.unknown;
+    final since = DateTime.now().difference(
+      DateTime.fromMillisecondsSinceEpoch(refused),
+    );
+    return since < refusedFor ? DiscordAge.tooYoung : DiscordAge.unknown;
+  }
+
+  /// The age as it is known now: the system may have answered meanwhile.
+  DiscordAge checkAge() {
+    final age = _age();
+    state = state.copyWith(age: age);
+    return age;
+  }
+
+  /// Whether it was turned on before, by who is old enough.
+  bool wasTurnedOn() =>
+      ref
+          .read(sharedPreferencesProvider)
+          .getBool(DiscordPresenceService.agePrefKey) ??
+      false;
+
+  /// Whether who was born in [month] of [year] has surely reached
+  /// [AgeSignal.minimum]: in the month of the birthday the day is not known.
+  static bool isOldEnough({
+    required int year,
+    required int month,
+    required DateTime now,
+  }) => (now.year - year) * 12 + now.month - month > AgeSignal.minimum * 12;
+
+  /// Keeps what the date says, never the date.
+  Future<DiscordAge> giveBirth({required int year, required int month}) async {
+    final now = DateTime.now();
+    final prefs = ref.read(sharedPreferencesProvider);
+    if (isOldEnough(year: year, month: month, now: now)) {
+      await prefs.setBool(DiscordPresenceService.agePrefKey, true);
+      await prefs.remove(DiscordPresenceService.ageRefusedPrefKey);
+    } else {
+      await _refuse();
+    }
+    return checkAge();
+  }
+
+  Future<void> _refuse() => ref
+      .read(sharedPreferencesProvider)
+      .setInt(
+        DiscordPresenceService.ageRefusedPrefKey,
+        DateTime.now().millisecondsSinceEpoch,
+      );
+
+  /// Only for who is old enough.
   Future<void> setEnabled(bool value) async {
-    await ref
-        .read(sharedPreferencesProvider)
-        .setBool(DiscordPresenceService.enabledPrefKey, value);
-    state = DiscordSettings(enabled: value, roomNames: state.roomNames);
+    if (value && checkAge() != DiscordAge.oldEnough) return;
+    final prefs = ref.read(sharedPreferencesProvider);
+    // At the next launch the presence starts before the system answers.
+    if (value) await prefs.setBool(DiscordPresenceService.agePrefKey, true);
+    await prefs.setBool(DiscordPresenceService.enabledPrefKey, value);
+    state = state.copyWith(enabled: value);
     final service = ref.read(discordPresenceServiceProvider);
     value ? service.enable() : unawaited(service.disable());
+  }
+
+  /// The system says that the user is too young.
+  Future<void> _leave() async {
+    state = state.copyWith(enabled: false, age: DiscordAge.tooYoung);
+    unawaited(ref.read(discordPresenceServiceProvider).disable());
+    final prefs = ref.read(sharedPreferencesProvider);
+    await prefs.remove(DiscordPresenceService.agePrefKey);
+    await _refuse();
+    await prefs.setBool(DiscordPresenceService.enabledPrefKey, false);
   }
 
   Future<void> setRoomNames(bool value) async {
     await ref
         .read(sharedPreferencesProvider)
         .setBool(DiscordPresenceService.roomNamesPrefKey, value);
-    state = DiscordSettings(enabled: state.enabled, roomNames: value);
+    state = state.copyWith(roomNames: value);
   }
 }
 
@@ -197,6 +326,21 @@ String? watchDiscordRoomLine(
   return discordRoomLine(l10n, _unkey(hostKey ?? guestKey), names: names);
 }
 
+/// The badge: the room while listening with someone, else where the music comes
+/// from (the own server's type).
+(String?, String?) watchDiscordBadge(
+  WidgetRef ref,
+  AppLocalizations l10n, {
+  required String? roomLine,
+}) {
+  final type = ref.watch(
+    musicServiceControllerProvider.select((s) => s.value?.currentServer?.type),
+  );
+  return roomLine != null
+      ? ('room', l10n.discordBadgeRoom)
+      : discordSourceBadge(l10n, type);
+}
+
 /// Keeps the Discord presence in step with what the app knows outside the
 /// player: the private session (nothing is shown), the room and the theme.
 /// Returns its child; it only listens.
@@ -213,19 +357,10 @@ class DiscordPresenceSync extends ConsumerWidget {
       discordSettingsControllerProvider.select((s) => s.roomNames),
     );
     final hidden = ref.watch(
-      friendsControllerProvider.select((s) => s.settings.privateSession),
+      friendsControllerProvider.select((s) => s.hidesPlaying),
     );
     final line = watchDiscordRoomLine(ref, l10n, names: names);
-    // The badge: the room while listening with someone, else where the
-    // music comes from (the own server's type).
-    final serverType = ref.watch(
-      musicServiceControllerProvider.select(
-        (s) => s.value?.currentServer?.type,
-      ),
-    );
-    final (badge, badgeText) = line != null
-        ? ('room', l10n.discordBadgeRoom)
-        : discordSourceBadge(l10n, serverType);
+    final (badge, badgeText) = watchDiscordBadge(ref, l10n, roomLine: line);
     // Not the theme itself, which changes with the playing album too.
     final dark = switch (ref.watch(
       themeControllerProvider.select((s) => s.mode),

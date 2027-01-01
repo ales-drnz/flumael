@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's own glyph, from assets/icons/AppIcons.ttf. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <group
+        android:scaleY="-1"
+        android:translateY="960">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M480 140Q464 140 448 146Q431 151 418 164L349 227Q243 324 158 420Q72 516 72 634Q72 732 137 797Q202 862 300 862Q352 862 399 841Q446 820 480 781Q514 820 561 841Q607 862 660 862Q757 862 823 797Q888 732 888 634Q888 516 803 420Q717 323 610 226L541 164Q529 151 513 146Q496 140 480 140ZM440 689Q413 728 380 750Q346 771 300 771Q241 771 202 732Q163 693 163 634Q163 582 200 524Q236 466 287 412Q338 357 392 310Q446 262 480 232Q514 263 568 311Q622 358 673 413Q724 467 761 525Q797 582 797 634Q797 693 758 732Q719 771 660 771Q614 771 581 750Q547 728 520 689Q512 678 502 673Q491 667 480 667Q468 667 458 673Q447 678 440 689Z" />
+    </group>
+</vector>

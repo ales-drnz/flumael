@@ -125,6 +125,33 @@ class PagedDataController<T> {
   /// [raw]'s listeners, so a builder rebuilt by that page reads it right.
   bool get isLastPage => _isLastPage;
 
+  /// The most [everyItem] gathers, and how many it asks for at a time.
+  static const int everyItemMost = 5000;
+  static const int _everyItemPage = 500;
+
+  /// The whole list, or its first [everyItemMost]: what was read so far and
+  /// then what [read] brings, without putting it on screen. [shown] is the part
+  /// that was read, where it is drawn otherwise than it came.
+  Future<List<T>> everyItem(
+    Future<List<T>> Function(int startIndex, int limit) read, {
+    List<T>? shown,
+  }) async {
+    final generation = _generation;
+    final scope = _scope;
+    var start = raw.value.items.length;
+    final items = [...shown ?? raw.value.items];
+    var last = _isLastPage;
+    while (!last && items.length < everyItemMost) {
+      final page = await scope.run(() => read(start, _everyItemPage));
+      // It is another list by now.
+      if (generation != _generation) return const [];
+      items.addAll(page);
+      start += page.length;
+      last = page.length < _everyItemPage;
+    }
+    return items;
+  }
+
   /// Resets to page 0 and fires the first fetch. Fire-and-forget.
   void refresh() {
     _nextGeneration();

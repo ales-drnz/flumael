@@ -22,11 +22,16 @@ class SyncedLyricsView extends ConsumerStatefulWidget {
   /// it to reach the middle of the panel.
   final EdgeInsets padding;
 
+  /// How much later than the file says the lines are sung. In here every
+  /// position is the file's.
+  final Duration shift;
+
   const SyncedLyricsView({
     super.key,
     required this.document,
     required this.fontSize,
     required this.padding,
+    this.shift = Duration.zero,
   });
 
   @override
@@ -83,7 +88,9 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     _updateKeys();
 
     // Seed initial state synchronously so the first build is already correct.
-    final initialPos = ref.read(playerPositionProvider).value ?? Duration.zero;
+    final initialPos =
+        (ref.read(playerPositionProvider).value ?? Duration.zero) -
+        widget.shift;
     final initialPlaying =
         ref.read(playerControllerProvider).value?.playing ?? false;
 
@@ -154,6 +161,8 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   @override
   void didUpdateWidget(SyncedLyricsView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final moved = oldWidget.shift - widget.shift;
+    if (moved != Duration.zero) _anchorPosition += moved;
     if (widget.document != oldWidget.document) {
       _updateKeys();
       _scrollResumeTimer?.cancel();
@@ -166,6 +175,9 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
           _scrollController.jumpTo(0);
         }
       });
+    } else if (moved != Duration.zero) {
+      _advanceTo(_positionNotifier.value + moved);
+      _follow();
     }
   }
 
@@ -245,7 +257,8 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     _scrollToIndex(index);
 
     final controller = ref.read(playerControllerProvider.notifier);
-    controller.seek(line.startTime);
+    final at = line.startTime + widget.shift;
+    controller.seek(at.isNegative ? Duration.zero : at);
     if (!_isPlaying) controller.play();
   }
 
@@ -255,8 +268,9 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     // paused the ticker is stopped, so external seeks (progress bar) are
     // reflected here directly.
     ref.listen<AsyncValue<Duration>>(playerPositionProvider, (_, next) {
-      final p = next.value;
-      if (p == null) return;
+      final position = next.value;
+      if (position == null) return;
+      final p = position - widget.shift;
       _anchorPosition = p;
       _anchorTime = DateTime.now();
       if (_ticker.isActive) return;

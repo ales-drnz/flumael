@@ -1,6 +1,7 @@
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/player/room/room_library.dart';
 import 'package:flumael/shared/widgets/flumael/dock_pill.dart';
+import 'package:flumael/shared/widgets/flumael/field_decoration.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
@@ -117,7 +118,7 @@ class _SearchFieldState extends ConsumerState<SearchField> {
           : SearchField.height,
       padding: bare
           ? EdgeInsets.zero
-          : EdgeInsetsDirectional.only(start: 16, end: dense ? 12 : 4),
+          : EdgeInsetsDirectional.only(end: dense ? 12 : 4),
       decoration: bare
           ? null
           : ShapeDecoration(
@@ -126,10 +127,6 @@ class _SearchFieldState extends ConsumerState<SearchField> {
             ),
       child: Row(
         children: [
-          if (!bare) ...[
-            Icon(AppIcons.search, size: 24, color: t.ink),
-            const SizedBox(width: 12),
-          ],
           Expanded(
             // Sees ↓ before the field's own shortcuts, which would move the
             // caret to the end. Never focused itself.
@@ -156,10 +153,23 @@ class _SearchFieldState extends ConsumerState<SearchField> {
                 textInputAction: TextInputAction.search,
                 cursorColor: t.ink,
                 style: SearchHint.style(t.ink, dense: dense),
-                decoration: InputDecoration.collapsed(
-                  hintText: SearchHint.of(context, ref),
-                  hintStyle: SearchHint.style(t.inkMuted, dense: dense),
-                ),
+                decoration: bare
+                    ? InputDecoration.collapsed(
+                        hintText: SearchHint.of(context, ref),
+                        hintStyle: SearchHint.style(t.inkMuted, dense: dense),
+                      )
+                    : boxedField(
+                        context,
+                        style: SearchHint.style(t.ink, dense: dense),
+                        height: dense ? DockPill.height : SearchField.height,
+                        hint: SearchHint.of(context, ref),
+                        hintColor: t.inkMuted,
+                        start: 16,
+                        leading: Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 12),
+                          child: Icon(AppIcons.search, size: 24, color: t.ink),
+                        ),
+                      ),
               ),
             ),
           ),

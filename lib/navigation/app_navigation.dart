@@ -5,6 +5,7 @@ import 'package:flumael/infrastructure/downloads/background_downloads.dart';
 import 'package:flumael/infrastructure/downloads/kept_playlists.dart';
 import 'package:flumael/infrastructure/favourites/favourite_songs.dart';
 import 'package:flumael/infrastructure/models/media_entity.dart';
+import 'package:flumael/infrastructure/music_service_controller/known_libraries.dart';
 import 'package:flumael/infrastructure/music_service_controller/providers/library_check_provider.dart';
 import 'package:flumael/infrastructure/music_service_controller/providers/server_address_provider.dart';
 import 'package:flumael/infrastructure/pins/pins_controller.dart';
@@ -13,6 +14,7 @@ import 'package:flumael/infrastructure/storage/orphan_sweep.dart';
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/navigation/back_follow.dart';
 import 'package:flumael/navigation/link_listener.dart';
+import 'package:flumael/navigation/menu_bar.dart';
 import 'package:flumael/navigation/open_page.dart';
 import 'package:flumael/navigation/pane_focus.dart';
 import 'package:flumael/navigation/pane_size.dart';
@@ -44,14 +46,18 @@ import 'package:flumael/player/widgets/player/player_surface.dart';
 import 'package:flumael/shared/providers/discord_presence.dart';
 import 'package:flumael/shared/providers/favorites_repository.dart';
 import 'package:flumael/shared/providers/live_library_updates.dart';
+import 'package:flumael/shared/providers/retry_policy.dart';
 import 'package:flumael/shared/providers/shared_preferences_provider.dart';
 import 'package:flumael/shared/providers/track_selection.dart';
+import 'package:flumael/shared/services/error_reporter.dart';
 import 'package:flumael/shared/widgets/app_menu/app_menu.dart';
 import 'package:flumael/shared/widgets/detail/cover_journey.dart';
+import 'package:flumael/shared/widgets/dialogs/error_dialog.dart';
 import 'package:flumael/shared/widgets/flumael/app_message.dart';
 import 'package:flumael/shared/widgets/flumael/message_place.dart';
 import 'package:flumael/shared/widgets/flumael/page_pull.dart';
 import 'package:flumael/shared/widgets/flumael/page_scroll.dart';
+import 'package:flumael/shared/widgets/room/own_library_scope.dart';
 import 'package:flumael/shared/widgets/shortcuts/shortcuts_sheet.dart';
 import 'package:flumael/theme/flumael_motion.dart';
 import 'package:flumael/theme/flumael_shape.dart';
@@ -65,11 +71,13 @@ import 'package:flumael/views/library/pages/favourite_songs_page.dart';
 import 'package:flumael/views/library/pages/genre_page.dart';
 import 'package:flumael/views/library/pages/playlist_page.dart';
 import 'package:flumael/views/library/providers/library_place.dart';
+import 'package:flumael/views/library/widgets/selection_bar.dart';
 import 'package:flumael/views/notifications/notification_events.dart';
 import 'package:flumael/views/room/room_library_switch_effects.dart';
 import 'package:flumael/views/room/room_listener.dart';
 import 'package:flumael/views/search/global_search.dart';
 import 'package:flumael/views/search/search_over.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -193,6 +201,7 @@ class _AppNavigationState extends ConsumerState<AppNavigation>
     WidgetsBinding.instance.addObserver(this);
     ref.read(playerCollapseProvider).close = _close;
     playerViewRequests.addListener(_onViewRequest);
+    _commands.take(_command);
   }
 
   @override
@@ -223,6 +232,7 @@ class _AppNavigationState extends ConsumerState<AppNavigation>
     super.didUpdateWidget(oldWidget);
     final was = oldWidget.navigationShell.currentIndex;
     if (!_isAside(was)) _cameFrom = was;
+    if (was != widget.navigationShell.currentIndex) _fromPlayer = null;
     _barPills.ride.choose(_barPlace, still: FlumaelMotion.reduced(context));
   }
 
@@ -237,6 +247,7 @@ class _AppNavigationState extends ConsumerState<AppNavigation>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     playerViewRequests.removeListener(_onViewRequest);
+    _commands.leave(_command);
     _parts.dispose();
     _openFocus.dispose();
     _follow.dispose();
@@ -276,6 +287,7 @@ class _AppNavigationState extends ConsumerState<AppNavigation>
   /// its way it turns round, and never stops first.
   void _animateTo(double target, {double? velocity}) {
     _follow.drop();
+    if (target == 1) _fromPlayer = null;
     if (_opening != (target == 1)) setState(() => _opening = target == 1);
     if (_drawsIn && _expansion.value == 1) setState(() => _drawsIn = false);
     final reduced = FlumaelMotion.reduced(context);
@@ -372,7 +384,19 @@ class _AppNavigationState extends ConsumerState<AppNavigation>
     PageOverSearch.none,
   );
 
+  /// The page opened from the open player, which rises again as it was when
+  /// that page goes back. One goes elsewhere another way, and it is forgotten.
+  ({Route<void> page, PlayerView view})? _fromPlayer;
+
+  void _backToPlayer(Route<void> page) {
+    final from = _fromPlayer;
+    if (!mounted || from == null || from.page != page) return;
+    _fromPlayer = null;
+    if (ref.read(currentTrackProvider).value != null) _openPlayer(from.view);
+  }
+
   void _forgetSearch() {
+    _fromPlayer = null;
     _fromSearch = _overSearch = null;
     _searchUnder.value = PageOverSearch.none;
   }
@@ -450,7 +474,11 @@ class _AppNavigationState extends ConsumerState<AppNavigation>
       );
     } else {
       if (_searchOpen) _closeSearch();
-      if (_open) _close();
+      if (_over) {
+        _close();
+        _fromPlayer = (page: route, view: _view);
+        unawaited(route.popped.then((_) => _backToPlayer(route)));
+      }
     }
     _branch?.push(route);
     if (search) {
@@ -605,12 +633,50 @@ class _AppNavigationState extends ConsumerState<AppNavigation>
   }
 
   void _openLibrary(int tab) {
+    if (widget.navigationShell.currentIndex == ShellSection.library.branch &&
+        ref.read(libraryTabProvider) == tab) {
+      _topAsked();
+    }
     ref.read(libraryTabProvider.notifier).show(tab);
     _atLibrary(() {});
   }
 
+  /// Whether songs are picked in the list on screen.
+  bool get _picking => !ref.read(trackSelectionProvider).isEmpty;
+
+  /// What they can do takes the place of a phone's dock, which stays whole
+  /// for it, and of the keyboard under a search.
+  void _onPicking(bool picking) {
+    if (!picking || !_atFoot) return;
+    _compactDock.value = false;
+    if (isEditingText()) _branch?.focusNode.requestFocus();
+  }
+
+  bool _pickAll() {
+    final list = ref.read(trackSelectionProvider.notifier).onScreen();
+    if (list == null || readHostLibrary(list.context, ref) != null) {
+      return false;
+    }
+    unawaited(_readAll());
+    return true;
+  }
+
+  Future<void> _readAll() async {
+    try {
+      await ref.read(trackSelectionProvider.notifier).pickAll();
+    } catch (e, s) {
+      if (isRequestCancelled(e)) return;
+      ErrorReporter.report(e, s, source: 'library', context: 'pick all');
+      if (!mounted) return;
+      final l10n = AppLocalizations.of(context);
+      unawaited(ErrorDialog.failure(context, l10n.librarySelectAllFailed, e));
+    }
+  }
+
   bool _onPageScroll(ScrollNotification n) {
     if (n.metrics.axis != Axis.vertical) return false;
+    // What is picked is acted on from there, however far it is read.
+    if (_picking) return false;
     // The field stays as it is while its results are read.
     if (_atFoot && _searchOpen) return false;
     if (n is ScrollUpdateNotification && n.metrics.extentBefore == 0) {
@@ -629,11 +695,62 @@ class _AppNavigationState extends ConsumerState<AppNavigation>
     return false;
   }
 
-  /// A section chosen again goes back to its first page.
+  late final MenuCommands _commands = ref.read(menuCommandsProvider.notifier);
+
+  /// A command of the Mac's menu bar, which is there over anything: what is
+  /// over the shell goes, unless only the playhead moves.
+  void _command(MenuCommand command) {
+    if (command == MenuCommand.seekForward) return _seekBy(shellSeekStep);
+    if (command == MenuCommand.seekBack) return _seekBy(-shellSeekStep);
+    Navigator.of(
+      context,
+      rootNavigator: true,
+    ).popUntil((r) => r == ModalRoute.of(context) || r.isFirst);
+    switch (command) {
+      case MenuCommand.settings:
+        _goBranch(settingsBranch);
+      case MenuCommand.home:
+        _goBranch(ShellSection.home.branch);
+      case MenuCommand.library:
+        _goBranch(ShellSection.library.branch);
+      case MenuCommand.downloads:
+        _goBranch(ShellSection.downloads.branch);
+      case MenuCommand.friends:
+        _goBranch(ShellSection.friends.branch);
+      case MenuCommand.search:
+        _openSearch();
+      case MenuCommand.lyrics:
+        _showPlayerPage(PlayerView.lyrics);
+      case MenuCommand.queue:
+        _showPlayerPage(PlayerView.queue);
+      case MenuCommand.player:
+        _open ? _close() : _openPlayer(PlayerView.cover);
+      case MenuCommand.refresh:
+        PageRefresh.ask();
+      case MenuCommand.selectAll:
+        _pickAll();
+      case MenuCommand.seekForward || MenuCommand.seekBack:
+        break;
+      case MenuCommand.shortcuts:
+        unawaited(showShortcuts(context));
+    }
+  }
+
+  void _showPlayerPage(PlayerView view) =>
+      _wide(context) && !_open ? _showInPane(view) : _openPlayer(view);
+
+  /// The section one is in was pressed: from its first page, to its top.
+  void _topAsked() {
+    if (!_searchOpen && _branch?.canPop() == false) PageTop.ask();
+  }
+
+  /// A section chosen again goes back to its first page, as it was left, and
+  /// from there to the top of it.
   void _goBranch(int branch) {
     _compactDock.value = false;
-    _closeSearch();
     final shell = widget.navigationShell;
+    if (branch == shell.currentIndex) _topAsked();
+    _closeSearch();
     if (branch != shell.currentIndex) {
       if (!FlumaelMotion.reduced(context)) _barPills.leave();
       shell.goBranch(branch);
@@ -677,6 +794,7 @@ class _AppNavigationState extends ConsumerState<AppNavigation>
     ref.watch(keptPlaylistsProvider);
     ref.listen(backgroundDownloadsProvider, (_, _) {});
     ref.watch(serverAddressCheckProvider);
+    ref.watch(knownLibrariesCheckProvider);
     ref.watch(orphanServerDirSweepProvider);
     ref.watch(liveLibraryUpdatesProvider);
     ref.watch(favouritesFollowServerProvider);
@@ -690,7 +808,7 @@ class _AppNavigationState extends ConsumerState<AppNavigation>
       next,
     ) {
       if (previous == next) return;
-      _fromSearch = null;
+      _fromSearch = _fromPlayer = null;
       for (final branch in [
         ShellSection.home.branch,
         ShellSection.library.branch,
@@ -704,6 +822,10 @@ class _AppNavigationState extends ConsumerState<AppNavigation>
     ref.listen(globalSearchProvider.select((s) => s.open), (_, open) {
       if (!open) _keepKeys();
     });
+    ref.listen(
+      trackSelectionProvider.select((s) => !s.isEmpty),
+      (_, picking) => _onPicking(picking),
+    );
     ref.listen(replacedQueueProvider, (_, queue) {
       if (queue == null) return;
       ref.read(replacedQueueProvider.notifier).said();
@@ -725,14 +847,20 @@ class _AppNavigationState extends ConsumerState<AppNavigation>
   Widget build(BuildContext context) {
     _listen();
     final searchOpen = ref.watch(globalSearchProvider.select((s) => s.open));
-    _backBlocked.value = _over || searchOpen;
+    final picking = ref.watch(trackSelectionProvider.select((s) => !s.isEmpty));
+    // Android's gesture lets go of them first; a swipe from the edge closes
+    // the page with them.
+    _backBlocked.value =
+        _over ||
+        searchOpen ||
+        picking && defaultTargetPlatform == TargetPlatform.android;
     final columns = _columns();
     return ListenableBuilder(
       listenable: branchNavigationChanges,
       builder: (context, child) => PopScope(
         // The system asks whether anything goes back before it says so: also
         // for a section's page, or it would leave the app with one open.
-        canPop: !_over && !searchOpen && !_goesBack,
+        canPop: !_over && !searchOpen && !picking && !_goesBack,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) _back();
         },
@@ -744,7 +872,8 @@ class _AppNavigationState extends ConsumerState<AppNavigation>
       child: BackButtonListener(
         onBackButtonPressed: () async =>
             _onTop &&
-            (AppMenu.closeOpen() || (_searchOpen || _over) && _back()),
+            (AppMenu.closeOpen() ||
+                (_searchOpen || _over || _picking) && _back()),
         child: ShellKeys(
           searchOpen: () => _searchOpen && !_open,
           playerOpen: () => _open,
@@ -759,6 +888,9 @@ class _AppNavigationState extends ConsumerState<AppNavigation>
           onShortcuts: () => unawaited(showShortcuts(context)),
           onPane: _parts.go,
           onRefresh: PageRefresh.ask,
+          onSelectAll: _pickAll,
+          onSettings: () => _goBranch(settingsBranch),
+          onSection: (s) => _goBranch(s.branch),
           onSearch: (seed) => _openSearch(seed: seed),
           onType: (c) => ref.read(globalSearchProvider.notifier).type(c),
           child: PageOpener(
@@ -824,14 +956,17 @@ class _AppNavigationState extends ConsumerState<AppNavigation>
       final over = _open ? Offset.zero & window : _panes(context, window).page;
       final width = math.min(_message, over.width - 2 * FlumaelTokens.itemGap);
       return (
-        place: (wide: true, open: _open, search: false),
+        place: (wide: true, open: _open, raised: _picking),
         inset: EdgeInsets.fromLTRB(
           over.center.dx - width / 2,
           0,
           window.width - over.center.dx - width / 2,
           _open
               ? OpenPlayer.wideFoot(context)
-              : window.height - over.bottom + FlumaelTokens.itemGap,
+              : window.height -
+                    over.bottom +
+                    (_picking ? SelectionBar.room : 0) +
+                    FlumaelTokens.itemGap,
         ),
       );
     }
@@ -852,7 +987,7 @@ class _AppNavigationState extends ConsumerState<AppNavigation>
               MediaQuery.viewPaddingOf(context).bottom +
               PhoneDock.gap;
     return (
-      place: (wide: false, open: _open, search: search),
+      place: (wide: false, open: _open, raised: search),
       inset: EdgeInsets.fromLTRB(16, 0, 16, bottom),
     );
   }
@@ -1006,7 +1141,11 @@ class _AppNavigationState extends ConsumerState<AppNavigation>
       0.0,
       mq.viewInsets.bottom - (window.height - page.bottom),
     );
-    final rest = wide ? 0.0 : PhoneDock.heightFor(context);
+    final rest = !wide
+        ? PhoneDock.heightFor(context)
+        : _picking
+        ? SelectionBar.room
+        : 0.0;
     // Under the search what it takes is over the keyboard.
     final dock = lift == 0
         ? rest
@@ -1054,6 +1193,18 @@ class _AppNavigationState extends ConsumerState<AppNavigation>
                   ),
                   clipBehavior: wide ? Clip.antiAlias : Clip.none,
                   child: _PagesGround(
+                    bar: wide
+                        ? Positioned(
+                            left: SelectionBar.edge,
+                            right: SelectionBar.edge,
+                            bottom: keyboard + SelectionBar.edge,
+                            child: _Part(
+                              order: 1.5,
+                              focusNode: _parts.picked,
+                              child: const SelectionBar(hug: true),
+                            ),
+                          )
+                        : null,
                     child: MediaQuery(
                       // A page sees the room it has as its window, and what
                       // the keyboard and the dock take of it.
@@ -1141,6 +1292,7 @@ class _AppNavigationState extends ConsumerState<AppNavigation>
                       expansion: _expansion,
                       section: sectionOf(branch),
                       searching: searchOpen,
+                      picking: _picking,
                       compact: _compactDock,
                       onSection: (s) => _goBranch(s.branch),
                       onSearch: _lookAround,
@@ -1293,16 +1445,21 @@ class _SidebarScope extends StatelessWidget {
 /// What is over every page: their ground, and the colours of what the shell
 /// itself draws on it. Each page has its own ([PageColours]).
 class _PagesGround extends StatelessWidget {
+  /// What stands over them, at their foot.
+  final Widget? bar;
   final Widget child;
 
-  const _PagesGround({required this.child});
+  const _PagesGround({required this.bar, required this.child});
 
   @override
   Widget build(BuildContext context) {
     final t = PageGround.tokensOf(context);
     return ColoredBox(
       color: t.ground,
-      child: TokenScope(tokens: t, child: child),
+      child: TokenScope(
+        tokens: t,
+        child: Stack(fit: StackFit.expand, children: [child, ?bar]),
+      ),
     );
   }
 }

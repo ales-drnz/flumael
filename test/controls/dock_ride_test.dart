@@ -1,12 +1,15 @@
 import 'package:flumael/shared/widgets/flumael/dock_pill.dart';
 import 'package:flumael/shared/widgets/flumael/dock_place.dart';
 import 'package:flumael/shared/widgets/flumael/dock_ride.dart';
+import 'package:flumael/shared/widgets/flumael/section_tabs.dart';
 import 'package:flumael/theme/app_theme.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../helpers/real_fonts.dart';
 
 const _frame = Duration(milliseconds: 16);
 const _width = 336.0;
@@ -423,5 +426,109 @@ void main() {
       ),
     );
     expect(tester.takeException(), isNull);
+  });
+
+  group('the sections of a page', () {
+    const names = ['Album', 'Artisti', 'Brani', 'Generi', 'Playlist'];
+    setUpAll(loadRealFonts);
+
+    Future<void> pump(
+      WidgetTester tester, {
+      required int selected,
+      double width = 393,
+      double text = 1,
+      List<String> labels = names,
+      bool reduce = false,
+    }) async {
+      tester.view.physicalSize = Size(width, 300);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: MediaQuery(
+            data: MediaQueryData(
+              size: Size(width, 300),
+              textScaler: TextScaler.linear(text),
+              disableAnimations: reduce,
+            ),
+            child: Scaffold(
+              body: SectionTabs(
+                labels: labels,
+                selected: selected,
+                onSelected: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    Rect pill(WidgetTester tester) {
+      final color = FlumaelTokens.of(
+        tester.element(find.byType(SectionTabs)),
+      ).secondaryContainer;
+      return tester.getRect(
+        find
+            .byWidgetPredicate(
+              (w) =>
+                  w is DecoratedBox &&
+                  w.decoration is BoxDecoration &&
+                  (w.decoration as BoxDecoration).color?.withValues(alpha: 1) ==
+                      color,
+            )
+            .last,
+      );
+    }
+
+    testWidgets('are all in sight on a phone', (tester) async {
+      const english = ['Albums', 'Artists', 'Songs', 'Genres', 'Playlists'];
+      for (final labels in [names, english]) {
+        for (final width in [360.0, 393.0]) {
+          await pump(tester, selected: 0, width: width, labels: labels);
+          final row = tester
+              .state<ScrollableState>(find.byType(Scrollable))
+              .position;
+          expect(row.maxScrollExtent, closeTo(0, 0.01), reason: '$width');
+          expect(tester.getRect(find.text(labels.last)).right, lessThan(width));
+        }
+      }
+    });
+
+    testWidgets('in large text the last in sight is cut inside its name', (
+      tester,
+    ) async {
+      await pump(tester, selected: 0, text: 1.5);
+      expect(
+        [for (final n in names) tester.getRect(find.text(n))].where(
+          (r) => r.left + r.width * 0.25 < 393 && r.left + r.width * 0.75 > 393,
+        ),
+        hasLength(1),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('one pill slides from one to the other', (tester) async {
+      await pump(tester, selected: 0);
+      final from = pill(tester);
+      await pump(tester, selected: 2);
+      await tester.pump(const Duration(milliseconds: 60));
+      final going = pill(tester);
+      expect(going.right, greaterThan(from.right));
+      await tester.pumpAndSettle();
+      final word = tester.getRect(find.text('Brani'));
+      expect(pill(tester).center.dx, closeTo(word.center.dx, 0.6));
+      expect(pill(tester).height, FlumaelTokens.controlM);
+    });
+
+    testWidgets('and goes nowhere under reduce motion', (tester) async {
+      await pump(tester, selected: 0, reduce: true);
+      await pump(tester, selected: 2, reduce: true);
+      await tester.pump(const Duration(milliseconds: 16));
+      final word = tester.getRect(find.text('Brani'));
+      expect(pill(tester).center.dx, closeTo(word.center.dx, 0.6));
+      await tester.pumpAndSettle();
+    });
   });
 }

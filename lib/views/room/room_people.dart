@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flumael/infrastructure/room/room_protocol.dart';
 import 'package:flumael/l10n/app_localizations.dart';
+import 'package:flumael/player/friends/friends_controller.dart';
 import 'package:flumael/player/room/room_guest.dart';
 import 'package:flumael/player/room/room_host.dart';
 import 'package:flumael/player/room/room_settings.dart';
@@ -12,6 +13,7 @@ import 'package:flumael/shared/widgets/icons/app_icons.dart';
 import 'package:flumael/shared/widgets/people/room_widgets.dart';
 import 'package:flumael/shared/widgets/rows/setting_row.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
+import 'package:flumael/views/friends/block_person.dart';
 import 'package:flumael/views/room/room_permissions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -41,9 +43,6 @@ class RoomPeople extends StatelessWidget {
   /// What a tap on a guest does; null: the rows only say who is here.
   final ValueChanged<RoomMember>? onTap;
 
-  /// Under the rows (nobody yet).
-  final String? note;
-
   const RoomPeople({
     super.key,
     required this.members,
@@ -51,12 +50,10 @@ class RoomPeople extends StatelessWidget {
     required this.playing,
     this.held = false,
     this.onTap,
-    this.note,
   });
 
   @override
   Widget build(BuildContext context) {
-    final t = FlumaelTokens.of(context);
     final l10n = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -82,10 +79,6 @@ class RoomPeople extends StatelessWidget {
                     ),
                 ],
               ),
-              if (note != null) ...[
-                const SizedBox(height: FlumaelTokens.controlGap),
-                Text(note!, style: FlumaelTokens.body(color: t.inkMuted)),
-              ],
             ],
           ),
         ),
@@ -100,7 +93,7 @@ class RoomPeople extends StatelessWidget {
 /// Whose sound is aligned is a petal, as whoever listens is everywhere else: on
 /// a phone the words then say what they may do, and until then how they are
 /// coming in.
-class _PersonInRoom extends StatefulWidget implements SegmentRow {
+class _PersonInRoom extends ConsumerStatefulWidget implements SegmentRow {
   final RoomMember member;
   final bool isMe;
 
@@ -125,10 +118,10 @@ class _PersonInRoom extends StatefulWidget implements SegmentRow {
       RoomGuest.reportEvery + const Duration(seconds: 1);
 
   @override
-  State<_PersonInRoom> createState() => _PersonInRoomState();
+  ConsumerState<_PersonInRoom> createState() => _PersonInRoomState();
 }
 
-class _PersonInRoomState extends State<_PersonInRoom> {
+class _PersonInRoomState extends ConsumerState<_PersonInRoom> {
   late bool _aligned = _now;
   Timer? _closing;
 
@@ -167,6 +160,10 @@ class _PersonInRoomState extends State<_PersonInRoom> {
     final l10n = AppLocalizations.of(context);
     final _PersonInRoom(member: m, :isMe, :playing, :onTap) = widget;
     final may = roomMayWords(l10n, m.permissions);
+    // In somebody else's room: this device's own lets none of them in.
+    final blocked = ref.watch(
+      friendsControllerProvider.select((s) => s.data.isBlocked(m.id)),
+    );
     final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
     return LayoutBuilder(
       builder: (context, c) {
@@ -184,7 +181,9 @@ class _PersonInRoomState extends State<_PersonInRoom> {
             live: playing && _aligned,
           ),
           title: isMe ? l10n.roomYou(m.name) : m.name,
-          subtitle: m.isHost
+          subtitle: blocked
+              ? l10n.blockedByYou
+              : m.isHost
               ? l10n.roomHostSource
               : wide || !_aligned
               ? '${m.device}, ${roomSyncWords(l10n, m.sync)}'
@@ -219,22 +218,27 @@ class _PersonSheetState extends ConsumerState<_PersonSheet> {
   /// after they left.
   late RoomMember _member = widget.member;
 
-  Future<void> _remove({required bool ban}) async {
+  Future<void> _remove() async {
     final l10n = AppLocalizations.of(context);
     final host = ref.read(roomHostProvider.notifier);
     final m = _member;
     final ok = await showDestructiveConfirm(
       context,
-      title: ban
-          ? l10n.roomRemoveAndBlockConfirmTitle(m.name)
-          : l10n.roomRemoveConfirmTitle(m.name),
-      message: ban
-          ? l10n.roomRemoveAndBlockConfirmBody(m.name)
-          : l10n.roomRemoveConfirmBody(m.name),
-      confirmLabel: ban ? l10n.roomRemoveAndBlock : l10n.roomRemove,
+      title: l10n.roomRemoveConfirmTitle(m.name),
+      message: l10n.roomRemoveConfirmBody(m.name),
+      confirmLabel: l10n.roomRemove,
     );
-    if (ok) await host.kick(m.id, ban: ban);
+    if (ok) await host.kick(m.id);
   }
+
+  Future<void> _block() => blockPerson(
+    context,
+    ref,
+    id: _member.id,
+    name: _member.name,
+    color: _member.color,
+    device: _member.device,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -317,19 +321,13 @@ class _PersonSheetState extends ConsumerState<_PersonSheet> {
                     : settings.forget(m.id),
               ),
               HoverRow(
-                onTap: () => _remove(ban: false),
+                onTap: _remove,
                 child: Text(
                   l10n.roomRemove,
                   style: FlumaelTokens.titleM(color: t.ink),
                 ),
               ),
-              HoverRow(
-                onTap: () => _remove(ban: true),
-                child: Text(
-                  l10n.roomRemoveAndBlock,
-                  style: FlumaelTokens.titleM(color: t.danger),
-                ),
-              ),
+              BlockRow(onTap: () => unawaited(_block())),
             ],
           ),
         ],

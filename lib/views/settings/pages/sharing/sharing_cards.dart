@@ -1,27 +1,22 @@
 import 'dart:async';
 
 import 'package:flumael/l10n/app_localizations.dart';
-import 'package:flumael/player/audio/providers/player_controller_provider.dart';
-import 'package:flumael/player/audio/providers/player_state_providers.dart';
 import 'package:flumael/player/friends/friends_controller.dart';
-import 'package:flumael/player/providers/player_field_color_provider.dart';
 import 'package:flumael/shared/providers/discord_presence.dart';
 import 'package:flumael/shared/services/discord/discord_account.dart';
 import 'package:flumael/shared/services/discord/discord_client.dart';
 import 'package:flumael/shared/widgets/dialogs/error_dialog.dart';
-import 'package:flumael/shared/widgets/flumael/fill_level.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_switch.dart';
-import 'package:flumael/shared/widgets/flumael/look_cards.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
 import 'package:flumael/shared/widgets/icons/custom_icons.dart';
-import 'package:flumael/shared/widgets/icons/flumael_logo.dart';
 import 'package:flumael/shared/widgets/icons/icon_mark.dart';
-import 'package:flumael/shared/widgets/image/artwork_image.dart';
 import 'package:flumael/shared/widgets/rows/setting_row.dart';
-import 'package:flumael/theme/flumael_motion.dart';
 import 'package:flumael/theme/flumael_shape.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
+import 'package:flumael/views/settings/pages/sharing/discord_sheet.dart';
+import 'package:flumael/views/settings/pages/sharing/seen_pictures.dart';
+import 'package:flumael/views/settings/pages/sharing/sharing_rules_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -35,33 +30,15 @@ class FriendsCard extends ConsumerWidget {
     final s = ref.watch(friendsControllerProvider.select((s) => s.settings));
     final c = ref.read(friendsControllerProvider.notifier);
     void set(FriendsSettings next) => unawaited(c.updateSettings(next));
-    final track = ref.watch(currentTrackProvider).value;
-    final playing = ref.watch(_playingProvider);
-    final artwork = ref.watch(playingArtworkProvider);
     return _Card(
       mark: const IconMark(AppIcons.group),
       name: l10n.friendsEnabled,
       on: s.enabled,
-      onChanged: (v) => set(s.copyWith(enabled: v)),
-      picture: _Seen(
-        shown: s.enabled && !s.privateSession,
-        state: !s.enabled
-            ? l10n.sharingSeenOff
-            : s.privateSession
-            ? l10n.sharingSeenPrivate
-            : track != null && !playing
-            ? l10n.sharingSeenPaused
-            : l10n.sharingSeenListening,
-        art: artwork == null
-            ? const ExampleCover(size: _Seen.cover)
-            : ArtworkImage(
-                artwork: artwork,
-                width: _Seen.cover,
-                height: _Seen.cover,
-              ),
-        title: track?.title ?? l10n.discordPreviewTitle,
-        artist: track == null ? l10n.discordPreviewArtist : track.artist,
-      ),
+      onChanged: (v) async {
+        if (v && !await acceptSharingRules(context, ref)) return;
+        set(s.copyWith(enabled: v));
+      },
+      picture: const FriendsPicture(),
       words: l10n.friendsEnabledHelp,
       choice: l10n.friendsDiscoverable,
       chosen: s.discoverable,
@@ -75,41 +52,45 @@ class FriendsCard extends ConsumerWidget {
 class DiscordCard extends ConsumerWidget {
   const DiscordCard({super.key});
 
+  /// The first time it says what Discord shows and receives. It is only for who
+  /// is old enough: where the system does not say it, the date of birth is asked,
+  /// with no hint of the age.
+  Future<void> _turn(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool on,
+  }) async {
+    final n = ref.read(discordSettingsControllerProvider.notifier);
+    if (!on) return n.setEnabled(false);
+    var age = n.checkAge();
+    if (age != DiscordAge.tooYoung && !n.wasTurnedOn()) {
+      final answer = await showDiscordSheet(
+        context,
+        askBirth: age == DiscordAge.unknown,
+      );
+      if (answer == null) return;
+      if (answer.birth case final birth?) {
+        age = await n.giveBirth(year: birth.year, month: birth.month);
+      }
+    }
+    // The system may have said it meanwhile.
+    if (age != DiscordAge.tooYoung) await n.setEnabled(true);
+    if (n.checkAge() == DiscordAge.tooYoung && context.mounted) {
+      await showTooYoungSheet(context);
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final discord = ref.watch(discordSettingsControllerProvider);
     final n = ref.read(discordSettingsControllerProvider.notifier);
-    final private = ref.watch(
-      friendsControllerProvider.select((s) => s.settings.privateSession),
-    );
-    final unlinked =
-        ref.watch(discordPresenceServiceProvider).needsAccount &&
-        ref.watch(discordLinkStateProvider) != DiscordLink.linked;
-    final track = ref.watch(currentTrackProvider).value;
-    final playing = ref.watch(_playingProvider);
-    final room = watchDiscordRoomLine(ref, l10n, names: discord.roomNames);
-    final title = track?.title ?? l10n.discordPreviewTitle;
     return _Card(
       mark: const IconMark(CustomIcons.discord, part: 0.72),
       name: 'Discord',
       on: discord.enabled,
-      onChanged: n.setEnabled,
-      picture: _Seen(
-        shown: discord.enabled && !private && !unlinked,
-        state: !discord.enabled
-            ? l10n.sharingSeenOff
-            : private
-            ? l10n.sharingSeenPrivate
-            : unlinked
-            ? l10n.sharingSeenNoAccount
-            : track != null && !playing
-            ? l10n.sharingSeenDiscordPaused
-            : l10n.sharingSeenDiscord,
-        art: const FlumaelLogo.onDiscord(size: _Seen.cover),
-        title: room == null ? title : '$title, $room',
-        artist: track == null ? l10n.discordPreviewArtist : track.artist,
-      ),
+      onChanged: (v) => unawaited(_turn(context, ref, on: v)),
+      picture: const DiscordPicture(),
       words: l10n.settingsAppearanceDiscordRpcSubtitle,
       choice: l10n.settingsAppearanceDiscordRoomNamesTitle,
       chosen: discord.roomNames,
@@ -117,12 +98,6 @@ class DiscordCard extends ConsumerWidget {
     );
   }
 }
-
-final _playingProvider = Provider.autoDispose<bool>(
-  (ref) => ref.watch(
-    playerControllerProvider.select((s) => s.value?.playWhenReady ?? false),
-  ),
-);
 
 /// Who sees the user: a mark, a name and its switch, a [picture] of exactly
 /// what they see, a line of [words] and one more [choice]. As tall as the one
@@ -242,111 +217,6 @@ class _Card extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// The song as the others see it, in the colour of the cover that plays: an
-/// invented one where nothing does. Not [shown] it is grey, and [state] says
-/// why.
-class _Seen extends StatelessWidget {
-  final bool shown;
-  final String state;
-  final Widget art;
-  final String title;
-  final String? artist;
-
-  const _Seen({
-    required this.shown,
-    required this.state,
-    required this.art,
-    required this.title,
-    required this.artist,
-  });
-
-  /// The side of a cover, and the room round it: its corner and the
-  /// picture's are concentric, as the picture's and the card's.
-  static const double cover = 64;
-  static const double _pad = FlumaelTokens.inlineGap;
-
-  static const ColorFilter _asIs = ColorFilter.matrix([
-    1, 0, 0, 0, 0, //
-    0, 1, 0, 0, 0, //
-    0, 0, 1, 0, 0, //
-    0, 0, 0, 1, 0, //
-  ]);
-  static const ColorFilter _grey = ColorFilter.matrix([
-    0.2126, 0.7152, 0.0722, 0, 0, //
-    0.2126, 0.7152, 0.0722, 0, 0, //
-    0.2126, 0.7152, 0.0722, 0, 0, //
-    0, 0, 0, 0.5, 0, //
-  ]);
-
-  @override
-  Widget build(BuildContext context) {
-    final off = FillLevel.control(context);
-    return Consumer(
-      builder: (context, ref, child) {
-        final page = FlumaelTokens.of(context);
-        final t = shown
-            ? FlumaelTokens.cover(
-                ref.watch(exampleColourProvider),
-                page.brightness,
-              ).onContainer
-            : page;
-        Widget line(String text, TextStyle style, {int lines = 1}) => Text(
-          text,
-          maxLines: lines,
-          overflow: TextOverflow.ellipsis,
-          style: style,
-        );
-        return MergeSemantics(
-          child: AnimatedContainer(
-            duration: FlumaelMotion.state,
-            curve: FlumaelMotion.curve,
-            padding: const EdgeInsetsDirectional.fromSTEB(
-              _pad,
-              _pad,
-              FlumaelTokens.boxPad,
-              _pad,
-            ),
-            decoration: BoxDecoration(
-              color: shown ? t.ground : off,
-              borderRadius: BorderRadius.circular(FlumaelShape.lPlus),
-            ),
-            child: Row(
-              children: [
-                ColorFiltered(
-                  colorFilter: shown ? _asIs : _grey,
-                  child: SizedBox.square(dimension: _Seen.cover, child: art),
-                ),
-                const SizedBox(width: FlumaelTokens.controlGap),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // The reason is read whole.
-                      line(
-                        state,
-                        FlumaelTokens.caption(color: t.inkMuted),
-                        lines: 3,
-                      ),
-                      line(
-                        title,
-                        FlumaelTokens.titleM(color: shown ? t.ink : t.inkMuted),
-                        lines: 2,
-                      ),
-                      if (artist case final artist?)
-                        line(artist, FlumaelTokens.body(color: t.inkMuted)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 }

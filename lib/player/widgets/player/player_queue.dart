@@ -5,10 +5,13 @@ import 'package:flumael/infrastructure/music_service_controller/providers/music_
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/navigation/open_page.dart';
 import 'package:flumael/player/audio/models/playable_track.dart';
+import 'package:flumael/player/audio/models/track_repeat_mode.dart';
 import 'package:flumael/player/audio/providers/player_controller_provider.dart';
 import 'package:flumael/player/audio/providers/player_state_providers.dart';
 import 'package:flumael/player/audio/services/queued_servers.dart';
+import 'package:flumael/player/audio/services/similar_music.dart';
 import 'package:flumael/player/room/room_controls.dart';
+import 'package:flumael/player/widgets/player/queue_drop.dart';
 import 'package:flumael/player/widgets/player/queue_from.dart';
 import 'package:flumael/player/widgets/player/queue_row.dart';
 import 'package:flumael/player/widgets/player/room_adders.dart';
@@ -23,7 +26,9 @@ import 'package:flumael/shared/widgets/flumael/on_edge.dart';
 import 'package:flumael/shared/widgets/flumael/page_inset.dart';
 import 'package:flumael/shared/widgets/flumael/section_header.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
+import 'package:flumael/shared/widgets/icons/icon_mark.dart';
 import 'package:flumael/shared/widgets/library/leaving_rows.dart';
+import 'package:flumael/shared/widgets/rows/setting_row.dart';
 import 'package:flumael/theme/flumael_motion.dart';
 import 'package:flumael/theme/flumael_shape.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
@@ -96,11 +101,19 @@ class _PlayerQueueState extends ConsumerState<PlayerQueue> {
     _noteArriving(keys, known, queue[cur].id);
     final display = _rows.arrange(context, keys, upcoming);
     _dropStaleFocus(_rows.order.toSet());
+    // Only the songs nothing of the user's comes after.
+    var similar = upcoming.length;
+    while (similar > 0 && upcoming[similar - 1].similar) {
+      similar--;
+    }
     return _arrangement = _Arrangement(
       queue: queue,
       cur: cur,
       keys: keys,
       display: display,
+      similarFrom: similar == upcoming.length
+          ? display.length
+          : display.indexOf(similar),
       time: upcoming.fold(
         Duration.zero,
         (a, b) => a + (b.duration ?? Duration.zero),
@@ -309,16 +322,22 @@ class _PlayerQueueState extends ConsumerState<PlayerQueue> {
       return const _Empty();
     }
     final cur = index.clamp(0, queue.length - 1);
-    final _Arrangement(:keys, :display, :time, :oneServer) = _arrange(
-      queue,
-      cur,
-    );
+    final _Arrangement(:keys, :display, :similarFrom, :time, :oneServer) =
+        _arrange(queue, cur);
     // A playlist is made where its songs are, while that server can be asked.
     final own = queue.first.isFromOwnServer(ref.watch(ownServerIdProvider));
     final canSave =
         oneServer &&
         (own ||
             ref.read(queuedServersProvider).serviceFor(queue.first) != null);
+    // The similar music is a list of its own under the queue's.
+    RowPlace placeOf(int d) => d < similarFrom
+        ? RowPlace.of(d, similarFrom)
+        : RowPlace.of(d - similarFrom, display.length - similarFrom);
+    final goesOn =
+        !ref.watch(roomControlsProvider.select((c) => c.guest)) &&
+        queue[cur].isFromOwnServer(ref.watch(ownServerIdProvider)) &&
+        ref.watch(ownMusicServiceProvider).capabilities.radio;
     final upcoming = keys.length;
     final from = watchQueueSource(ref);
     final notifier = ref.read(playerControllerProvider.notifier);
@@ -333,152 +352,206 @@ class _PlayerQueueState extends ConsumerState<PlayerQueue> {
 
     final inset = EdgeInsets.symmetric(horizontal: PageInset.of(context));
 
-    return CustomScrollView(
-      center: _nextKey,
-      slivers: [
-        // Slivers before `center` stack upwards from it, so this
-        // heading comes first to sit on top of the played tracks.
-        if (cur > 0)
-          SliverPadding(
-            padding: inset.copyWith(bottom: FlumaelTokens.inlineGap),
-            sliver: SliverToBoxAdapter(
-              child: SectionHeader(l10n.playerPlayed, role: TitleRole.group),
-            ),
-          ),
-        // Grows upwards too: item 0 is the track just played.
-        SliverPadding(
-          padding: inset.copyWith(bottom: FlumaelTokens.sectionGapDense),
-          sliver: SliverList.builder(
-            itemCount: cur,
-            itemBuilder: (context, i) {
-              final q = cur - 1 - i;
-              return Padding(
-                padding: queueRowGap,
-                child: QueueRow(
-                  track: queue[q],
-                  dimmed: true,
-                  place: RowPlace.of(q, cur),
-                  onTap: jump(q),
-                  end: (length) =>
-                      AddedLength(adders[queue[q].id], length: length),
-                ),
-              );
-            },
-          ),
-        ),
-        SliverPadding(
-          key: _nextKey,
-          padding: inset,
-          sliver: SliverList.list(
-            children: [
-              // The link is a line of words: a finger has the whole heading.
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                excludeFromSemantics: true,
-                supportedDevices: const {
-                  PointerDeviceKind.touch,
-                  PointerDeviceKind.stylus,
-                },
-                onTap: from == null
-                    ? null
-                    : () => openQueueSource(context, from),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _UpNext(
-                      note: upcoming == 0
-                          ? l10n.playerNothingNext
-                          : '${l10n.trackCount(upcoming)}, '
-                                '${formatDuration(time)}',
-                      onSave: canSave ? () => _saveAsPlaylist(queue) : null,
-                      onClear: upcoming > 0 && canEdit
-                          ? () => _clearUpcoming(queue, cur)
-                          : null,
-                    ),
-                    if (from != null)
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: QueueFrom(from),
-                      ),
-                    const SizedBox(height: FlumaelTokens.controlGap),
-                  ],
-                ),
+    return QueueDrop(
+      child: CustomScrollView(
+        center: _nextKey,
+        slivers: [
+          // Slivers before `center` stack upwards from it, so this
+          // heading comes first to sit on top of the played tracks.
+          if (cur > 0)
+            SliverPadding(
+              padding: inset.copyWith(bottom: FlumaelTokens.inlineGap),
+              sliver: SliverToBoxAdapter(
+                child: SectionHeader(l10n.playerPlayed, role: TitleRole.group),
               ),
-            ],
-          ),
-        ),
-        SliverPadding(
-          padding: inset.copyWith(bottom: FlumaelTokens.sectionGapDense),
-          sliver: SliverReorderableList(
-            itemCount: display.length,
-            // The dragged row is in the overlay: the colour is this place's.
-            proxyDecorator: (child, _, _) => TokenScope(
-              tokens: FlumaelTokens.read(context),
-              child: HeldRow(child: child),
             ),
-            onReorderStart: (_) => _rows.dragStarted(),
-            onReorderEnd: (_) => _rows.dragEnded(),
-            onReorderItem: (from, to) {
-              final drop = _rows.dropped(from, to);
-              if (!canEdit || drop == null) return;
-              final (moved, liveTo) = drop;
-              // The list shows queue[cur + 1 …]; the service speaks in
-              // whole-queue indices. onReorderItem's `to` is already
-              // adjusted for the removed item, but moveQueueItem takes
-              // mpv's `playlist-move` target, which is not.
-              final target = liveTo > moved ? liveTo + 1 : liveTo;
-              _move(base, queue, cur + 1 + moved, cur + 1 + target);
-            },
-            itemBuilder: (context, d) {
-              final entry = display[d];
-              if (entry is LeavingItem<PlayableTrack>) {
-                return _rows.row(
-                  entry,
-                  UpcomingRow(
-                    key: entry.key,
-                    track: entry.item,
-                    index: d,
-                    place: RowPlace.of(d, display.length),
-                    focusNode: _focusFor(entry.key),
-                    editable: canEdit,
-                    leaving: true,
-                    adder: adders[entry.item.id],
-                    onTap: () {},
-                    onRemove: () {},
+          // Grows upwards too: item 0 is the track just played.
+          SliverPadding(
+            padding: inset.copyWith(bottom: FlumaelTokens.sectionGapDense),
+            sliver: SliverList.builder(
+              itemCount: cur,
+              itemBuilder: (context, i) {
+                final q = cur - 1 - i;
+                return Padding(
+                  padding: queueRowGap,
+                  child: QueueRow(
+                    track: queue[q],
+                    dimmed: true,
+                    place: RowPlace.of(q, cur),
+                    onTap: jump(q),
+                    end: (length) =>
+                        AddedLength(adders[queue[q].id], length: length),
                   ),
                 );
-              }
-              final i = entry as int;
-              final q = cur + 1 + i;
-              final track = queue[q];
-              final key = keys[i];
-              void remove() => _remove(base, queue, q);
-              return UpcomingRow(
-                key: key,
-                track: track,
-                index: d,
-                place: RowPlace.of(d, display.length),
-                focusNode: _focusFor(key),
-                editable: canEdit,
-                adder: adders[track.id],
-                onTap: jump(q),
-                onRemove: remove,
-                onSwiped: () {
-                  _rows.nextAtOnce();
-                  remove();
-                },
-                onSwipeCut: () =>
-                    unawaited(notifier.removeUpcoming(track.id, at: q)),
-                arrival: _arriving[key],
-                // The same moves without a drag: a screen reader's
-                // actions, and Alt+↑/↓ on the focused row.
-                onMoveUp: i > 0 ? () => _move(base, queue, q, q - 1) : null,
-                onMoveDown: i < upcoming - 1
-                    ? () => _move(base, queue, q, q + 2)
-                    : null,
-              );
-            },
+              },
+            ),
           ),
+          SliverPadding(
+            key: _nextKey,
+            padding: inset,
+            sliver: SliverList.list(
+              children: [
+                // The link is a line of words: a finger has the whole heading.
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  excludeFromSemantics: true,
+                  supportedDevices: const {
+                    PointerDeviceKind.touch,
+                    PointerDeviceKind.stylus,
+                  },
+                  onTap: from == null
+                      ? null
+                      : () => openQueueSource(context, from),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _UpNext(
+                        note: upcoming == 0
+                            ? l10n.playerNothingNext
+                            : '${l10n.trackCount(upcoming)}, '
+                                  '${formatDuration(time)}',
+                        onSave: canSave ? () => _saveAsPlaylist(queue) : null,
+                        onClear: upcoming > 0 && canEdit
+                            ? () => _clearUpcoming(queue, cur)
+                            : null,
+                      ),
+                      if (from != null)
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: QueueFrom(from),
+                        ),
+                      const SizedBox(height: FlumaelTokens.controlGap),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SliverPadding(
+            padding: inset.copyWith(
+              bottom: goesOn && display.isNotEmpty
+                  ? FlumaelTokens.itemGap
+                  : goesOn
+                  ? 0
+                  : FlumaelTokens.sectionGapDense,
+            ),
+            sliver: SliverReorderableList(
+              itemCount: display.length,
+              // The dragged row is in the overlay: the colour is this place's.
+              proxyDecorator: (child, _, _) => TokenScope(
+                tokens: FlumaelTokens.read(context),
+                child: HeldRow(child: child),
+              ),
+              onReorderStart: (_) => _rows.dragStarted(),
+              onReorderEnd: (_) => _rows.dragEnded(),
+              onReorderItem: (from, to) {
+                final drop = _rows.dropped(from, to);
+                if (!canEdit || drop == null) return;
+                final (moved, liveTo) = drop;
+                // The list shows queue[cur + 1 …]; the service speaks in
+                // whole-queue indices. onReorderItem's `to` is already
+                // adjusted for the removed item, but moveQueueItem takes
+                // mpv's `playlist-move` target, which is not.
+                final target = liveTo > moved ? liveTo + 1 : liveTo;
+                _move(base, queue, cur + 1 + moved, cur + 1 + target);
+              },
+              itemBuilder: (context, d) {
+                final entry = display[d];
+                if (entry is LeavingItem<PlayableTrack>) {
+                  return _rows.row(
+                    entry,
+                    UpcomingRow(
+                      key: entry.key,
+                      track: entry.item,
+                      index: d,
+                      place: placeOf(d),
+                      focusNode: _focusFor(entry.key),
+                      editable: canEdit,
+                      leaving: true,
+                      adder: adders[entry.item.id],
+                      onTap: () {},
+                      onRemove: () {},
+                    ),
+                  );
+                }
+                final i = entry as int;
+                final q = cur + 1 + i;
+                final track = queue[q];
+                final key = keys[i];
+                void remove() => _remove(base, queue, q);
+                return QueueSlot(
+                  key: key,
+                  place: i,
+                  child: UpcomingRow(
+                    key: key,
+                    track: track,
+                    index: d,
+                    place: placeOf(d),
+                    heading: d == similarFrom ? l10n.similarMusicTitle : null,
+                    focusNode: _focusFor(key),
+                    editable: canEdit,
+                    adder: adders[track.id],
+                    onTap: jump(q),
+                    onRemove: remove,
+                    onSwiped: () {
+                      _rows.nextAtOnce();
+                      remove();
+                    },
+                    onSwipeCut: () =>
+                        unawaited(notifier.removeUpcoming(track.id, at: q)),
+                    arrival: _arriving[key],
+                    // The same moves without a drag: a screen reader's
+                    // actions, and Alt+↑/↓ on the focused row.
+                    onMoveUp: i > 0 ? () => _move(base, queue, q, q - 1) : null,
+                    onMoveDown: i < upcoming - 1
+                        ? () => _move(base, queue, q, q + 2)
+                        : null,
+                  ),
+                );
+              },
+            ),
+          ),
+          SliverPadding(
+            padding: inset,
+            sliver: SliverToBoxAdapter(child: QueueSlot(place: upcoming)),
+          ),
+          if (goesOn)
+            SliverPadding(
+              padding: inset.copyWith(bottom: FlumaelTokens.sectionGapDense),
+              sliver: const SliverToBoxAdapter(child: _GoOn()),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// What comes when the queue ends.
+class _GoOn extends ConsumerWidget {
+  const _GoOn();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final repeat = ref.watch(
+      playerControllerProvider.select(
+        (s) => s.value?.repeatMode ?? TrackRepeatMode.off,
+      ),
+    );
+    return RowGroup(
+      children: [
+        SwitchRow(
+          leading: const IconMark(AppIcons.all_inclusive),
+          title: l10n.similarMusic,
+          description: switch (repeat) {
+            TrackRepeatMode.off => l10n.similarMusicWhen,
+            TrackRepeatMode.all => l10n.similarMusicRepeat,
+            TrackRepeatMode.one => l10n.similarMusicRepeatOne,
+          },
+          value: ref.watch(similarMusicProvider),
+          onChanged: repeat != TrackRepeatMode.off
+              ? null
+              : (on) => ref.read(similarMusicProvider.notifier).set(on: on),
         ),
       ],
     );
@@ -496,6 +569,10 @@ class _Arrangement {
   /// What the list shows: indices in [keys], and the leaving rows.
   final List<Object> display;
 
+  /// Where in [display] the similar music at the end begins; its length: there
+  /// is none.
+  final int similarFrom;
+
   /// How long what comes next is.
   final Duration time;
 
@@ -507,6 +584,7 @@ class _Arrangement {
     required this.cur,
     required this.keys,
     required this.display,
+    required this.similarFrom,
     required this.time,
     required this.oneServer,
   });

@@ -157,7 +157,6 @@ class _RingState extends ConsumerState<_Ring>
                 ? (FlumaelMotion.reduced(context) ? 0.7 : null)
                 : _value.value,
             strokeWidth: DownloadRing.stroke,
-            strokeAlign: CircularProgressIndicator.strokeAlignInside,
             color: color,
             backgroundColor: color.withValues(alpha: DownloadRing.trackAlpha),
           ),

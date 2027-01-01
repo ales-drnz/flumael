@@ -302,6 +302,22 @@ class DownloadIndex {
     }
   }
 
+  /// Says of [itemIds] of [serverId] whether only a playlist is why they are
+  /// here.
+  Future<void> setForPlaylist(
+    String serverId,
+    Iterable<String> itemIds, {
+    required bool forPlaylist,
+  }) async {
+    await _store.setForPlaylist(serverId, itemIds, forPlaylist: forPlaylist);
+    if (_activeServerId() != serverId) return;
+    for (final id in itemIds) {
+      if (_entries[id] case final entry?) {
+        _entries[id] = entry.here(forPlaylist: forPlaylist);
+      }
+    }
+  }
+
   /// Drops [itemId]'s row of [serverId], and its entry if that is the active
   /// server.
   Future<void> removeRow(String serverId, String itemId) async {

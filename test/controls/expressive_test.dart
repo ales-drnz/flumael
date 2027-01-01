@@ -282,6 +282,48 @@ void main() {
     });
   });
 
+  testWidgets('a fill that comes or goes is never darker than itself', (
+    tester,
+  ) async {
+    const fill = Color(0xFFE4D1EA);
+    Widget at(Color fill) => _app(
+      Pressable(
+        onTap: () {},
+        fill: fill,
+        child: const SizedBox(width: 80, height: 40),
+      ),
+    );
+    Future<void> turn(Color from, Color to) async {
+      await tester.pumpWidget(at(from));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(at(to));
+      final seen = <Color>[];
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(_frame);
+        expect(
+          find.descendant(
+            of: find.byType(Pressable),
+            matching: find.byType(CustomPaint),
+          ),
+          paints..everything((method, args) {
+            for (final paint in args.whereType<Paint>()) {
+              if (paint.color.a > 0) seen.add(paint.color);
+            }
+            return true;
+          }),
+        );
+      }
+      expect(seen.any((c) => c.a < 1), isTrue, reason: 'on its way');
+      for (final c in seen) {
+        expect(c.r, closeTo(fill.r, 0.01));
+        expect(c.g, closeTo(fill.g, 0.01));
+      }
+    }
+
+    await turn(Colors.transparent, fill);
+    await turn(fill, Colors.transparent);
+  });
+
   testWidgets('a held button tells its group, and lets go', (tester) async {
     final heard = <bool>[];
     await tester.pumpWidget(

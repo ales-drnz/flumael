@@ -139,6 +139,9 @@ void main() {
       'lib/views/search/search_results_view.dart',
       // The playing cover, under a finger and to the next one.
       'lib/player/widgets/player/track_deck.dart',
+      // Its names, which go with it.
+      'lib/player/widgets/player/track_words.dart',
+      'lib/player/widgets/player/track_fade.dart',
       // The sung line on the sheet's edge, rising.
       'lib/player/widgets/player/phone_player.dart',
     };

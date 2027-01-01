@@ -50,6 +50,9 @@ class _Playback implements PlaybackService {
   final intent = StreamController<bool>.broadcast();
   @override
   Stream<bool> get playWhenReadyStream => intent.stream;
+  final seeks = StreamController<void>.broadcast();
+  @override
+  Stream<void> get seekCompletedStream => seeks.stream;
 
   final played =
       <({List<PlayableTrack> tracks, int index, bool play, Duration? at})>[];
@@ -535,6 +538,26 @@ void main() {
       await settle();
       expect(store.saved, isEmpty);
     });
+
+    test(
+      'says once where it was left, and keeps where a paused seek goes',
+      () async {
+        await seed();
+        container = make();
+        final persistence = container.read(queuePersistenceProvider);
+        await restored();
+        expect(persistence.takeLeft(), (
+          id: '/songs/b',
+          position: const Duration(seconds: 73),
+        ));
+        expect(persistence.takeLeft(), isNull);
+        playback
+          ..position = const Duration(seconds: 12)
+          ..seeks.add(null);
+        await settle();
+        expect((await store.load('plex-1'))!.position.inSeconds, 12);
+      },
+    );
 
     test('a track that is gone does not take the queue with it', () async {
       await seed();

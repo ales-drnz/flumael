@@ -47,6 +47,52 @@ class FriendAvatar extends StatelessWidget {
   );
 }
 
+/// The cover of what a friend plays, the friend over its corner with a rim
+/// of the card's own colour. It takes the cover's room alone.
+class CoverWithFriend extends StatelessWidget {
+  final String? coverKey;
+  final Friend friend;
+  final bool listening;
+  final double size;
+
+  const CoverWithFriend({
+    super.key,
+    required this.coverKey,
+    required this.friend,
+    required this.listening,
+    this.size = 60,
+  });
+
+  static const double _avatar = 28;
+  static const double _rim = 3;
+
+  /// How far the friend goes past the cover, to the right and below alike:
+  /// with its rim, well inside the card's own padding.
+  static const double _out = 3;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: Stack(
+      clipBehavior: Clip.none,
+      children: [
+        FriendCover(coverKey: coverKey, size: size),
+        Positioned(
+          right: -_out,
+          bottom: -_out,
+          child: FriendAvatar(
+            friend: friend,
+            size: _avatar,
+            live: listening,
+            rim: FlumaelTokens.of(context).ground,
+            rimWidth: _rim,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 /// [RoomAvatarStack] of friends, each with their picture. Those in
 /// [listening] (by id) are petals.
 Widget friendAvatarStack(
@@ -189,6 +235,22 @@ String friendAgo(AppLocalizations l10n, int atMs, {int? nowMs}) {
   if (d.inHours < 24) return l10n.friendsHoursAgo(d.inHours);
   if (d.inDays < 2) return l10n.friendsYesterday;
   return l10n.friendsDaysAgo(d.inDays);
+}
+
+/// The last song of a friend who is not listening and when it was, from what
+/// this device already knows; null when that is nothing.
+String? friendLastSong(
+  AppLocalizations l10n,
+  Friend f, {
+  required bool online,
+}) {
+  final play = f.history.firstOrNull;
+  final (String? title, int atMs) = switch (f.lastNowPlaying) {
+    final last? when !online => (last.title, f.lastSeenMs),
+    _ => (play?.title, play?.atMs ?? 0),
+  };
+  if (title == null) return null;
+  return atMs > 0 ? '$title, ${friendAgo(l10n, atMs).toLowerCase()}' : title;
 }
 
 /// What the profile and the rows say a friend is doing. `listening` is true

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flumael/infrastructure/room/room_protocol.dart';
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/player/audio/providers/player_controller_provider.dart';
 import 'package:flumael/player/friends/friends_controller.dart';
@@ -209,9 +208,7 @@ class _RoomListenerState extends ConsumerState<RoomListener> {
       ),
       RoomNoticeKind.refused => (
         l10n.roomNoticeDroppedTitle,
-        n.reason == RoomRejection.banned
-            ? l10n.roomRefusedBanned
-            : l10n.roomNoticeNotReadmitted,
+        l10n.roomNoticeNotReadmitted,
       ),
       RoomNoticeKind.unreachable => (
         l10n.roomNoticeDroppedTitle,
@@ -220,6 +217,14 @@ class _RoomListenerState extends ConsumerState<RoomListener> {
       RoomNoticeKind.ownTracksInRoom => (
         l10n.roomNoticeOwnTracksTitle,
         l10n.roomNoticeOwnTracks(hostName),
+      ),
+      RoomNoticeKind.trackRefused => (
+        l10n.roomNoticeSilentTitle,
+        l10n.roomNoticeTrackRefused(hostName),
+      ),
+      RoomNoticeKind.trackLate => (
+        l10n.roomNoticeSilentTitle,
+        l10n.roomNoticeTrackLate(hostName),
       ),
       RoomNoticeKind.notAllowed => (
         l10n.roomNotAllowedTitle(hostName),

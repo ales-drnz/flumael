@@ -11,6 +11,7 @@ import 'package:flumael/player/providers/player_view_requests.dart';
 import 'package:flumael/player/room/room_guest.dart';
 import 'package:flumael/player/room/room_host.dart';
 import 'package:flumael/player/room/room_notices.dart';
+import 'package:flumael/shared/providers/shared_preferences_provider.dart';
 import 'package:flumael/shared/services/app_links.dart';
 import 'package:flumael/theme/app_theme.dart';
 import 'package:flumael/views/friends/add_friend_sheet.dart';
@@ -18,6 +19,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'friends/friend_fakes.dart';
 
@@ -78,10 +80,13 @@ void main() {
         return call.method == 'take' ? link : null;
       });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
       friends = state == null ? FakeFriends() : FakeFriends(state);
       guest = FakeRoomGuest();
       c = ProviderContainer(
         overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
           friendsControllerProvider.overrideWith(() => friends),
           roomHostProvider.overrideWith(FakeRoomHost.new),
           roomGuestProvider.overrideWith(() => guest),
@@ -134,6 +139,8 @@ void main() {
       expect(find.text('Turn on'), findsOneWidget);
       expect(friends.state.settings.enabled, isFalse);
       await tester.tap(find.text('Turn on'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Accept and continue'));
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
       expect(find.text(_friend), findsOneWidget);

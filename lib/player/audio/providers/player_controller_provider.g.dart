@@ -33,7 +33,7 @@ final class PlayerControllerProvider
   PlayerController create() => PlayerController();
 }
 
-String _$playerControllerHash() => r'fa5cd49bfabc4fa92275ddcad1f37da68a0e6513';
+String _$playerControllerHash() => r'3296676081141cb5c4d772978161a877ac965e64';
 
 abstract class _$PlayerController extends $StreamNotifier<PlaybackSnapshot> {
   Stream<PlaybackSnapshot> build();

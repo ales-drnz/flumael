@@ -181,6 +181,21 @@ class QueueStreams {
     }
   }
 
+  /// Ends the sessions of the tracks that the player left: all but the one it
+  /// is on and the one it goes to next, which is the first after the last.
+  void stopLeft() {
+    final queue = _service.queue.value;
+    final at = _service.currentIndex;
+    if (at < 0) return;
+    final inUse = {
+      ?_marker(queue[at]),
+      ?_marker(queue[(at + 1) % queue.length]),
+    };
+    for (final service in _services()) {
+      _sessions(service)?.transcodes.stopLeft(inUse);
+    }
+  }
+
   /// Keeps the sessions of the track playing and of the next one alive: Plex
   /// drops one that nobody read for about two minutes, a pause included.
   void ping() {
@@ -222,12 +237,16 @@ void initQueueStreams(Ref ref) {
   );
   service.setStreamResolver(streams.resolve);
   final queueSub = service.queue.stream.listen((_) => streams.retainQueued());
+  final trackSub = service.current.stream.listen((_) => streams.stopLeft());
   final pings = Timer.periodic(
     const Duration(seconds: 20),
-    (_) => streams.ping(),
+    (_) => streams
+      ..ping()
+      ..stopLeft(),
   );
   ref.onDispose(() {
     unawaited(queueSub.cancel());
+    unawaited(trackSub.cancel());
     pings.cancel();
   });
 }

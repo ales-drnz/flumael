@@ -32,6 +32,7 @@ import 'package:flumael/shared/widgets/states/page_message.dart';
 import 'package:flumael/shared/widgets/states/sliver_paged.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
 import 'package:flumael/views/friends/listening_friends.dart';
+import 'package:flumael/views/library/pages/artist_singles.dart';
 import 'package:flumael/views/library/pages/artist_tracks_page.dart';
 import 'package:flumael/views/library/providers/library_sort_provider.dart';
 import 'package:flumael/views/library/utils/detail_tracks.dart';
@@ -92,6 +93,16 @@ class _ArtistPageState extends ConsumerState<ArtistPage> with DetailTracks {
   /// come by name.
   static bool _newestFirst(MusicService service) =>
       service.capabilities.sortsBy(SortScope.artistAlbums, SortField.year);
+
+  /// The albums, and the singles and EPs.
+  (List<MediaEntity>, List<MediaEntity>) _split(List<MediaEntity> all) {
+    final long = <MediaEntity>[];
+    final short = <MediaEntity>[];
+    for (final a in all) {
+      ((isShortRelease(a, tracks) ?? false) ? short : long).add(a);
+    }
+    return (long, short);
+  }
 
   @override
   String get tracksSource => 'artist-detail';
@@ -166,6 +177,15 @@ class _ArtistPageState extends ConsumerState<ArtistPage> with DetailTracks {
               if (!_before.holds(a)) a,
         ];
         final tracks = some ? single : this.tracks;
+        final (long, short) = _split(here);
+        // Which are singles is not known before the songs are: a cover never
+        // goes from one group to the other in sight.
+        final sorting =
+            this.tracks == null &&
+            !tracksFailed &&
+            here.any((a) => isShortRelease(a, null) == null);
+        // With nothing but singles they are the page's covers.
+        final onlyShort = long.isEmpty && short.isNotEmpty;
         // Neither the songs nor the albums: said once for both.
         final nothing =
             tracksFailed && state.error != null && state.items.isEmpty;
@@ -188,16 +208,13 @@ class _ArtistPageState extends ConsumerState<ArtistPage> with DetailTracks {
                 : albumCountFor(entity, state, lastPage: _pager.isLastPage),
             tracks: tracks?.length,
           ),
-          links: entity.genres.isEmpty ? null : DetailGenres(entity.genres),
+          genres: entity.genres,
           actions: [
             DetailPlayButton(tracks: tracks, entity: entity),
             DetailFavouriteButton(entity: entity, enabled: details.hasValue),
             DetailShuffleButton(tracks: tracks, from: QueueSource.of(entity)),
           ],
           menu: DetailMenuButton(entity: entity, currentPageId: widget.id),
-          aside: friends.isEmpty
-              ? null
-              : ListeningFriends(matches: friends, artistPage: true),
           onRefresh: _refresh,
           slivers: [
             if (nothing)
@@ -217,11 +234,15 @@ class _ArtistPageState extends ConsumerState<ArtistPage> with DetailTracks {
                 retrying: tracksRetrying,
                 onRetry: fetchTracks,
               ),
+            if (!nothing && !friends.isEmpty)
+              DetailAside(
+                child: ListeningFriends(matches: friends, artistPage: true),
+              ),
             if (!nothing && (here.isNotEmpty || !some))
               _Header(
-                first: tracks?.isEmpty ?? false,
+                first: (tracks?.isEmpty ?? false) && friends.isEmpty,
                 child: SectionHeader(
-                  l10n.commonAlbums,
+                  onlyShort ? l10n.artistSingles : l10n.commonAlbums,
                   note: newestFirst ? l10n.artistNewestFirst : null,
                 ),
               ),
@@ -238,7 +259,24 @@ class _ArtistPageState extends ConsumerState<ArtistPage> with DetailTracks {
                   actionLabel: l10n.refresh,
                 ),
                 onRetry: _retryAlbums,
-                builder: (context) => covers(here),
+                builder: (context) => sorting
+                    ? SliverEntities.loading(grid: true)
+                    : covers(onlyShort ? short : long),
+              ),
+            // After the last of the albums, which would push it down.
+            if (!onlyShort &&
+                !sorting &&
+                short.isNotEmpty &&
+                (_pager.isLastPage || state.error != null))
+              SliverPadding(
+                padding: const EdgeInsets.only(top: FlumaelTokens.sectionGap),
+                sliver: SliverToBoxAdapter(
+                  child: ArtistSingles(
+                    artist: entity,
+                    items: short,
+                    sign: (a) => _before.holds(a) ? null : SignShow.adding,
+                  ),
+                ),
               ),
             if (others.isNotEmpty) ...[
               _Header(

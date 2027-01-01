@@ -39,7 +39,8 @@ class PlayEventStore {
 
   /// Retention runs every N writes rather than on every one. Same reasoning
   /// as `DownloadService.enforceAutoSave`: the per-write cost has to stay
-  /// near zero, because this runs on every track change.
+  /// near zero, because this runs on every track change. The first one runs
+  /// it too: on a phone the app is closed long before the Nth.
   static const int _pruneEvery = 250;
 
   /// How many writes make a new "revision". The feed's freshness key includes
@@ -54,7 +55,7 @@ class PlayEventStore {
   /// underneath the store.
   final String? Function() _resolveServerId;
 
-  int _writesSincePrune = 0;
+  int _writesSincePrune = _pruneEvery;
   int _writesSinceRevision = 0;
 
   PlayEventStore(this._db, this._resolveServerId);
@@ -84,6 +85,7 @@ class PlayEventStore {
           PlayEventsCompanion.insert(
             serverId: serverId,
             trackId: event.trackId,
+            title: Value(event.title),
             albumId: Value(event.albumId),
             artistId: Value(event.artistId),
             artistName: Value(event.artistName),
@@ -109,6 +111,31 @@ class PlayEventStore {
       return true;
     }
     return false;
+  }
+
+  /// Writes [event] over the row of the same listen, which has gone on since.
+  /// Returns false when there is none.
+  Future<bool> revise(PlayEvent event) async {
+    final serverId = _requireServerId;
+    final rows =
+        await (_db.update(_db.playEvents)..where(
+              (e) =>
+                  e.serverId.equals(serverId) &
+                  e.trackId.equals(event.trackId) &
+                  e.startedAt.equals(event.startedAt),
+            ))
+            .write(
+              PlayEventsCompanion(
+                // Private for a part of it, it stays without its name.
+                title: event.title == null
+                    ? const Value(null)
+                    : const Value.absent(),
+                playedMs: Value(event.playedMs),
+                completed: Value(event.completed),
+                skipped: Value(event.skipped),
+              ),
+            );
+    return rows > 0;
   }
 
   /// The most recent [limit] events for the active server, newest first.
@@ -160,6 +187,27 @@ class PlayEventStore {
   static final String _isListen =
       '(skipped = 0 AND (completed = 1 OR played_ms >= '
       '${listenFrom.inMilliseconds}))';
+
+  /// The last [limit] listens of the active server, newest first, again with
+  /// each new one. A private session's have no title, and are left out.
+  Stream<List<PlayEvent>> watchListens({required int limit}) {
+    final serverId = _serverIdOrNull;
+    if (serverId == null) return Stream.value(const []);
+    return _db
+        .customSelect(
+          'SELECT * FROM play_events WHERE server_id = ? '
+          'AND title IS NOT NULL AND $_isListen '
+          'ORDER BY started_at DESC, id DESC LIMIT ?',
+          variables: [Variable<String>(serverId), Variable<int>(limit)],
+          readsFrom: {_db.playEvents},
+        )
+        .watch()
+        .map(
+          (rows) => [
+            for (final r in rows) _toEvent(_db.playEvents.map(r.data)),
+          ],
+        );
+  }
 
   /// How many listens are remembered of [servers]: what erasing them loses.
   Future<int> countListens(List<String> servers) async {
@@ -426,14 +474,15 @@ class PlayEventStore {
 
   /// Resets the write counters. Call on server change — the counters are
   /// about "how much has happened since we last pruned/nudged", and that
-  /// question restarts with a new server.
+  /// question restarts with a new server, whose first write prunes.
   void reset() {
-    _writesSincePrune = 0;
+    _writesSincePrune = _pruneEvery;
     _writesSinceRevision = 0;
   }
 
   static PlayEvent _toEvent(PlayEventRow row) => PlayEvent(
     trackId: row.trackId,
+    title: row.title,
     albumId: row.albumId,
     artistId: row.artistId,
     artistName: row.artistName,

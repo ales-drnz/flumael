@@ -3,6 +3,7 @@ import 'package:flumael/infrastructure/music_service_controller/providers/music_
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/navigation/open_page.dart';
 import 'package:flumael/player/room/room_settings.dart';
+import 'package:flumael/shared/services/device_name.dart';
 import 'package:flumael/shared/utils/breakpoints.dart';
 import 'package:flumael/shared/widgets/app_menu/app_menu.dart';
 import 'package:flumael/shared/widgets/collection/collection_file.dart';
@@ -92,29 +93,31 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               child: SizedBox(height: FlumaelTokens.inlineGap),
             ),
           const PageSliver(child: _Who()),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.only(
-                top: FlumaelTokens.sectionGapDense,
-                bottom: FlumaelTokens.titleGap,
-              ),
-              child: TouchRoom(
-                child: SectionTabs(
-                  labels: [for (final (_, label) in tabs) label],
-                  selected: tabs.indexWhere((t) => t.$1 == tab),
-                  onSelected: (i) => _show(tabs[i].$1),
+          if (tabs.length == 1)
+            const SliverToBoxAdapter(
+              child: SizedBox(height: FlumaelTokens.sectionGapDense),
+            )
+          else
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(
+                  top: FlumaelTokens.sectionGapDense,
+                  bottom: FlumaelTokens.titleGap,
+                ),
+                child: TouchRoom(
+                  child: SectionTabs(
+                    labels: [for (final (_, label) in tabs) label],
+                    selected: tabs.indexWhere((t) => t.$1 == tab),
+                    onSelected: (i) => _show(tabs[i].$1),
+                  ),
                 ),
               ),
             ),
-          ),
           SectionChange.slivers(
             of: tab,
             place: tabs.indexWhere((t) => t.$1 == tab),
             slivers: [
-              if (tab == _music)
-                const MyMusicView()
-              else
-                const SliverToBoxAdapter(child: ListeningView()),
+              if (tab == _music) const MyMusicView() else const ListeningView(),
             ],
           ),
         ],
@@ -131,9 +134,9 @@ class _Who extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final (name, color) = ref.watch(
-      roomSettingsControllerProvider.select((s) => (s.shownName, s.color)),
+      roomSettingsControllerProvider.select((s) => (s.displayName, s.color)),
     );
-    final device = roomDeviceLabel();
+    final device = ref.watch(deviceNameProvider).kind;
     final wide = context.isWide;
     return Row(
       children: [

@@ -13,9 +13,11 @@ import 'package:flumael/infrastructure/room/room_client.dart';
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/player/friends/friends_controller.dart';
 import 'package:flumael/shared/providers/shared_preferences_provider.dart';
+import 'package:flumael/shared/widgets/people/qr_square.dart';
 import 'package:flumael/shared/widgets/people/room_widgets.dart';
 import 'package:flumael/theme/app_theme.dart';
 import 'package:flumael/views/friends/add_friend_sheet.dart';
+import 'package:flumael/views/friends/friend_live_card.dart';
 import 'package:flumael/views/friends/friend_profile_page.dart';
 import 'package:flumael/views/friends/friend_widgets.dart';
 import 'package:flumael/views/friends/friends_screen.dart';
@@ -187,6 +189,9 @@ void main() {
     expect(find.text(l10n.friendsOffLine), findsOneWidget);
     await tester.tap(find.text(l10n.friendsTurnOn));
     await tester.pumpAndSettle();
+    expect(friends.calls, isEmpty, reason: 'the rules come first');
+    await tester.tap(find.text(l10n.rulesAccept));
+    await tester.pumpAndSettle();
     expect(friends.calls, ['settings']);
     expect(find.text(l10n.friendsOffLine), findsNothing);
   });
@@ -201,6 +206,9 @@ void main() {
       expect(friends.looking, 0);
       await tester.tap(find.text(l10n.friendsTurnOn));
       await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.rulesAccept));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.rulesTitle), findsNothing);
       expect(friends.calls, ['settings']);
 
       // On: one page with every way, looking for people by itself.
@@ -285,13 +293,16 @@ void main() {
       const FriendsState(loaded: true, settings: friendsOn),
     );
     await _pump(tester, friends, width: 390);
-    await tester.tap(find.text(l10n.friendsCopyMyLink));
+    final copy = find.text(l10n.friendsCopyMyLink);
+    await tester.tap(copy);
     await tester.pumpAndSettle();
     expect(find.text(l10n.friendsAddNoLink), findsOneWidget);
     friends.link = 'flumael://friend?h=192.0.2.9&p=1&i=me';
-    await tester.tap(find.text(l10n.friendsCopyMyLink));
+    await tester.tap(copy);
     await tester.pumpAndSettle();
     expect(copied, friends.link);
+    // The code holds what was copied.
+    expect(tester.widget<QrSquare>(find.byType(QrSquare)).text, friends.link);
     expect(find.text(l10n.friendsAddNoLink), findsNothing);
     for (final (typed, asked) in [
       ('192.0.2.7', 'ask 192.0.2.7:$friendDefaultPort'),
@@ -308,6 +319,74 @@ void main() {
         isEmpty,
       );
     }
+  });
+
+  testWidgets('the headphones of a card ask to listen, five cards at most', (
+    tester,
+  ) async {
+    final many = [for (var i = 3; i < 10; i++) friend(i, 'Friend $i')];
+    final friends = _Waiting(
+      FriendsState(
+        loaded: true,
+        settings: friendsOn,
+        data: FriendData(friends: many),
+        online: {for (final f in many) f.id: playing(f.name)},
+      ),
+    );
+    await _pump(tester, friends, width: 390);
+    expect(find.byType(FriendLiveCard), findsNWidgets(5));
+    // Everybody is there, as a card or as a row.
+    for (final f in many) {
+      expect(find.text(f.name), findsOneWidget);
+    }
+    await tester.tap(find.byTooltip(l10n.friendsListenWithName('Friend 4')));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.friendsAskingTitle('Friend 4')), findsOneWidget);
+    expect(find.byType(FriendProfilePage), findsNothing);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(friends.calls, ['cancel ${many[1].id}']);
+    await tester.tap(find.text('Friend 4'));
+    await tester.pumpAndSettle();
+    expect(find.byType(FriendProfilePage), findsOneWidget);
+  });
+
+  testWidgets('who is not listening has their last song and when', (
+    tester,
+  ) async {
+    final hourAgo = DateTime.now()
+        .subtract(const Duration(minutes: 65))
+        .millisecondsSinceEpoch;
+    await _pump(
+      tester,
+      FakeFriends(
+        FriendsState(
+          loaded: true,
+          settings: friendsOn,
+          data: FriendData(
+            friends: [
+              _marco.copyWith(
+                lastSeenMs: hourAgo,
+                lastNowPlaying: const FriendNowPlaying(title: 'Undertow'),
+              ),
+              friend(
+                4,
+                'Sara',
+                history: [
+                  FriendPlay(title: 'Settembre', artist: 'X', atMs: hourAgo),
+                ],
+              ),
+              _giulia.copyWith(lastSeenMs: hourAgo),
+            ],
+          ),
+        ),
+      ),
+      width: 390,
+    );
+    final ago = l10n.friendsHoursAgo(1).toLowerCase();
+    expect(find.text('Undertow, $ago'), findsOneWidget);
+    expect(find.text('Settembre, $ago'), findsOneWidget);
+    expect(find.text(l10n.friendsSeen(ago)), findsOneWidget);
   });
 
   testWidgets('"nothing shared" is not said under what they share', (

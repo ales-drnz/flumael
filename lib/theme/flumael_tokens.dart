@@ -586,6 +586,10 @@ class FlumaelTokens {
   static const double disabledAlpha = 0.38;
 
   /// The veil under a sheet.
+  /// A QR code, the same in both themes: a camera wants it dark on light.
+  static const Color qrLight = Color(0xFFFFFFFF);
+  static const Color qrDark = Color(0xFF111111);
+
   static const Color scrim = Color.from(alpha: 0.32, red: 0, green: 0, blue: 0);
 
   /// Laid over a cover that something is drawn on, and the colour of what is

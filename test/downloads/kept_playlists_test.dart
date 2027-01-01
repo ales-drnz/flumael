@@ -338,7 +338,7 @@ void main() {
     await service.loaded;
     await until(() => state().fullyDownloadedIds.length == 3, 'the first');
 
-    final removal = service.deleteAlbum(songs([0, 1, 2]));
+    final removal = service.deleteTracks(songs([0, 1, 2]));
     container().read(_activeServer.notifier).use(_serverB);
     await removal;
     await service.loaded;
@@ -374,6 +374,41 @@ void main() {
     await service.deleteTrack('t1');
     await change('mare', songs([0, 1, 2]));
     expect(await here(), {'t0', 't2'});
+  });
+
+  test('what the server failed on comes at a later look, unsaid', () async {
+    await download('mare', songs([0, 1]));
+    await service.deleteTrack('t1');
+    answers['t2'] = (r) async => r.statusCode = 404;
+    await change('mare', songs([0, 1, 2]));
+    expect(await here(), {'t0'});
+    expect(state().lastError, isNull);
+    expect(state().leftOut, isEmpty);
+    expect(await queued(), isEmpty);
+
+    answers.remove('t2');
+    await close();
+    await open();
+    await change('mare', songs([0, 1, 2]));
+    expect(await here(), {'t0', 't2'});
+    expect(await listed('mare'), ['t0', 't1', 't2']);
+  });
+
+  test('what failed when the user asked is said, and tried again', () async {
+    answers['t1'] = (r) async => r.statusCode = 404;
+    await download('mare', songs([0, 1]));
+    expect(state().lastError?.name, 'Track t1');
+    expect(await listed('mare'), ['t0']);
+
+    answers.remove('t1');
+    service.retryFailed();
+    await until(() => state().batches.isEmpty, 'the song');
+    expect(await here(), {'t0', 't1'});
+    expect(await listed('mare'), ['t0', 't1']);
+    // Taken off by the user now, it stays away.
+    await service.deleteTrack('t1');
+    await change('mare', songs([0, 1]));
+    expect(await here(), {'t0'});
   });
 
   test('nothing is read or downloaded on mobile data', () async {
@@ -424,6 +459,84 @@ void main() {
       expect(state().leftOut, isEmpty);
     },
   );
+
+  group('taking an album off this device', () {
+    Future<void> album(String id, List<int> ids) => service.downloadAlbum(
+      id,
+      songs(ids),
+      album: MediaEntity(id: id, name: id, type: MediaItemType.album),
+    );
+    Future<Set<String>> forPlaylists() async => {
+      for (final r in await db.select(db.downloads).get())
+        if (r.forPlaylist) r.itemId,
+    };
+
+    test('leaves what a downloaded playlist has', () async {
+      await download('viaggio', songs([1, 9]));
+      await album('album', [1, 2]);
+      final removal = await service.removalOf('album', ['t1', 't2']);
+      expect(removal.going, ['t2']);
+      expect(removal.staying, {'t1'});
+      expect([for (final h in removal.others) h.name], ['viaggio']);
+      await service.remove(removal);
+      expect(await here(), {'t1', 't9'});
+      // It was for the album too: now the playlist alone holds it.
+      expect(await forPlaylists(), {'t1', 't9'});
+      expect(service.followsSync('viaggio'), isTrue);
+
+      // And the album is no longer among the downloads.
+      final left = await db.select(db.albumSnapshots).get();
+      expect([for (final s in left) s.albumId], ['viaggio']);
+
+      asked.clear();
+      await change('viaggio', songs([1, 9]));
+      expect(asked, isEmpty);
+      await change('viaggio', songs([9]));
+      expect(await here(), {'t9'});
+    });
+
+    test('leaves them all when the playlist has them all', () async {
+      await download('viaggio', songs([1, 2]));
+      await album('album', [1, 2]);
+      final removal = await service.removalOf('album', ['t1', 't2']);
+      expect(removal.going, isEmpty);
+      await service.remove(removal);
+      expect(await here(), {'t1', 't2'});
+      final left = await db.select(db.albumSnapshots).get();
+      expect([for (final s in left) s.albumId], ['viaggio']);
+    });
+
+    test('and a playlist leaves what an album has', () async {
+      await download('viaggio', songs([1, 9]));
+      await album('album', [1, 2]);
+      await service.remove(await service.removalOf('viaggio', ['t1', 't9']));
+      expect(await here(), {'t1', 't2'});
+      expect(await forPlaylists(), isEmpty);
+    });
+
+    test('one here only for others takes its songs from them', () async {
+      await download('viaggio', songs([1, 9]));
+      final removal = await service.removalOf('album', ['t1']);
+      expect(removal.going, ['t1']);
+      expect(removal.staying, isEmpty);
+      expect([for (final h in removal.others) h.id], ['viaggio']);
+      await service.remove(removal);
+      expect(await here(), {'t9'});
+    });
+
+    test('goes on its server, not on the one in use', () async {
+      await download('viaggio', songs([1, 9]));
+      await album('album', [1, 2]);
+      container().read(_activeServer.notifier).use(_serverB);
+      await pumpEventQueue();
+      await service.remove(
+        await service.removalOf('album', ['t1', 't2'], serverId: _serverA),
+      );
+      expect(await here(), {'t1', 't9'});
+      final left = await db.select(db.albumSnapshots).get();
+      expect([for (final s in left) s.albumId], ['viaggio']);
+    });
+  });
 }
 
 List<MediaEntity> _pair(MediaEntity big) => [big, _track('t2')];

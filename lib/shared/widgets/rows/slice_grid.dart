@@ -108,7 +108,10 @@ class SliceFigure extends StatelessWidget {
   final String? figure;
   final String word;
 
-  const SliceFigure(this.figure, this.word, {super.key});
+  /// Before the word: its colour in a chart.
+  final Widget? mark;
+
+  const SliceFigure(this.figure, this.word, {super.key, this.mark});
 
   @override
   Widget build(BuildContext context) {
@@ -117,13 +120,13 @@ class SliceFigure extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _line(figure ?? '', FlumaelTokens.titleL(color: t.ink)),
-        _line(word, FlumaelTokens.meta(color: t.inkMuted)),
+        _line(word, FlumaelTokens.meta(color: t.inkMuted), mark: mark),
       ],
     );
   }
 
   /// As tall as those beside it, also where it had to shrink.
-  static Widget _line(String text, TextStyle style) => Stack(
+  static Widget _line(String text, TextStyle style, {Widget? mark}) => Stack(
     children: [
       Visibility(
         visible: false,
@@ -135,7 +138,16 @@ class SliceFigure extends StatelessWidget {
       Positioned.fill(
         child: FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text(text, maxLines: 1, style: style),
+          child: mark == null
+              ? Text(text, maxLines: 1, style: style)
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: FlumaelTokens.inlineGap,
+                  children: [
+                    mark,
+                    Text(text, maxLines: 1, style: style),
+                  ],
+                ),
         ),
       ),
     ],

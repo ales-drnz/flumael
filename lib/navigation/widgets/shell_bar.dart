@@ -52,7 +52,7 @@ class ShellBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final (name, color) = ref.watch(
-      roomSettingsControllerProvider.select((s) => (s.shownName, s.color)),
+      roomSettingsControllerProvider.select((s) => (s.displayName, s.color)),
     );
     final title =
         this.name ??

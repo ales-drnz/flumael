@@ -6,6 +6,9 @@ import 'package:flumael/shared/widgets/flumael/flumael_loading.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_text_field.dart';
 import 'package:flumael/shared/widgets/flumael/pressable.dart';
 import 'package:flumael/shared/widgets/icons/server_mark.dart';
+import 'package:flumael/shared/widgets/permissions/permission_figure.dart';
+import 'package:flumael/shared/widgets/permissions/permission_pass.dart';
+import 'package:flumael/shared/widgets/permissions/permission_words.dart';
 import 'package:flumael/shared/widgets/wall/wall_grid.dart';
 import 'package:flumael/theme/flumael_motion.dart';
 import 'package:flumael/theme/flumael_shape.dart';
@@ -184,6 +187,13 @@ class SourceTiles extends StatelessWidget {
         ? 6 + scaler.scale(12) * 1.4 * 2
         : 0;
     final down = switch (ask.step) {
+      SourceStep.permission => grid.rowsFor(
+        _Permission.isFlat(context)
+            ? 16 + _lineHeight(context, ask, _Permission.wordsOf(width))
+            : PermissionFigure.height +
+                  2 * FlumaelTokens.itemGap +
+                  _lineHeight(context, ask, width - 2 * FlumaelTokens.itemGap),
+      ),
       SourceStep.share => math.max(3, ((room + grid.gap) / grid.pitch).floor()),
       SourceStep.folder || SourceStep.reading => _tall(context, grid),
       _ => math.max(
@@ -197,6 +207,27 @@ class SourceTiles extends StatelessWidget {
       across: columns,
       down: down,
     );
+  }
+
+  /// The words under a permission's picture, in a tile [width] wide.
+  static double _lineHeight(
+    BuildContext context,
+    Connecting ask,
+    double width,
+  ) {
+    final line = ask.pass.line(
+      AppLocalizations.of(context),
+      deviceKind(context),
+    );
+    if (line == null) return 0;
+    final painter = TextPainter(
+      text: TextSpan(text: line, style: FlumaelTokens.body()),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout(maxWidth: width);
+    final height = painter.height;
+    painter.dispose();
+    return height;
   }
 
   /// [r] in squares of [grid], from the middle of the window and the first row.
@@ -223,6 +254,7 @@ class SourceTiles extends StatelessWidget {
     SourceStep.user ||
     SourceStep.account ||
     SourceStep.network ||
+    SourceStep.permission ||
     SourceStep.share => true,
     _ => false,
   };
@@ -401,6 +433,8 @@ class SourceTiles extends StatelessWidget {
             ),
           ),
         );
+      case SourceStep.permission:
+        return _box(place.size, _Permission(ask));
       case _:
         return _box(place.size, _form(l10n));
     }
@@ -479,6 +513,62 @@ class SourceTiles extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// What the system is asked for: the picture, and why.
+class _Permission extends StatelessWidget {
+  final Connecting ask;
+
+  const _Permission(this.ask);
+
+  /// Little height: the words are beside the picture, or the button would
+  /// cover them.
+  static bool isFlat(BuildContext context) =>
+      WallGrid.isLow(MediaQuery.sizeOf(context));
+
+  /// The room of the words beside the picture, in a tile [width] wide.
+  static double wordsOf(double width) =>
+      (width - 3 * FlumaelTokens.itemGap) / 2;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = FlumaelTokens.of(context);
+    final line = ask.pass.line(
+      AppLocalizations.of(context),
+      deviceKind(context),
+    );
+    final flat = isFlat(context);
+    final figure = PermissionFigure(
+      stage: ask.permission ?? PassStage.open,
+      what: ask.pass.what,
+      type: ask.type!,
+      boxed: false,
+      flat: flat,
+    );
+    final words = line == null
+        ? null
+        : Semantics(
+            liveRegion: true,
+            child: Text(
+              line,
+              textAlign: flat ? TextAlign.start : TextAlign.center,
+              style: FlumaelTokens.body(color: t.inkMuted),
+            ),
+          );
+    return flat
+        ? Row(
+            spacing: FlumaelTokens.itemGap,
+            children: [
+              Expanded(child: figure),
+              if (words != null) Expanded(child: words),
+            ],
+          )
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [figure, ?words],
+          );
   }
 }
 

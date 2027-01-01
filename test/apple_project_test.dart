@@ -19,6 +19,33 @@ void main() {
     );
   });
 
+  test('macos: the app is in the sandbox, and keeps the way into folders', () {
+    for (final name in ['DebugProfile', 'Release']) {
+      final granted = read('macos/Runner/$name.entitlements');
+      for (final key in [
+        'app-sandbox',
+        'network.client',
+        // Rooms, friends, and the answer of a Discord account.
+        'network.server',
+        'files.user-selected.read-write',
+        'files.bookmarks.app-scope',
+      ]) {
+        expect(
+          granted,
+          matches(
+            RegExp('<key>com\\.apple\\.security\\.$key</key>\\s*<true/>'),
+          ),
+          reason: '$name: $key',
+        );
+      }
+      expect(granted, isNot(contains('temporary-exception')));
+    }
+    expect(
+      read('macos/Runner/MainFlutterWindow.swift'),
+      contains('BookmarkManager.register('),
+    );
+  });
+
   for (final platform in ['ios', 'macos']) {
     final project = read('$platform/Runner.xcodeproj/project.pbxproj');
 
@@ -62,11 +89,16 @@ void main() {
     });
   }
 
-  test('ios: the privacy manifest is in the app', () {
-    expect(File('ios/Runner/PrivacyInfo.xcprivacy').existsSync(), isTrue);
+  test('the privacy manifest is in the app, the same on both', () {
+    for (final platform in ['ios', 'macos']) {
+      expect(
+        read('$platform/Runner.xcodeproj/project.pbxproj'),
+        contains('/* PrivacyInfo.xcprivacy in Resources */,'),
+      );
+    }
     expect(
-      read('ios/Runner.xcodeproj/project.pbxproj'),
-      contains('/* PrivacyInfo.xcprivacy in Resources */,'),
+      read('macos/Runner/PrivacyInfo.xcprivacy'),
+      read('ios/Runner/PrivacyInfo.xcprivacy'),
     );
   });
 
@@ -94,6 +126,9 @@ void main() {
       'BackupExclusionManager',
       'DeviceSpace',
       'HomeWidget',
+      'CarPlayLibrary',
+      'AgeRange',
+      'ShareText',
       'BackgroundDownloads',
       'AirPlay',
     ]) {
@@ -110,6 +145,48 @@ void main() {
     expect(start, contains('AppDelegate.register(with: engine'));
   });
 
+  group('ios: CarPlay', () {
+    test('has its scene, and the iPad still one window', () {
+      final plist = read('ios/Runner/Info.plist');
+      expect(
+        plist,
+        contains('<key>CPTemplateApplicationSceneSessionRoleApplication</key>'),
+      );
+      expect(plist, contains(r'<string>$(PRODUCT_MODULE_NAME).CarPlayScene<'));
+      expect(
+        read('ios/Runner/CarPlayScene.swift'),
+        contains('class CarPlayScene: NSObject, CPTemplateApplicationScene'),
+      );
+      expect(
+        plist,
+        matches(
+          RegExp(r'<key>UIApplicationSupportsMultipleScenes</key>\s*<false/>'),
+        ),
+      );
+    });
+
+    test('asks for its permission in every build', () {
+      expect(
+        read('ios/Runner/Runner.entitlements'),
+        contains('<key>com.apple.developer.carplay-audio</key>'),
+      );
+      expect(
+        'CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;'.allMatches(
+          read('ios/Runner.xcodeproj/project.pbxproj'),
+        ),
+        hasLength(3),
+        reason: 'debug, release and profile',
+      );
+    });
+
+    test('does not stop the radio of the car at launch', () {
+      expect(
+        read('ios/Runner/AppDelegate.swift'),
+        isNot(contains('setActive(')),
+      );
+    });
+  });
+
   test('ios: the downloads out of sight may ask for their task', () {
     final plist = read('ios/Runner/Info.plist');
     expect(
@@ -124,12 +201,16 @@ void main() {
   });
 
   // A file of the app that is not in its target is not in the app.
-  test('ios: every Swift file of the app is compiled', () {
-    final project = read('ios/Runner.xcodeproj/project.pbxproj');
-    for (final file in Directory('ios/Runner').listSync().whereType<File>()) {
-      final name = file.uri.pathSegments.last;
-      if (!name.endsWith('.swift')) continue;
-      expect(project, contains('/* $name in Sources */,'), reason: name);
+  test('every Swift file of the app is compiled', () {
+    for (final platform in ['ios', 'macos']) {
+      final project = read('$platform/Runner.xcodeproj/project.pbxproj');
+      for (final file in Directory(
+        '$platform/Runner',
+      ).listSync().whereType<File>()) {
+        final name = file.uri.pathSegments.last;
+        if (!name.endsWith('.swift')) continue;
+        expect(project, contains('/* $name in Sources */,'), reason: name);
+      }
     }
   });
 
@@ -163,10 +244,26 @@ void main() {
       // An extension's id starts with its app's.
       expect(group, 'group.io.github.ales-drnz.flumael');
       expect(
-        'PRODUCT_BUNDLE_IDENTIFIER = io.github.ales-drnz.flumael.widget;'
-            .allMatches(project),
+        // Xcode puts the quotes when it writes the project again.
+        RegExp(
+          'PRODUCT_BUNDLE_IDENTIFIER = "?io.github.ales-drnz.flumael.widget"?;',
+        ).allMatches(project),
         hasLength(3),
       );
+    });
+
+    test('every file of it is in its target', () {
+      for (final folder in ['ios/FlumaelWidget', 'ios/Shared']) {
+        for (final file in Directory(folder).listSync().whereType<File>()) {
+          final name = file.uri.pathSegments.last;
+          if (!name.endsWith('.swift')) continue;
+          expect(
+            '/* $name in Sources */,'.allMatches(project),
+            hasLength(folder == 'ios/Shared' ? 2 : 1),
+            reason: '$name, in the app too when it is shared',
+          );
+        }
+      }
     });
 
     test('has its words in every language', () {
@@ -178,13 +275,20 @@ void main() {
           m[1]!,
       };
       final english = keys('en');
-      final views =
-          read('ios/FlumaelWidget/FlumaelWidget.swift') +
-          read('ios/FlumaelWidget/SongView.swift');
+      final views = [
+        for (final file in Directory(
+          'ios/FlumaelWidget',
+        ).listSync().whereType<File>())
+          if (file.path.endsWith('.swift')) file.readAsStringSync(),
+      ].join();
       for (final m in RegExp(
-        r'(?:Text|\.description)\("([^"]+)"\)',
+        r'(?:Text|\.description|\.displayName|\.configurationDisplayName)'
+        r'\("([^"]+)"\)',
       ).allMatches(views)) {
-        expect(english, contains(m[1]!.replaceAll(RegExp(r'\\\(\w+\)'), '%@')));
+        expect(
+          english,
+          contains(m[1]!.replaceAll(RegExp(r'\\\([\w.]+\)'), '%@')),
+        );
       }
       for (final locale in AppLocalizations.supportedLocales) {
         final code = locale.languageCode;

@@ -42,6 +42,9 @@ class MainFlutterWindow: NSWindow {
 
     let messenger = flutterViewController.engine.binaryMessenger
     DeviceSpace.register(with: messenger)
+    Permissions.register(with: messenger)
+    BookmarkManager.register(with: messenger)
+    MenuBar.shared.register(with: messenger)
 
     // lib/infrastructure/storage/ios_backup_exclusion.dart
     FlutterMethodChannel(name: "com.flumael/backup_exclusion", binaryMessenger: messenger)
@@ -54,6 +57,10 @@ class MainFlutterWindow: NSWindow {
         values.isExcludedFromBackup = true
         result((try? url.setResourceValues(values)) != nil)
       }
+
+    // Flutter starts the engine when its view first appears, and this window
+    // only appears once Dart shows it: started here, or neither ever comes.
+    flutterViewController.engine.run(withEntrypoint: nil)
 
     super.awakeFromNib()
   }

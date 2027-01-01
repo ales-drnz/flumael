@@ -139,6 +139,18 @@ void main() {
     expect(body, data.sublist(10, 20));
   });
 
+  test('a file that does not open is a 404, and its name is not '
+      'logged', () async {
+    source = () => FileRoomAudio('/nowhere/Secret title.flac');
+    final (status, _, body) = await get();
+    expect(status, HttpStatus.notFound);
+    expect(body, isEmpty);
+    expect(proxyErrors, isEmpty);
+    final record = ErrorReporter.recent.single;
+    expect(record.message, contains('RoomFileFailure'));
+    expect(record.message, isNot(contains('Secret')));
+  });
+
   test('a file range past the end is a 416 with the size', () async {
     final dir = await Directory.systemTemp.createTemp('room_relay');
     addTearDown(() => dir.delete(recursive: true));

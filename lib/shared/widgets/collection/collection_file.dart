@@ -249,12 +249,9 @@ class _ImportSheetState extends ConsumerState<_ImportSheet> {
           ),
           child: LinearProgressIndicator(
             value: _far,
-            minHeight: 4,
             color: t.primary,
-            backgroundColor: t.surfaceContainerHighest,
+            backgroundColor: t.secondaryContainer,
             stopIndicatorColor: t.primary,
-            // ignore: deprecated_member_use
-            year2023: false,
           ),
         ),
         actions: [

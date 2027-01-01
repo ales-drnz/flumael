@@ -3,6 +3,7 @@
 
 import 'dart:math' as math;
 
+import 'package:flumael/infrastructure/friends/friend_store.dart';
 import 'package:flumael/infrastructure/models/media_entity.dart';
 import 'package:flumael/infrastructure/music_service_controller/providers/music_service_provider.dart';
 import 'package:flumael/infrastructure/room/room_identity.dart';
@@ -14,6 +15,7 @@ import 'package:flumael/player/audio/models/playback_snapshot.dart';
 import 'package:flumael/player/audio/providers/player_controller_provider.dart';
 import 'package:flumael/player/audio/providers/player_state_providers.dart';
 import 'package:flumael/player/friends/friends_controller.dart';
+import 'package:flumael/player/friends/sharing_rules.dart';
 import 'package:flumael/player/room/room_guest.dart';
 import 'package:flumael/player/room/room_host.dart';
 import 'package:flumael/player/room/room_settings.dart';
@@ -26,9 +28,12 @@ import 'package:flumael/shared/widgets/flumael/flumael_switch.dart';
 import 'package:flumael/shared/widgets/flumael/look_cards.dart';
 import 'package:flumael/shared/widgets/icons/icon_mark.dart';
 import 'package:flumael/shared/widgets/people/fingerprint.dart';
+import 'package:flumael/shared/widgets/people/qr_square.dart';
 import 'package:flumael/theme/app_theme.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
+import 'package:flumael/views/settings/pages/sharing/seen_pictures.dart';
 import 'package:flumael/views/settings/pages/sharing/sharing_page.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,7 +50,10 @@ class _LinkFriends extends FakeFriends {
 late RoomIdentity _me;
 
 const _green = Color(0xFF2E7D32);
-const _bothOn = <String, Object>{DiscordPresenceService.enabledPrefKey: true};
+const _bothOn = <String, Object>{
+  DiscordPresenceService.enabledPrefKey: true,
+  DiscordPresenceService.agePrefKey: true,
+};
 const _track = PlayableTrack(
   track: MediaEntity(
     id: 't',
@@ -75,17 +83,18 @@ Future<(ProviderContainer, FakeFriends)> _pump(
   bool discord = true,
   PlayableTrack? track,
   bool playing = true,
+  FakeFriends? friends,
 }) async {
   SharedPreferences.setMockInitialValues({...friendsOnPrefs, ...prefs});
   final stored = await SharedPreferences.getInstance();
   tester.view.physicalSize = Size(width, 3200);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final friends = _LinkFriends();
+  friends ??= _LinkFriends();
   final c = ProviderContainer(
     overrides: [
       sharedPreferencesProvider.overrideWithValue(stored),
-      friendsControllerProvider.overrideWith(() => friends),
+      friendsControllerProvider.overrideWith(() => friends!),
       roomIdentityProvider.overrideWith((ref) async => _me),
       currentTrackProvider.overrideWith((ref) => Stream.value(track)),
       currentServerIdProvider.overrideWithValue('srv'),
@@ -131,6 +140,71 @@ Finder _switch(String label) => find.byWidgetPredicate(
 void main() {
   setUpAll(() async => _me = await RoomIdentity.ephemeral());
 
+  testWidgets('Friends is turned on once the rules are accepted', (
+    tester,
+  ) async {
+    final (c, friends) = await _pump(
+      tester,
+      prefs: {SharingRules.prefKey: false},
+      friends: FakeFriends(const FriendsState(loaded: true)),
+    );
+    final l10n = AppLocalizations.of(tester.element(find.byType(SharingPage)));
+    Future<void> press(Finder what) async {
+      await tester.tap(what);
+      await tester.pumpAndSettle();
+    }
+
+    await press(_switch(l10n.friendsEnabled));
+    expect(find.text(l10n.rulesContentBody), findsOneWidget);
+    await press(find.text(l10n.commonCancel));
+    expect(friends.calls, isEmpty);
+    expect(c.read(sharingRulesProvider), isFalse);
+
+    await press(_switch(l10n.friendsEnabled));
+    await press(find.text(l10n.rulesAccept));
+    expect(c.read(friendsControllerProvider).settings.enabled, isTrue);
+
+    await press(_switch(l10n.friendsEnabled));
+    await press(_switch(l10n.friendsEnabled));
+    expect(find.text(l10n.rulesContentBody), findsNothing);
+    expect(c.read(friendsControllerProvider).settings.enabled, isTrue);
+  });
+
+  testWidgets('who is blocked has a page, and can be let back', (tester) async {
+    const ada = BlockedPerson(
+      id: 'ada',
+      name: 'Ada',
+      color: 2,
+      device: 'Pixel',
+      atMs: 1000,
+    );
+    final (_, friends) = await _pump(
+      tester,
+      friends: FakeFriends(
+        const FriendsState(
+          loaded: true,
+          settings: friendsOn,
+          data: FriendData(blocked: [ada]),
+        ),
+      ),
+    );
+    final l10n = AppLocalizations.of(tester.element(find.byType(SharingPage)));
+    await tester.tap(find.text(l10n.blockedPeople));
+    await tester.pumpAndSettle();
+    expect(find.text('Ada'), findsOneWidget);
+    expect(find.text(l10n.blockedPeopleHelp), findsOneWidget);
+
+    // Who was let back stays there, for a slip.
+    await tester.tap(find.text(l10n.blockUndo));
+    await tester.pumpAndSettle();
+    expect(friends.calls, ['unblock ada']);
+    expect(find.text(l10n.blockedNoLonger), findsOneWidget);
+    await tester.tap(find.text(l10n.blockPerson));
+    await tester.pumpAndSettle();
+    expect(friends.calls, ['unblock ada', 'block ada']);
+    expect(find.text(l10n.blockUndo), findsOneWidget);
+  });
+
   testWidgets('the link is copied', (tester) async {
     String? copied;
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -148,8 +222,9 @@ void main() {
         null,
       ),
     );
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     await _pump(tester);
-    final button = find.byKey(const ValueKey('sharing_copy_link'));
+    final button = find.byKey(const ValueKey('sharing_send_link'));
     final width = tester.getSize(button).width;
     await tester.tap(button);
     await tester.pump();
@@ -164,7 +239,25 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(says('Copied'), findsNothing);
     expect(tester.getSize(button).width, width);
+    debugDefaultTargetPlatformOverride = null;
   });
+
+  for (final (width, scale) in [(360.0, 1.0), (360.0, 2.0), (1100.0, 1.0)]) {
+    testWidgets(
+      'its code unfolds under who one is (${width.round()}, $scale)',
+      (tester) async {
+        await _pump(tester, width: width, textScale: scale);
+        expect(find.byType(QrSquare), findsNothing);
+        await tester.tap(find.byTooltip('Show the QR code'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(
+          tester.widget<QrSquare>(find.byType(QrSquare)).text,
+          startsWith('flumael://friend?'),
+        );
+      },
+    );
+  }
 
   testWidgets('a private session is one switch', (tester) async {
     final (_, fake) = await _pump(tester);
@@ -208,8 +301,6 @@ void main() {
       findsOneWidget,
     );
     expect(fill(tester, 'friends'), isNot(coloured));
-    // Nothing comes from friends: nothing to choose about it.
-    expect(find.text('Your room'), findsOneWidget);
     expect(_switch('Friends'), findsOneWidget);
     // Back on from the same switch.
     await tester.tap(friends);
@@ -237,6 +328,15 @@ void main() {
   testWidgets('paused, each says what the others see', (tester) async {
     await _pump(tester, prefs: _bothOn, track: _track, playing: false);
     expect(inCard('friends', find.text('Paused')), findsOneWidget);
+    // Discord shows nothing meanwhile: its picture is grey.
+    expect(
+      fill(tester, 'discord'),
+      FlumaelTokens.light.surfaceContainerHighest,
+    );
+    expect(
+      fill(tester, 'friends'),
+      isNot(FlumaelTokens.light.surfaceContainerHighest),
+    );
     expect(
       inCard('discord', find.text('Shown only while it plays')),
       findsOneWidget,
@@ -276,6 +376,9 @@ void main() {
     expect(card('friends').top, card('discord').top);
     expect(card('friends').height, card('discord').height);
     expect(card('friends').width, card('discord').width);
+    Size picture(String key) =>
+        tester.getSize(inCard(key, find.byType(SeenPicture)));
+    expect(picture('friends'), picture('discord'));
     // Private session over both, from end to end.
     final over = card('private_session');
     expect(over.bottom, lessThan(card('friends').top));

@@ -199,7 +199,7 @@ class _SectionRow extends StatelessWidget {
         ],
         Expanded(
           child: ExcludeSemantics(
-            child: Text(name, style: FlumaelTokens.titleM(color: t.ink)),
+            child: TitleText(name, role: TitleRole.group, wholeWords: true),
           ),
         ),
         const SizedBox(width: FlumaelTokens.controlGap),

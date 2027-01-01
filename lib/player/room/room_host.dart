@@ -30,7 +30,11 @@ import 'package:flumael/player/audio/services/queued_servers.dart';
 import 'package:flumael/player/friends/friends_controller.dart';
 import 'package:flumael/player/room/room_pictures.dart';
 import 'package:flumael/player/room/room_settings.dart';
+import 'package:flumael/shared/providers/permissions.dart';
+import 'package:flumael/shared/services/device_name.dart';
 import 'package:flumael/shared/services/error_reporter.dart';
+import 'package:flumael/shared/services/network_service.dart';
+import 'package:flumael/shared/services/permissions/permission_backend.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -130,6 +134,7 @@ class RoomHost extends _$RoomHost {
   RoomServer? _server;
   final RoomAdvertiser _advertiser = RoomAdvertiser();
   final List<StreamSubscription<Object?>> _subs = [];
+  StreamSubscription<Object?>? _networkSub;
   Timer? _clockTimer;
   Timer? _clockRetry;
 
@@ -189,6 +194,9 @@ class RoomHost extends _$RoomHost {
   /// Goes up when the room closes: an opening from before stops.
   int _closings = 0;
 
+  @visibleForTesting
+  static Future<List<String>> Function() readAddresses = roomHostAddresses;
+
   /// Opens a room called [name] with the settings' defaults.
   Future<void> start({required String name}) {
     if (state != null) return Future.value();
@@ -213,7 +221,7 @@ class RoomHost extends _$RoomHost {
       id: identity.id,
       name: settings.displayName,
       color: settings.color,
-      device: roomDeviceLabel(),
+      device: ref.read(deviceNameProvider).kind,
       isHost: true,
       permissions: RoomPermissions.all,
       // Like the name: guests see it whatever friends are shown.
@@ -230,6 +238,7 @@ class RoomHost extends _$RoomHost {
       ownsAvatar: (id, key) =>
           ref.read(friendsControllerProvider).data.friend(id)?.avatarKey == key,
       keepAvatar: pictures.keep,
+      isBlocked: (id) => ref.read(friendsControllerProvider).data.isBlocked(id),
     );
     server.setRoom(library: settings.libraryShare);
     await server.start();
@@ -249,14 +258,31 @@ class RoomHost extends _$RoomHost {
       joinPermissions: settings.defaultPermissions,
       members: [hostMember],
     );
-    unawaited(
-      roomHostAddresses().then((a) {
-        if (!gone() && state != null) state = state!.copyWith(addresses: a);
-      }),
-    );
-    unawaited(
-      _advertiser.start(name: name, port: server.port, hostId: identity.id),
-    );
+    Future<void> address() async {
+      final a = await readAddresses();
+      if (!gone() && state != null) state = state!.copyWith(addresses: a);
+    }
+
+    unawaited(address());
+    // The invite holds the addresses, which change with the network.
+    _networkSub = ref
+        .read(deviceNetworkProvider)
+        .connections
+        .listen((_) => unawaited(address()), onError: (Object _) {});
+    Future<void> advertise() async {
+      final may = await ref
+          .read(permissionsProvider.notifier)
+          .ask(SystemPermission.localNetwork);
+      // The name as it is by now.
+      if (gone() || !may.allowed) return;
+      await _advertiser.start(
+        name: state?.name ?? name,
+        port: server.port,
+        hostId: identity.id,
+      );
+    }
+
+    unawaited(advertise());
     _follow();
     // A picture picked or removed mid-room reaches the guests at once.
     _subs.add(
@@ -324,6 +350,9 @@ class RoomHost extends _$RoomHost {
       await s.cancel();
     }
     _subs.clear();
+    // Not waited for: `connections` ends only at the network's next change.
+    unawaited(_networkSub?.cancel().catchError((Object _) {}));
+    _networkSub = null;
     for (final c in _waiting.values) {
       if (!c.isCompleted) c.complete(const RoomTurnAway(RoomRejection.ended));
     }
@@ -571,9 +600,9 @@ class RoomHost extends _$RoomHost {
     }
   }
 
-  Future<void> kick(String memberId, {bool ban = false}) async {
+  Future<void> kick(String memberId) async {
     ref.read(friendsControllerProvider.notifier).forgetLetIn(memberId);
-    await _server?.kick(memberId, ban: ban);
+    await _server?.kick(memberId);
   }
 
   /// Answers the request of [requestId]: in with [permissions], or not.

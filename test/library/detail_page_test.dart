@@ -20,6 +20,7 @@ import 'package:flumael/shared/widgets/detail/detail_page.dart';
 import 'package:flumael/shared/widgets/detail/detail_words.dart';
 import 'package:flumael/shared/widgets/flumael/fill_level.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
+import 'package:flumael/shared/widgets/flumael/head_bar.dart';
 import 'package:flumael/shared/widgets/flumael/page_scroll.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
 import 'package:flumael/shared/widgets/library/cover_card.dart';
@@ -192,6 +193,7 @@ class _QueuePlayer extends RecordingPlayer {
   Future<void> playAllNext(
     List<MediaEntity> tracks, {
     bool own = false,
+    String? after,
   }) async => queued.add('next ${tracks.map((t) => t.id).join(' ')}');
 
   @override
@@ -281,12 +283,58 @@ void main() {
       });
     }
 
-    testWidgets('and with room the cover is as large as ever', (tester) async {
-      for (final (width, side) in [(390.0, 250.0), (500.0, 320.0)]) {
+    testWidgets('and with room the cover leaves it to the songs', (
+      tester,
+    ) async {
+      for (final (width, side) in [(390.0, 200.0), (500.0, 200.0)]) {
         await _pump(tester, _album, width: width, height: 700);
         expect(tester.getSize(find.byType(DetailCover).first).width, side);
       }
+      // Smaller where a song would not be in sight.
+      await _pump(tester, _album, width: 390, height: 420);
+      expect(
+        tester.getSize(find.byType(DetailCover).first).width,
+        lessThan(200),
+      );
+      expect(tester.getRect(find.text('Song t1')).bottom, lessThan(420));
     });
+  });
+
+  testWidgets('scrolled, the arrow is a bar with the name and Play', (
+    tester,
+  ) async {
+    final player = _QueuePlayer();
+    await _pump(
+      tester,
+      _album,
+      width: 390,
+      height: 800,
+      player: player,
+      from: QueueSource.of(_album)!.on('s1'),
+      tracks: () async => [for (var i = 0; i < 40; i++) _song('t$i')],
+    );
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    expect(find.byType(DetailPlayButton), findsOneWidget);
+    // Play is still under the clock.
+    final play = tester.getRect(find.byType(DetailPlayButton));
+    position.jumpTo(play.top);
+    await settle(tester);
+    expect(find.byType(HeadBar).hitTestable(), findsNothing);
+    position.jumpTo(play.bottom + 10);
+    await settle(tester);
+    final bar = find.byType(HeadBar);
+    Finder inBar(Finder of) => find.descendant(of: bar, matching: of);
+    expect(inBar(find.text('Luce di marea')), findsOneWidget);
+    expect(inBar(find.byIcon(AppIcons.play_arrow)), findsOneWidget);
+    // The queue is this album's: it goes on, as the header's does.
+    await tester.tap(inBar(find.byType(DetailPlayButton)));
+    expect(player.transport, ['play']);
+    await tester.tap(inBar(find.text('Luce di marea')));
+    await settle(tester);
+    expect(position.pixels, 0);
+    expect(find.byType(DetailPlayButton), findsOneWidget);
   });
 
   group('on a wide pane the header stands beside the sheet', () {
@@ -897,7 +945,7 @@ void main() {
       final covers = tester.getSize(find.byType(MixCovers));
       // Wide it grows to the words beside it.
       expect(covers.width, covers.height);
-      expect(covers.width, greaterThanOrEqualTo(width > 760 ? 256 : 240));
+      expect(covers.width, greaterThanOrEqualTo(width > 760 ? 256 : 200));
       // On a phone the line is Play's, with its word.
       expect(
         tester.widget<DetailPage>(find.byType(DetailPage)).actions,

@@ -8,6 +8,7 @@ import 'package:flumael/player/widgets/player/player_progress.dart';
 import 'package:flumael/player/widgets/player/player_track.dart';
 import 'package:flumael/player/widgets/player/room_line.dart';
 import 'package:flumael/player/widgets/player/track_deck.dart';
+import 'package:flumael/player/widgets/player/track_travel.dart';
 import 'package:flumael/shared/widgets/flumael/pressable.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -46,27 +47,39 @@ class _PlayerStripState extends ConsumerState<PlayerStrip> {
       roomControlsProvider.select((c) => (c.inRoom, c.canControl)),
     );
     final waits = ref.watch(networkWaitShownProvider);
-    Widget names(PlayableTrack? track) => Column(
+    final travel = PlayerTravel.maybeOf(context);
+    Widget names(PlayableTrack? track, {bool here = true}) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          track?.title ?? l10n.playerNoTrack,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: FlumaelTokens.titleM(
-            color: track == null ? t.inkMuted : t.ink,
-          ).copyWith(height: 1.25),
-        ),
-        if (inRoom)
-          const RoomLine.pill()
-        else if (track != null && (waits || (track.artist ?? '').isNotEmpty))
-          Text(
-            waits ? l10n.playerWaitingForNetwork : track.artist!,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: FlumaelTokens.meta(color: t.inkMuted, height: 1.25),
+        TravelStop(
+          here ? travel : null,
+          TravelEnd.fromNames,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                track?.title ?? l10n.playerNoTrack,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: FlumaelTokens.titleM(
+                  color: track == null ? t.inkMuted : t.ink,
+                ).copyWith(height: 1.25),
+              ),
+              if (!inRoom &&
+                  track != null &&
+                  (waits || (track.artist ?? '').isNotEmpty))
+                Text(
+                  waits ? l10n.playerWaitingForNetwork : track.artist!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: FlumaelTokens.meta(color: t.inkMuted, height: 1.25),
+                ),
+            ],
           ),
+        ),
+        if (inRoom) const RoomLine.pill(),
       ],
     );
     return MediaQuery.withClampedTextScaling(
@@ -125,7 +138,7 @@ class _PlayerStripState extends ConsumerState<PlayerStrip> {
                                                   CrossAxisAlignment.stretch,
                                               spacing: 4,
                                               children: [
-                                                names(track),
+                                                names(track, here: here),
                                                 PlayerLine(
                                                   trackId: track.id,
                                                   places: _places,
@@ -150,7 +163,11 @@ class _PlayerStripState extends ConsumerState<PlayerStrip> {
                 SkipButton(next: true),
                 SizedBox(width: 4),
               ],
-              const PlayButton.round(),
+              TravelStop(
+                travel,
+                TravelEnd.fromPlay,
+                child: const PlayButton.round(),
+              ),
             ],
           ),
         ),

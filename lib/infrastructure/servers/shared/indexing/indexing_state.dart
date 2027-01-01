@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flumael/infrastructure/collection/collection_controller.dart';
 import 'package:flumael/infrastructure/downloads/download_service.dart';
 import 'package:flumael/infrastructure/pins/pins_controller.dart';
+import 'package:flumael/infrastructure/servers/shared/database/local_music_database.dart';
 import 'package:flumael/infrastructure/servers/shared/indexing/indexing_service.dart';
 import 'package:flumael/infrastructure/storage/cache_controller.dart';
 import 'package:flumael/shared/providers/shared_preferences_provider.dart';
@@ -96,10 +97,16 @@ class LocalIndexingNotifier extends Notifier<LocalIndexingState> {
       state.lastIndexedAt.containsKey(serverId);
 
   final _runs = <String, Future<void>>{};
+  final _failed = <String>{};
+
+  /// Whether the last run on [serverId] could not do its work. One that was
+  /// stopped did not fail.
+  bool hasFailed(String serverId) => _failed.contains(serverId);
 
   /// Starts [run] once every one before it on [serverId] has ended: a run that
   /// was stopped still writes what it read, and its folder may be another.
   Future<void> inTurn(String serverId, Future<void> Function() run) {
+    _failed.remove(serverId);
     final before = _runs[serverId];
     final mine = before == null ? run() : before.then((_) => run());
     late final Future<void> ended;
@@ -143,6 +150,7 @@ class LocalIndexingNotifier extends Notifier<LocalIndexingState> {
     String serverId, [
     IndexingOutcome outcome = const IndexingOutcome(),
   ]) {
+    if (outcome.failed) _failed.add(serverId);
     if (outcome.covers.isNotEmpty) {
       unawaited(renewCovers(ref, serverId, outcome.covers));
     }
@@ -154,6 +162,8 @@ class LocalIndexingNotifier extends Notifier<LocalIndexingState> {
         container.read(downloadServiceProvider.notifier).rowsChanged(serverId),
       );
       unawaited(container.read(pinsProvider.notifier).rowsChanged(serverId));
+      final db = container.read(localMusicDatabaseProvider);
+      db.markTablesUpdated([db.recentFound, db.playEvents]);
     }
     final last = {
       ...state.lastIndexedAt,

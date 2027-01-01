@@ -16,7 +16,7 @@ import 'package:flumael/infrastructure/music_service_controller/server_config_st
 import 'package:flumael/infrastructure/music_service_controller/server_data_purge.dart';
 import 'package:flumael/infrastructure/music_service_controller/sign_in_required.dart';
 import 'package:flumael/infrastructure/music_service_controller/utils/url_normalizer.dart';
-import 'package:flumael/infrastructure/servers/local/ios_bookmark_service.dart';
+import 'package:flumael/infrastructure/servers/local/folder_bookmarks.dart';
 import 'package:flumael/infrastructure/servers/shared/connection/server_addresses.dart';
 import 'package:flumael/infrastructure/servers/shared/connection/session_renewal.dart';
 import 'package:flumael/infrastructure/servers/shared/database/local_music_database.dart';
@@ -24,10 +24,11 @@ import 'package:flumael/infrastructure/servers/shared/indexing/indexing_options.
 import 'package:flumael/infrastructure/servers/shared/indexing/indexing_state.dart';
 import 'package:flumael/infrastructure/storage/storage_usage.dart';
 import 'package:flumael/shared/providers/cache_invalidation.dart';
+import 'package:flumael/shared/providers/permissions.dart';
 import 'package:flumael/shared/providers/retry_policy.dart';
 import 'package:flumael/shared/services/error_reporter.dart';
 import 'package:flumael/shared/services/network_service.dart';
-import 'package:flumael/shared/utils/local_network_permission.dart';
+import 'package:flumael/shared/services/permissions/permission_backend.dart';
 import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -53,10 +54,43 @@ class MusicServiceController extends _$MusicServiceController {
   /// The server being connected to, by the last choice.
   String? _connectingId;
 
+  Permissions get _permissions => ref.read(permissionsProvider.notifier);
+
+  /// The local network may be used: what failed for the want of it is asked
+  /// again.
+  Future<void> _networkGiven() async {
+    final server = _currentServer;
+    if (server == null) return;
+    if (isRemoteServerType(server.type)) {
+      await checkAddress();
+      if (ref.mounted && _currentServer?.id == server.id) {
+        _invalidateCachesAfterServerSwitch();
+      }
+    } else if (server.type == 'samba') {
+      _lastLook.remove(server.id);
+      await lookForChanges();
+    }
+  }
+
+  /// The music of this device may be read: a folder that could not be is read.
+  Future<void> _audioGiven() async {
+    final server = _currentServer;
+    final Object? library = _activeService;
+    if (server?.type != 'local' || library is! IndexedLibrary) return;
+    _lastLook.remove(server!.id);
+    await _read(server.id, library);
+  }
+
   MusicServiceFactory get _factory => ref.read(musicServiceFactoryProvider);
 
   @override
   FutureOr<MusicServiceControllerState> build() async {
+    ref.listen(permissionProvider(SystemPermission.localNetwork), (was, now) {
+      if (now.allowed && !(was ?? now).allowed) unawaited(_networkGiven());
+    });
+    ref.listen(permissionProvider(SystemPermission.audio), (was, now) {
+      if (now.allowed && !(was ?? now).allowed) unawaited(_audioGiven());
+    });
     _prefs = await SharedPreferences.getInstance();
     _config = ServerConfigStore(_prefs);
     final config = await _config.load();
@@ -66,16 +100,7 @@ class MusicServiceController extends _$MusicServiceController {
 
     if (updatedConfig.currentServer case final server?) {
       // Not waited for: the first frame would be.
-      unawaited(
-        LocalNetworkPermission.requestNetworkPermission().catchError(
-          (Object e, StackTrace s) => ErrorReporter.report(
-            e,
-            s,
-            source: 'permissions',
-            context: 'asking for the local network at launch',
-          ),
-        ),
-      );
+      unawaited(_permissions.beforeReaching(server.addresses));
       debugPrint(
         'MusicServiceController: Initializing with current server ${server.name}',
       );
@@ -88,8 +113,7 @@ class MusicServiceController extends _$MusicServiceController {
       }
       if (_activeService case final IndexedLibrary library
           when await _isUnindexed(server.id)) {
-        _lastLook[server.id] = DateTime.now();
-        unawaited(library.startIndexing());
+        unawaited(_looking(server.id, library.startIndexing));
       }
     }
 
@@ -179,8 +203,8 @@ class MusicServiceController extends _$MusicServiceController {
   void debugForgetLooks() => _lastLook.clear();
 
   /// Reads what is new in the folder or share in use, quietly: at launch, on
-  /// the way back to the app and on a connection. A share is never walked over
-  /// mobile data.
+  /// the way back to the app, on a connection and when the network is back. A
+  /// share is never walked over mobile data.
   Future<void> lookForChanges() async {
     final server = _currentServer;
     final Object? library = _activeService;
@@ -189,8 +213,17 @@ class MusicServiceController extends _$MusicServiceController {
     if (last != null && DateTime.now().difference(last) < lookEvery) return;
     if (server.type != 'local' && await isOnMobileData()) return;
     if (!identical(library, _activeService)) return;
-    _lastLook[server.id] = DateTime.now();
-    await library.lookForChanges();
+    await _looking(server.id, library.lookForChanges);
+  }
+
+  /// Has [read] look at the library of [serverId]: a look that failed is none.
+  Future<void> _looking(String serverId, Future<void> Function() read) async {
+    _lastLook[serverId] = DateTime.now();
+    await read();
+    if (ref.mounted &&
+        ref.read(localIndexingProvider.notifier).hasFailed(serverId)) {
+      _lastLook.remove(serverId);
+    }
   }
 
   /// [url] as it is stored: an address made whole for Plex and Jellyfin. A
@@ -251,7 +284,7 @@ class MusicServiceController extends _$MusicServiceController {
         await writeIndexingOptions(_prefs, server.id, indexingOptions);
       }
       if (type == 'local') {
-        await IosBookmarkService.saveBookmark(server.id, server.url);
+        await FolderBookmarks.saveBookmark(server.id, server.url);
       }
       service = await _factory.create(
         server,
@@ -343,8 +376,7 @@ class MusicServiceController extends _$MusicServiceController {
       ),
     );
     if (service case final IndexedLibrary library) {
-      _lastLook[server.id] = DateTime.now();
-      unawaited(library.startIndexing());
+      unawaited(_looking(server.id, library.startIndexing));
     }
     await _saveConfig();
   }
@@ -356,7 +388,7 @@ class MusicServiceController extends _$MusicServiceController {
     final choice = ++_choice;
     _connectingId = server.id;
     try {
-      await LocalNetworkPermission.requestNetworkPermission();
+      await _beforeConnecting(server, choice: choice);
       debugPrint(
         'MusicServiceController: Connecting to server ${server.name} (${server.url})',
       );
@@ -379,6 +411,44 @@ class MusicServiceController extends _$MusicServiceController {
     }
   }
 
+  /// A share's music is listed also while the share is away.
+  Future<void> _beforeConnecting(
+    MusicServer server, {
+    required int choice,
+  }) async {
+    if (server.type == 'local') return;
+    try {
+      await _permissions.beforeReaching(
+        server.addresses,
+        refuse: isRemoteServerType(server.type),
+      );
+    } on LocalNetworkRefused {
+      if (choice == _choice) {
+        _showOutcome(server.id, ServerConnectionStatus.failure);
+      }
+      rethrow;
+    }
+  }
+
+  /// The library to play of a server being connected to by [useLibrary].
+  ({String server, String library})? _wanted;
+
+  /// Plays the library [libraryId] of [server]: in one step where the server
+  /// is another one too, so nothing of the library it had before is asked for.
+  /// It changes only if the server answers.
+  Future<void> useLibrary(MusicServer server, String libraryId) async {
+    if (state.value?.currentServer?.id == server.id) {
+      return setServerLibraryId(server.id, libraryId);
+    }
+    final wanted = _wanted = (server: server.id, library: libraryId);
+    try {
+      await connectToServer(server);
+    } finally {
+      // The same asked for again meanwhile still wants it.
+      if (_wanted == wanted && _connectingId != server.id) _wanted = null;
+    }
+  }
+
   /// Reads the [library] just connected to: all of it the first time, what is
   /// new after that. What the service before it was writing is waited for, or
   /// it would pass for a library that was read.
@@ -388,8 +458,7 @@ class MusicServiceController extends _$MusicServiceController {
     final unindexed = await _isUnindexed(serverId);
     if (!ref.mounted || !identical(library, _activeService)) return;
     if (!unindexed) return lookForChanges();
-    _lastLook[serverId] = DateTime.now();
-    await library.startIndexing();
+    await _looking(serverId, library.startIndexing);
   }
 
   /// Connects to a Plex or Jellyfin [server]: with the session it has, or by
@@ -584,10 +653,13 @@ class MusicServiceController extends _$MusicServiceController {
 
     // The stored server, not the one the connection began with: only the
     // session is news.
-    final updated = current.servers[index].copyWith(
+    var updated = current.servers[index].copyWith(
       token: server.token,
       userId: server.userId,
     );
+    if (_wanted case (server: final id, :final library) when id == server.id) {
+      updated = updated.copyWith(libraryId: library);
+    }
     service?.setLibraryId(updated.libraryId);
     _use(
       service,
@@ -636,7 +708,8 @@ class MusicServiceController extends _$MusicServiceController {
     final status = ref.read(serverStatusProvider.notifier);
     status.setStatus(serverId, outcome);
     Future.delayed(const Duration(seconds: 3), () {
-      if (ref.mounted) {
+      // Not over what it says by now: another attempt may be under way.
+      if (ref.mounted && ref.read(serverStatusProvider)[serverId] == outcome) {
         status.setStatus(serverId, ServerConnectionStatus.idle);
       }
     });
@@ -811,12 +884,22 @@ class MusicServiceController extends _$MusicServiceController {
     final choice = _choice;
 
     if (updated.type == 'local' && updated.url != old.url) {
-      await IosBookmarkService.saveBookmark(id, updated.url);
+      await FolderBookmarks.saveBookmark(id, updated.url);
     }
     if (otherAccount) await _config.forgetToken(id);
     await _saveConfig();
     _invalidateCachesAfterServerSwitch();
     if (reconnect && choice == _choice) await connectToServer(updated);
+  }
+
+  /// Opens the folder of the server [id] again, just picked as [path]: it is
+  /// the same folder, so nothing kept for it changes.
+  Future<void> reopenFolder(String id, String path) async {
+    await FolderBookmarks.saveBookmark(id, path);
+    _lastLook.remove(id);
+    if (!ref.mounted) return;
+    final current = state.value?.currentServer;
+    if (current?.id == id) await connectToServer(current!);
   }
 
   /// Gives the server [id] another address, where it answers from elsewhere.
@@ -831,7 +914,7 @@ class MusicServiceController extends _$MusicServiceController {
     if (server == null) return;
     final address = _storedUrl(url, type: server.type);
     if (server.addresses.contains(address)) return;
-    await LocalNetworkPermission.requestNetworkPermission();
+    await _permissions.beforeReaching([address], refuse: true);
 
     final String? answer;
     try {

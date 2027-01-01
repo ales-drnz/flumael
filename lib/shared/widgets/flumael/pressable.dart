@@ -302,11 +302,15 @@ class _PressableState extends State<Pressable> with TickerProviderStateMixin {
     )).animateWith(ArrivingSpring(FlumaelSprings.bounce));
   }
 
+  /// None for a fill that is not seen: half way from a transparent black the
+  /// other colour would be a dark grey.
+  static Color? _unseen(Color? fill) => fill?.a == 0 ? null : fill;
+
   Color? _fillNow(Color? to) {
     final tint = _tint;
     return tint == null || !tint.isAnimating
         ? to
-        : Color.lerp(_fillFrom, to, tint.value);
+        : Color.lerp(_unseen(_fillFrom), _unseen(to), tint.value);
   }
 
   @override

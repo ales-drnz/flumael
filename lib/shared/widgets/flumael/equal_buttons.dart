@@ -6,8 +6,9 @@ import 'package:material_ui/material_ui.dart';
 
 /// Buttons that stand together, all as wide as the widest: side by side at
 /// the end of the line (or, with [start], at its beginning, or in its
-/// [middle]), and one over the other, as wide as the line, where that does not fit. Stacked, the last one,
-/// which is the answer, is on top.
+/// [middle]), and one over the other, as wide as the line, where that does not
+/// fit. Stacked at the end of the line the last one, which is the answer, is on
+/// top; else the first.
 class EqualButtons extends MultiChildRenderObjectWidget {
   final bool start;
   final bool middle;
@@ -114,7 +115,7 @@ class _RenderEqualButtons extends RenderBox
       return constraints.constrain(Size(width, height));
     }
     var y = 0.0;
-    for (final c in _start ? children : children.reversed) {
+    for (final c in _start || _middle ? children : children.reversed) {
       if (y > 0) y += _gap;
       final size = measure(c, BoxConstraints(minWidth: room, maxWidth: room));
       put?.call(c, Offset(0, y));

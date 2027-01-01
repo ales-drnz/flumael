@@ -1,24 +1,31 @@
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flumael/shared/widgets/flumael/bent_way.dart';
 import 'package:flumael/shared/widgets/image/common_image.dart';
 import 'package:flumael/shared/widgets/image/cover_source.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
-/// The cover a page was opened from, as it was pressed.
+/// The cover a page was opened from, as it was pressed. It is the cover of an
+/// item, not a place: where the list moves it, it is found again ([_follow]).
 class CoverStart {
-  final Element _element;
+  Element _element;
   final CommonImage image;
 
   /// The page it is on.
   final ModalRoute<dynamic>? route;
   final NavigatorState? navigator;
 
+  /// The list it was pressed in.
+  final BuildContext? _list;
+
   CoverStart._(this._element, this.image)
     : route = ModalRoute.of(_element),
-      navigator = Navigator.maybeOf(_element);
+      navigator = Navigator.maybeOf(_element),
+      _list = _element.findAncestorStateOfType<ScrollableState>()?.context;
 
   /// The cover in sight that [matches] says is the one, in what [context]
   /// holds: what was pressed. Else the one it stands beside ([CoverBeside]).
@@ -66,18 +73,55 @@ class CoverStart {
       ? image.width
       : null;
 
+  bool _isIt(Widget widget) =>
+      widget is CommonImage &&
+      widget.artwork == image.artwork &&
+      widget.placeholderIcon == image.placeholderIcon;
+
   /// Null once the place holds another cover, or none.
-  RenderCoverSource? get source {
-    if (!_element.mounted) return null;
-    if (_element.widget case CommonImage(
-      :final artwork,
-    ) when artwork == image.artwork) {
-      final box =
-          _element.findAncestorRenderObjectOfType<RenderCoverFrame>() ??
-          _element.findRenderObject();
-      return box is RenderCoverSource ? box : null;
+  RenderCoverSource? get source =>
+      _isLive(_element) && _isIt(_element.widget) ? _coverOf(_element) : null;
+
+  /// What was taken out of the tree in this frame may not be asked anything.
+  static bool _isLive(BuildContext? context) =>
+      context is Element &&
+      context.mounted &&
+      (context.renderObject?.attached ?? false);
+
+  static RenderCoverSource? _coverOf(Element element) {
+    final box =
+        element.findAncestorRenderObjectOfType<RenderCoverFrame>() ??
+        element.findRenderObject();
+    return box is RenderCoverSource ? box : null;
+  }
+
+  /// Finds it where its list has it now, the nearest to [near] of those in
+  /// sight. False where there is none.
+  bool _follow(Rect? near) {
+    final list = _list ?? route?.subtreeContext;
+    if (list == null || !_isLive(list)) return false;
+    Element? found;
+    var least = double.infinity;
+    void visit(Element element) {
+      if (element.widget is! CommonImage) {
+        element.visitChildElements(visit);
+        return;
+      }
+      if (!_isIt(element.widget)) return;
+      final cover = _coverOf(element);
+      if (!CoverJourney._sees(navigator, cover)) return;
+      final far = near == null
+          ? 0.0
+          : (cover!.place!.center - near.center).distance;
+      if (far >= least) return;
+      least = far;
+      found = element;
     }
-    return null;
+
+    list.visitChildElements(visit);
+    if (found == null) return false;
+    _element = found!;
+    return true;
   }
 }
 
@@ -103,6 +147,10 @@ class CoverBeside extends StatelessWidget {
 /// place in the header, the cover fills it all the way, and what was written
 /// over it fades.
 ///
+/// Where its list moves it meanwhile the cover goes to its new place, bending
+/// on the way ([BentWay]). Where it is no more in sight the page leaves alone
+/// ([alone]), and a cover already on its way fades.
+///
 /// The page's parts read it from [CoverJourneyScope]. The route owns it and
 /// says when the page leaves ([leave]).
 class CoverJourney {
@@ -111,6 +159,7 @@ class CoverJourney {
     this._controller, {
     required this.navigator,
     required this.tracking,
+    required this.alone,
     this.under = false,
   }) : _curved = CurvedAnimation(
          parent: _controller,
@@ -136,6 +185,9 @@ class CoverJourney {
   /// Whether a finger moves the page: it is followed as it goes.
   final bool Function() tracking;
 
+  /// Says that the page, already leaving, goes without its cover after all.
+  final VoidCallback alone;
+
   /// The cover is in what the page comes over, which is not a page.
   final bool under;
 
@@ -156,6 +208,24 @@ class CoverJourney {
   Alignment _part = Alignment.center;
   bool _on = true;
 
+  final BentWay _way = BentWay();
+
+  /// Whether the page is going.
+  bool _back = false;
+
+  /// The page before is laid out only as this one starts to go: until then
+  /// nobody knows where its list has the cover.
+  bool _unsure = false;
+
+  /// How far it was as its place went; null while it has one.
+  double? _gone;
+  Duration? _looked;
+  bool _disposed = false;
+
+  /// The one that is not painted in its place.
+  RenderCoverSource? _away;
+  late final bool Function(RenderCoverSource) _standIn = _standsFor;
+
   /// Whether the cover starts from out of the page's own navigator.
   bool get outside => !under && start.navigator != navigator;
 
@@ -175,21 +245,86 @@ class CoverJourney {
     // first step it is not built yet.
     if (_landing == null && _controller.value > 0) _on = false;
     _source ??= start.source;
-    _source?.hidden = flying && !outside;
+    _hide();
+    if (_unsure) _settleSoon();
+  }
+
+  void _hide() {
+    if (_disposed) return;
+    final away = flying && !outside ? _source : null;
+    if (_away != away) _away?.hidden = false;
+    _away = away?..hidden = true;
     _landing?.hidden = flying;
+    if (away != null) {
+      RenderCoverSource.standIn = _standIn;
+    } else {
+      _standNoMore();
+    }
+  }
+
+  void _standNoMore() {
+    if (identical(RenderCoverSource.standIn, _standIn)) {
+      RenderCoverSource.standIn = null;
+    }
+  }
+
+  bool _standsFor(RenderCoverSource cover) {
+    if (cover == _landing) return cover.hidden;
+    _look();
+    return cover == _source ? flying : cover != _away && cover.hidden;
+  }
+
+  /// Sees, once a frame and when all is laid out, whether the cover is still
+  /// where it was.
+  void _look() {
+    final now = SchedulerBinding.instance.currentFrameTimeStamp;
+    if (_looked == now || _unsure || _gone != null) return;
+    _looked = now;
+    final before = _source;
+    _source = start.source;
+    if (_source == null || _back && !start.inSight) {
+      _source = start._follow(_from) ? start.source : null;
+      if (_source == null) _gone = progress.value;
+    }
+    if (_source != before) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => _hide());
+    }
   }
 
   /// The page is about to go. Without both of its places in sight the cover
   /// stays, and the page leaves as any other: false.
   bool leave() {
+    _back = true;
+    _gone = null;
     // Called back on its way, it turns round.
     if (!_controller.isCompleted) return carries;
-    _source = start.source;
-    return _on =
+    final laidOut = outside || under;
+    _on =
         _sees(navigator, _landing) &&
-        // On a page, that is laid out only from the next frame.
-        (outside || under ? start.inSight : _source != null) &&
-        (start.route?.isActive ?? false);
+        (start.route?.isActive ?? false) &&
+        (!laidOut || start.inSight || start._follow(_from));
+    _source = start.source;
+    _unsure = _on && !laidOut;
+    if (_unsure) _settleSoon();
+    return _on;
+  }
+
+  void _settleSoon() =>
+      SchedulerBinding.instance.addPostFrameCallback((_) => _settle());
+
+  /// The page before is laid out: whether the cover has where to go.
+  void _settle() {
+    // A finger that has not moved yet has shown nothing.
+    if (_disposed || !_unsure || _controller.isCompleted) return;
+    _unsure = false;
+    if (start.inSight || start._follow(_from)) {
+      _source = start.source;
+      _hide();
+      return;
+    }
+    _on = false;
+    _hide();
+    alone();
   }
 
   /// Whether the middle of [cover] is in [navigator]'s room, and not scrolled
@@ -218,8 +353,9 @@ class CoverJourney {
 
   /// Where the cover is now, in the window, its corners, and which part of it
   /// is seen where it is cut.
-  ({Rect rect, double corner, Alignment part})? _now() {
+  ({Rect rect, double corner, Alignment part, double opacity})? _now() {
     if (!flying) return null;
+    _look();
     if (_source case final source?) {
       if (source.place case final place?) {
         _from = place;
@@ -235,9 +371,18 @@ class CoverJourney {
     if (from == null || to == null) return null;
     final v = progress.value;
     return (
-      rect: Rect.lerp(from, to, v)!,
+      rect: _way.at(
+        Rect.lerp(from, to, v)!,
+        end: from,
+        left: _back ? v : 1 - v,
+        back: _back,
+      ),
       corner: lerpDouble(_corner, _cornerOf(to), v)!,
       part: Alignment.lerp(_part, Alignment.center, v)!,
+      opacity: switch (_gone) {
+        final gone? when _back && gone > 0 => (v / gone).clamp(0.0, 1.0),
+        _ => 1,
+      },
     );
   }
 
@@ -252,8 +397,10 @@ class CoverJourney {
       : artworkBorderRadius(rect.width);
 
   void dispose() {
+    _disposed = true;
     _controller.removeListener(_step);
-    _source?.hidden = false;
+    _away?.hidden = false;
+    _standNoMore();
     _curved.dispose();
   }
 }
@@ -287,9 +434,10 @@ class _Progress extends Animation<double>
       : journey._curved.value;
 }
 
-/// Gives the page of a [CoverJourney] its journey.
+/// Gives the page of a [CoverJourney] its journey; null for a part of it where
+/// no cover lands.
 class CoverJourneyScope extends InheritedWidget {
-  final CoverJourney journey;
+  final CoverJourney? journey;
 
   const CoverJourneyScope({
     super.key,
@@ -462,7 +610,23 @@ class _RenderTravel extends RenderProxyBox {
   void paint(PaintingContext context, Offset offset) {
     final now = journey._now();
     if (now == null || child == null) return;
-    final (rect: place, :corner, :part) = now;
+    if (now.opacity < 1) {
+      context.pushOpacity(
+        offset,
+        (255 * now.opacity).round(),
+        (context, offset) => _draw(context, offset, now),
+      );
+    } else {
+      _draw(context, offset, now);
+    }
+  }
+
+  void _draw(
+    PaintingContext context,
+    Offset offset,
+    ({Rect rect, double corner, Alignment part, double opacity}) now,
+  ) {
+    final (rect: place, :corner, :part, opacity: _) = now;
     final rect = place.shift(-localToGlobal(Offset.zero));
     // The whole of the picture's shorter side, its longer one cut.
     final side = rect.longestSide;

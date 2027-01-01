@@ -63,6 +63,9 @@ void main() {
     );
   });
 
+  // Past the time a session just given is left alone.
+  final later = DateTime.now().add(const Duration(minutes: 5));
+
   String? sessionOf(String? url) => Uri.parse(url!).queryParameters['session'];
 
   test('a server out of reach is said, and asked again', () async {
@@ -107,6 +110,91 @@ void main() {
     plex.hold!.complete();
     expect(sessionOf(await early), isNot(sessionOf(await retry)));
     expect(await transcodes.resolve(marker), await retry);
+  });
+
+  test('a session that Plex closed is not opened again', () async {
+    final first = await transcodes.resolve(marker);
+    plex.status = 404;
+    await transcodes.ping('s1', now: later);
+    plex.status = 200;
+    final second = await transcodes.resolve(marker);
+    expect(sessionOf(second), isNot(sessionOf(first)));
+    expect(await transcodes.resolve(marker), second);
+  });
+
+  test('a ping that fails otherwise changes nothing', () async {
+    final first = await transcodes.resolve(marker);
+    plex.status = 503;
+    await transcodes.ping('s1', now: later);
+    plex
+      ..status = 200
+      ..failure = const SocketException('no route');
+    await transcodes.ping('s1', now: later);
+    plex.failure = null;
+    expect(await transcodes.resolve(marker), first);
+  });
+
+  test(
+    'the answer to a ping of the session before is not of this one',
+    () async {
+      await transcodes.resolve(marker);
+      plex
+        ..hold = Completer<void>()
+        ..status = 404;
+      final late = transcodes.ping('s1', now: later);
+      final hold = plex.hold!;
+      plex.hold = null;
+      plex.status = 200;
+      final second = await transcodes.resolve(marker, isRetry: true);
+      plex.status = 404;
+      hold.complete();
+      await late;
+      plex.status = 200;
+      expect(await transcodes.resolve(marker), second);
+    },
+  );
+
+  test('a session just given is not doubted, nor stopped', () async {
+    final first = await transcodes.resolve(marker);
+    plex.status = 404;
+    await transcodes.ping('s1');
+    plex.status = 200;
+    transcodes.stopLeft({});
+    expect(await transcodes.resolve(marker), first);
+    expect(plex.decisions.where((u) => u.path.endsWith('/stop')), isEmpty);
+  });
+
+  test('one the player left is stopped once, and is another after', () async {
+    final first = await transcodes.resolve(marker);
+    transcodes.stopLeft({'s1'}, now: later);
+    expect(await transcodes.resolve(marker), first);
+    transcodes
+      ..stopLeft({}, now: later)
+      ..stopLeft({}, now: later);
+    await pumpEventQueue();
+    final stops = plex.decisions.where((u) => u.path.endsWith('/stop'));
+    expect(stops.map((u) => u.queryParameters['session']), ['s1']);
+    expect(
+      sessionOf(await transcodes.resolve(marker)),
+      isNot(sessionOf(first)),
+    );
+  });
+
+  test('one that leaves the queue is stopped, if it was opened', () async {
+    transcodes.retainOnly({}, now: later);
+    await pumpEventQueue();
+    expect(plex.decisions, isEmpty);
+    marker = transcodes.register(
+      itemId: '8',
+      partKey: '/library/parts/8/file.flac',
+      bitrateKbps: 192,
+      codec: 'aac',
+      playSessionId: 's2',
+    );
+    await transcodes.resolve(marker);
+    transcodes.retainOnly({}, now: later);
+    await pumpEventQueue();
+    expect(plex.decisions.last.path, endsWith('/stop'));
   });
 
   for (final status in [429, 503]) {

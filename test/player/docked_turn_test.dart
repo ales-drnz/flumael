@@ -1,15 +1,20 @@
 // The docked column between its cover and a page: one transport that goes from
 // one place to the other, and pages that end in the surface's colour.
 
+import 'package:flumael/infrastructure/models/media_entity.dart';
+import 'package:flumael/infrastructure/room/room_protocol.dart';
 import 'package:flumael/player/providers/player_view_requests.dart';
+import 'package:flumael/player/room/room_controls.dart';
 import 'package:flumael/player/widgets/player/more_below.dart';
 import 'package:flumael/player/widgets/player/player_column.dart';
 import 'package:flumael/player/widgets/player/player_controls.dart';
 import 'package:flumael/player/widgets/player/player_progress.dart';
 import 'package:flumael/player/widgets/player/player_queue.dart';
 import 'package:flumael/player/widgets/player/player_track.dart';
+import 'package:flumael/player/widgets/player/queue_drop.dart';
 import 'package:flumael/player/widgets/player/queue_row.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
+import 'package:flumael/shared/widgets/library/selectable_track_row.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -55,6 +60,122 @@ Future<PlayerHarness> _pump(WidgetTester tester, {bool reduceMotion = false}) =>
     );
 
 void main() {
+  group('songs held over it', () {
+    const songs = [
+      MediaEntity(id: 'x', name: 'X', type: MediaItemType.song),
+      MediaEntity(id: 'y', name: 'Y', type: MediaItemType.song),
+    ];
+
+    /// Holds [data] over the player, at [at] of the row [title].
+    Future<(PlayerHarness, TestGesture)> hold(
+      WidgetTester tester,
+      Object data,
+      String title, {
+      double at = -8,
+      bool paged = false,
+      RoomControls room = const RoomControls(),
+    }) async {
+      final h = await pumpPlayer(
+        tester,
+        Stack(
+          children: [
+            const _Held(),
+            Align(
+              alignment: Alignment.topLeft,
+              child: Draggable<Object>(
+                data: data,
+                dragAnchorStrategy: pointerDragAnchorStrategy,
+                feedback: const SizedBox(),
+                child: const Text('songs'),
+              ),
+            ),
+          ],
+        ),
+        current: _queue[0],
+        queue: _queue,
+        size: const Size(1280, 900),
+        overrides: [roomControlsProvider.overrideWithValue(room)],
+      );
+      if (paged) {
+        await tester.tap(find.byTooltip('Queue'));
+        await tester.pumpAndSettle();
+      }
+      final drag = await tester.startGesture(
+        tester.getCenter(find.text('songs')),
+      );
+      await drag.moveBy(const Offset(30, 0));
+      await drag.moveTo(tester.getCenter(find.text(title)) + Offset(0, at));
+      await tester.pumpAndSettle();
+      return (h, drag);
+    }
+
+    for (final paged in [false, true]) {
+      testWidgets('open a gap where they land, and can be taken back'
+          '${paged ? ', on the page too' : ''}', (tester) async {
+        final (h, drag) = await hold(
+          tester,
+          const DraggedTracks(songs),
+          'Song 3',
+          paged: paged,
+        );
+        if (!paged) expect(find.text('Add to queue'), findsOneWidget);
+        // Held still, the gap stays under the pointer.
+        expect(h.container.read(queueDropProvider), 1);
+        final second = tester.getRect(find.byType(QueueSlot).at(0));
+        final third = tester.getRect(find.byType(QueueSlot).at(1));
+        expect(third.height - second.height, closeTo(QueueSlot.gap, 1));
+        await drag.up();
+        await tester.pumpAndSettle();
+        expect(h.player.calls, ['next x,y after m2']);
+        expect(h.container.read(queueDropProvider), isNull);
+        await tester.tap(find.text('Undo'));
+        expect(h.player.calls.last, 'take back x,y after m2');
+        await tester.pumpAndSettle();
+        await unmount(tester);
+      });
+    }
+
+    testWidgets('over the cover they come next', (tester) async {
+      final (h, drag) = await hold(
+        tester,
+        const DraggedTracks(songs),
+        'Song 3',
+      );
+      await drag.moveTo(tester.getCenter(find.byType(PlayingCover)));
+      await tester.pumpAndSettle();
+      expect(h.container.read(queueDropProvider), 0);
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(h.player.calls, ['next x,y']);
+      await unmount(tester);
+    });
+
+    testWidgets("in someone's room only its own, from who may add, and to the "
+        'end', (tester) async {
+      const may = RoomControls(guest: true);
+      for (final (data, room, place) in [
+        (const DraggedTracks(songs), may, null),
+        (
+          const DraggedTracks(songs, host: true),
+          const RoomControls(
+            guest: true,
+            permissions: RoomPermissions.listenOnly,
+          ),
+          null,
+        ),
+        (const DraggedTracks(songs, host: true), may, 29),
+      ]) {
+        final (h, drag) = await hold(tester, data, 'Song 3', room: room);
+        expect(h.container.read(queueDropProvider), place);
+        await drag.up();
+        await tester.pumpAndSettle();
+        expect(h.player.calls, [if (place != null) 'last x,y']);
+        expect(find.text('Undo'), findsNothing);
+        await unmount(tester);
+      }
+    });
+  });
+
   testWidgets('one transport and one bar all the way, there and back', (
     tester,
   ) async {

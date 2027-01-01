@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/shared/providers/language_controller.dart';
 import 'package:flumael/shared/widgets/app_menu/app_menu.dart';
+import 'package:flumael/shared/widgets/flumael/field_decoration.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_loading.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
@@ -169,7 +170,7 @@ class ArtistFinder extends StatelessWidget {
         maxWidth: 360,
         minHeight: FlumaelTokens.controlM,
       ),
-      padding: const EdgeInsetsDirectional.only(start: 16, end: 4),
+      padding: const EdgeInsetsDirectional.only(end: 4),
       decoration: ShapeDecoration(
         color: t.surfaceContainerHighest,
         shape: const StadiumBorder(),
@@ -177,7 +178,6 @@ class ArtistFinder extends StatelessWidget {
       child: Row(
         spacing: 8,
         children: [
-          Icon(AppIcons.search, size: 20, color: t.inkMuted),
           Expanded(
             child: Semantics(
               label: l10n.welcomeFindArtist,
@@ -190,9 +190,17 @@ class ArtistFinder extends StatelessWidget {
                 textInputAction: TextInputAction.search,
                 style: FlumaelTokens.bodyL(color: t.ink),
                 onChanged: onChanged,
-                decoration: InputDecoration.collapsed(
-                  hintText: l10n.welcomeFindArtist,
-                  hintStyle: FlumaelTokens.bodyL(color: t.inkMuted),
+                decoration: boxedField(
+                  context,
+                  style: FlumaelTokens.bodyL(color: t.ink),
+                  height: FlumaelTokens.controlM,
+                  hint: l10n.welcomeFindArtist,
+                  hintColor: t.inkMuted,
+                  start: 16,
+                  leading: Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 8),
+                    child: Icon(AppIcons.search, size: 20, color: t.inkMuted),
+                  ),
                 ),
               ),
             ),

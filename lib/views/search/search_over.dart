@@ -7,7 +7,7 @@ import 'package:flumael/shared/widgets/flumael/reachable.dart';
 import 'package:flumael/theme/flumael_motion.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
 import 'package:flumael/views/search/global_search.dart';
-import 'package:flumael/views/search/recent_searches.dart';
+import 'package:flumael/views/search/recent_found.dart';
 import 'package:flumael/views/search/search_field.dart';
 import 'package:flumael/views/search/search_results_view.dart';
 import 'package:flumael/views/search/search_suggestions.dart';
@@ -98,14 +98,8 @@ class SearchOver extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.listen(globalSearchProvider, (prev, next) {
-      // What was searched for is remembered as the search closes or is
-      // emptied.
-      if ((!next.open && (prev?.open ?? false)) ||
-          ((prev?.query.isNotEmpty ?? false) && next.query.isEmpty)) {
-        ref.read(recentSearchesProvider.notifier).add(prev!.query);
-      }
-    });
+    // Read before the search opens on it.
+    ref.listen(recentFoundProvider, (_, _) {});
     final search = ref.watch(globalSearchProvider);
     final page = this.page;
     return page == null

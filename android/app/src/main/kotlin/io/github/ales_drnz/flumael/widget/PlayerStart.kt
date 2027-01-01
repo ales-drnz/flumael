@@ -18,8 +18,8 @@ import io.github.ales_drnz.flumael.AppChannels
 import io.github.ales_drnz.flumael.R
 
 /**
- * The widget's Play with the app gone: the app starts with no window, puts its
- * queue back and plays it.
+ * A widget's Play with the app gone: the app starts with no window, puts its
+ * queue back and plays it, or the mix that was pressed.
  *
  * The service only keeps the process while that is on its way: then the
  * playback's own does. The engine waits for the activity, which takes it
@@ -28,6 +28,7 @@ import io.github.ales_drnz.flumael.R
 class PlayerStart : Service() {
     private val main = Handler(Looper.getMainLooper())
     private var under = false
+    private var action = "play"
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -49,6 +50,7 @@ class PlayerStart : Service() {
         // Pressed again meanwhile: once is enough.
         if (under) return START_NOT_STICKY
         under = true
+        action = intent?.getStringExtra(ACTION) ?: "play"
         HomeWidget.showStarting(this, true)
         main.postDelayed(::stopSelf, MOST_MS)
         if (HomeWidget.hasPlayer) play() else {
@@ -63,7 +65,7 @@ class PlayerStart : Service() {
         return START_NOT_STICKY
     }
 
-    private fun play() = HomeWidget.press(applicationContext, "play", ANSWER_MS) { did ->
+    private fun play() = HomeWidget.press(applicationContext, action, ANSWER_MS) { did ->
         if (!did) {
             dropEngine(applicationContext)
             // Nothing to play: to choose something, where the system allows it.
@@ -96,7 +98,7 @@ class PlayerStart : Service() {
             Notification.Builder(this)
         }
         return builder
-            .setSmallIcon(R.drawable.ic_stat_flumael)
+            .setSmallIcon(R.drawable.ic_stat_playback)
             .setContentTitle(getString(R.string.home_widget_starting))
             .setContentIntent(HomeWidgetProvider.opening(this))
             .build()
@@ -104,6 +106,7 @@ class PlayerStart : Service() {
 
     companion object {
         private const val TAG = "PlayerStart"
+        private const val ACTION = "action"
         private const val CHANNEL = "player_start"
         private const val NOTIFICATION = 4202
 
@@ -116,8 +119,8 @@ class PlayerStart : Service() {
         private var engine: FlutterEngine? = null
 
         /** False when the system does not allow it now. */
-        fun start(context: Context): Boolean = try {
-            val intent = Intent(context, PlayerStart::class.java)
+        fun start(context: Context, action: String): Boolean = try {
+            val intent = Intent(context, PlayerStart::class.java).putExtra(ACTION, action)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
             } else {

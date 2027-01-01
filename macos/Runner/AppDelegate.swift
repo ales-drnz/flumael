@@ -27,10 +27,7 @@ class AppDelegate: FlutterAppDelegate {
     guard let url = urls.last(where: { $0.scheme == "flumael" }) else { return }
     AppDelegate.link = url.absoluteString
     guard AppDelegate.takesLinks else { return }
-    for window in NSApp.windows where window is MainFlutterWindow {
-      window.makeKeyAndOrderFront(self)
-    }
-    NSApp.activate(ignoringOtherApps: true)
+    showMainWindow()
     AppDelegate.linksChannel?.invokeMethod("link", arguments: nil)
   }
 
@@ -42,17 +39,24 @@ class AppDelegate: FlutterAppDelegate {
     return true
   }
 
+  /// The Dock's icon, or the app opened again. [flag] is not asked: it also
+  /// counts the system's own panels, and the app's window would stay closed
+  /// behind one of them.
   override func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-    if !flag {
-      for window in NSApp.windows {
-        if !window.isVisible {
-          window.setIsVisible(true)
-        }
-        window.makeKeyAndOrderFront(self)
-        NSApp.activate(ignoringOtherApps: true)
-      }
+    showMainWindow()
+    return false
+  }
+
+  /// The app's own window alone, back from the Dock if it was minimised there.
+  func showMainWindow() {
+    guard let window = NSApp.windows.first(where: { $0 is MainFlutterWindow }) else { return }
+    if window.isMiniaturized { window.deminiaturize(self) }
+    if #available(macOS 14.0, *) {
+      NSApp.activate()
+    } else {
+      NSApp.activate(ignoringOtherApps: true)
     }
-    return true
+    window.makeKeyAndOrderFront(self)
   }
 
   override func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {

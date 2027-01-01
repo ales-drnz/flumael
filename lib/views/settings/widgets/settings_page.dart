@@ -1,3 +1,4 @@
+import 'package:flumael/shared/utils/breakpoints.dart';
 import 'package:flumael/shared/widgets/flumael/equal_buttons.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
 import 'package:flumael/shared/widgets/flumael/page_inset.dart';
@@ -5,6 +6,7 @@ import 'package:flumael/shared/widgets/flumael/page_parts.dart';
 import 'package:flumael/shared/widgets/flumael/page_scroll.dart';
 import 'package:flumael/shared/widgets/flumael/section_header.dart';
 import 'package:flumael/shared/widgets/rows/setting_row.dart';
+import 'package:flumael/shared/widgets/states/page_message.dart';
 import 'package:flumael/theme/flumael_motion.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,6 +18,11 @@ class SettingsRoot extends InheritedWidget {
 
   static bool isOver(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<SettingsRoot>() != null;
+
+  /// Whether this page was opened from the list a phone has in place of the
+  /// tabs, where some of what the tabs hold together has a row of its own.
+  static bool isListed(BuildContext context) =>
+      !isOver(context) && !context.isWide;
 
   @override
   bool updateShouldNotify(SettingsRoot old) => false;
@@ -34,6 +41,9 @@ class SettingsPage extends StatefulWidget {
   final List<Widget> actions;
   final Widget? line;
   final List<Widget> sections;
+
+  /// A page with nothing in it says so, in the middle of what is left.
+  final PageMessage? message;
   final Future<void> Function()? onRefresh;
 
   /// The section to show when the page opens.
@@ -46,6 +56,7 @@ class SettingsPage extends StatefulWidget {
     this.actions = const [],
     this.line,
     required this.sections,
+    this.message,
     this.onRefresh,
     this.focus,
   });
@@ -104,6 +115,8 @@ class _SettingsPageState extends State<SettingsPage> {
             ],
           ),
         ),
+        if (widget.message case final message?)
+          SliverPageMessage(child: message),
       ],
     );
     return root ? page : Scaffold(body: page);
@@ -169,9 +182,6 @@ class SettingsColumns extends StatelessWidget {
 /// few buttons.
 class SettingsSection extends StatelessWidget {
   final String? title;
-
-  /// Before the title: its colour in a chart.
-  final Widget? mark;
   final String? note;
   final String? action;
   final VoidCallback? onAction;
@@ -188,7 +198,6 @@ class SettingsSection extends StatelessWidget {
   const SettingsSection({
     super.key,
     this.title,
-    this.mark,
     this.note,
     this.action,
     this.onAction,
@@ -203,13 +212,7 @@ class SettingsSection extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       if (title != null) ...[
-        SectionHeader(
-          title!,
-          mark: mark,
-          note: note,
-          action: action,
-          onAction: onAction,
-        ),
+        SectionHeader(title!, note: note, action: action, onAction: onAction),
         const SizedBox(height: FlumaelTokens.titleGap),
       ],
       if (rows.isNotEmpty) RowGroup(children: rows),

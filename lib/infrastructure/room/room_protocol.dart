@@ -483,9 +483,6 @@ enum RoomRejection {
   /// Wrong or missing code for a code-only room.
   code,
 
-  /// This device was banned from the room.
-  banned,
-
   /// Too many attempts from this address.
   tooMany,
 
@@ -514,8 +511,11 @@ String encodeRoomFrame(String type, [Map<String, dynamic>? body]) =>
 /// Decodes one frame, or null for anything that is not a JSON object with a
 /// string `t` — a frame from a buggy or hostile peer is dropped, never
 /// thrown into the connection's listener.
-({String type, Map<String, dynamic> body})? decodeRoomFrame(Object? raw) {
-  if (raw is! String || raw.length > roomMaxFrameLength) return null;
+({String type, Map<String, dynamic> body})? decodeRoomFrame(
+  Object? raw, {
+  int maxLength = roomMaxFrameLength,
+}) {
+  if (raw is! String || raw.length > maxLength) return null;
   try {
     final json = jsonDecode(raw);
     if (json is! Map) return null;
@@ -532,3 +532,7 @@ String encodeRoomFrame(String type, [Map<String, dynamic>? body]) =>
 /// sockets refuse a longer frame while it arrives ([decodeRoomFrame] alone
 /// would see it only once all of it was in memory).
 const int roomMaxFrameLength = 4 * 1024 * 1024;
+
+/// What a guest takes from the host it chose, whose state holds the whole
+/// queue: about 30,000 songs.
+const int roomMaxHostFrameLength = 2 * roomMaxFrameLength;

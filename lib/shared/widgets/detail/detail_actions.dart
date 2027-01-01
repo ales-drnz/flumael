@@ -16,6 +16,7 @@ import 'package:flumael/shared/widgets/app_menu/entity_menu_button.dart';
 import 'package:flumael/shared/widgets/app_menu/entity_menu_handler.dart';
 import 'package:flumael/shared/widgets/collection/collection_sign.dart';
 import 'package:flumael/shared/widgets/dialogs/remove_download.dart';
+import 'package:flumael/shared/widgets/flumael/dock_pill.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
 import 'package:flumael/shared/widgets/library/download_ring.dart';
@@ -46,7 +47,10 @@ enum ActionLook {
   round,
 
   /// Icon buttons on a line of their own, which they share.
-  shared;
+  shared,
+
+  /// Play alone, in what is left of the header at the page's top.
+  bar;
 
   static ActionLook of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<ActionLookScope>()?.look ??
@@ -177,11 +181,16 @@ class DetailPlayButton extends ConsumerWidget {
     final wide = context.isWide;
     final list = tracks ?? const <MediaEntity>[];
     final look = ActionLook.of(context);
-    final glyph = look == ActionLook.glyph || look == ActionLook.round;
+    final glyph = switch (look) {
+      ActionLook.glyph || ActionLook.round || ActionLook.bar => true,
+      ActionLook.full || ActionLook.shared => false,
+    };
     Widget alone(IconData icon, String tooltip, VoidCallback? onTap) =>
         FlumaelIconButton(
           icon: icon,
-          size: FlumaelTokens.controlXL,
+          size: look == ActionLook.bar
+              ? DockPill.place
+              : FlumaelTokens.controlXL,
           width: look == ActionLook.glyph
               ? IconButtonWidth.fill
               : IconButtonWidth.square,
@@ -411,13 +420,18 @@ class CollectionDownload {
     if (running) {
       downloader.cancelBatch(collection.id);
     } else if (here) {
+      final removal = await downloader.removalOf(collection.id, [
+        for (final t in tracks) t.id,
+      ]);
+      if (!context.mounted) return;
       if (await confirmRemoveDownload(
         context,
         ref,
         name: collection.name,
-        count: tracks.length,
+        count: removal.going.length,
+        removal: removal,
       )) {
-        await downloader.deleteAlbum(tracks);
+        await downloader.remove(removal);
       }
     } else {
       unawaited(

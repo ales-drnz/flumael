@@ -224,6 +224,17 @@ void main() {
         name: 'Tilmo',
         type: MediaItemType.artist,
       );
+      await db
+          .into(db.recentFound)
+          .insert(
+            RecentFoundCompanion.insert(
+              serverId: _s,
+              itemId: album.id,
+              kind: 'album',
+              foundAt: 1,
+              itemJson: jsonEncode(album.toJson()),
+            ),
+          );
       await PinStore(db, _s).edit(
         (_) => [
           const MediaEntity(
@@ -393,6 +404,9 @@ void main() {
       final pins = await PinStore(db, _s).load();
       expect(pins.map((p) => p.id).toList(), ['plays', album]);
       expect(pins.last.artistId, tilmo);
+      final found = await db.select(db.recentFound).getSingle();
+      expect(found.itemId, album);
+      expect(found.itemJson, contains(tilmo));
       expect(await db.select(db.movedItems).get(), isEmpty);
     }
 

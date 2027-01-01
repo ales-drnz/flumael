@@ -82,7 +82,11 @@ finish() {
       app-store_iphone_[0-9])
         sheet "$png" 1100 2470 88 "$png.sheet.png"
         on_ground "$png.sheet.png" "$(two_lines "${lang}_$n")" "$to" \
-          1320 2868 398 112 108 ;;
+          1320 2868 398 112 108
+        # The size App Store Connect has a place of its own for.
+        mkdir -p "$out/$lang/$store/iphone-medio"
+        magick "$to" -resize '1206x2622!' -strip \
+          "$out/$lang/$store/iphone-medio/${name#*_}.png" ;;
       *) magick "$png" -alpha off -strip "$to" ;;
     esac
   done

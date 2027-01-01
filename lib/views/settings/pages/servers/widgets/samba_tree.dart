@@ -5,6 +5,7 @@ import 'package:dart_smb2/dart_smb2.dart';
 import 'package:flumael/infrastructure/servers/samba/samba_folders.dart';
 import 'package:flumael/infrastructure/servers/samba/samba_path.dart';
 import 'package:flumael/l10n/app_localizations.dart';
+import 'package:flumael/shared/providers/permissions.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_loading.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_sheet.dart';
@@ -108,6 +109,9 @@ class _SambaTreeState extends ConsumerState<SambaTree> {
     String? wrong;
     SambaContent? content;
     try {
+      await ref.read(permissionsProvider.notifier).beforeReaching([
+        widget.host,
+      ], refuse: true);
       content = await _host.read(path);
     } catch (e, s) {
       if (!mounted) return false;

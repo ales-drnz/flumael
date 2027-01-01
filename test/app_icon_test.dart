@@ -60,6 +60,14 @@ void main() {
     expect(read('values-night/colors.xml'), isNot(contains('launcher_ground')));
     // The splash goes with the theme.
     expect(read('drawable/splash_note.xml'), contains('@color/icon_note'));
+    // A still icon would be drawn small and enlarged by the system.
+    expect(read('drawable/splash_icon.xml'), contains('<animated-vector'));
+    for (final values in ['values', 'values-night']) {
+      expect(
+        read('$values/styles.xml'),
+        matches(RegExp('AnimatedIcon"[^>]*>@drawable/splash_icon<')),
+      );
+    }
   });
 
   test(
@@ -90,7 +98,7 @@ void main() {
     });
   });
 
-  test('the notification of the playback has the note too', () {
+  test('the notification of the playback has the whole icon', () {
     // Media3 takes its icon by this name, or draws a play button.
     expect(
       File(
@@ -98,9 +106,33 @@ void main() {
       ).readAsStringSync(),
       contains(
         '<drawable name="media3_notification_small_icon">'
-        '@drawable/ic_stat_flumael</drawable>',
+        '@drawable/ic_stat_playback</drawable>',
       ),
     );
+    // One colour, the system's: the note is cut out, and the ring is lighter.
+    final icon = File(
+      'android/app/src/main/res/drawable/ic_stat_playback.xml',
+    ).readAsStringSync();
+    expect(icon, contains('android:fillType="evenOdd"'));
+    expect(icon, contains(logoRing));
+  });
+
+  test("the widget on Android has the icon itself, in the theme's look", () {
+    final icon = File(
+      'android/app/src/main/res/drawable/home_widget_icon.xml',
+    ).readAsStringSync();
+    expect(icon, allOf(contains(logoNote), contains(logoRing)));
+    expect(icon, contains('@color/icon_note'));
+    expect(icon, contains('@color/icon_ground'));
+  });
+
+  test("and Apple's has both looks of it", () {
+    const set = 'ios/FlumaelWidget/Samples.xcassets/app_icon.imageset';
+    for (final look in ['light', 'dark']) {
+      final icon = File('$set/$look.svg').readAsStringSync();
+      expect(icon, allOf(contains(logoNote), contains(logoRing)));
+    }
+    expect(File('$set/Contents.json').readAsStringSync(), contains('dark.svg'));
   });
 
   test('on Linux a notification says which menu entry it is of', () {

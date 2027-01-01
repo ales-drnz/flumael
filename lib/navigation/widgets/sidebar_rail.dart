@@ -59,7 +59,7 @@ class SidebarRail extends ConsumerWidget {
         .firstOrNull;
     final server = ref.watch(currentServerIdProvider);
     final (name, color) = ref.watch(
-      roomSettingsControllerProvider.select((s) => (s.shownName, s.color)),
+      roomSettingsControllerProvider.select((s) => (s.displayName, s.color)),
     );
     Widget place(ShellSection s) => DockPlace(
       name: s.label(l10n),

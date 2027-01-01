@@ -6,7 +6,9 @@
 #     -t integration_test/home_widget_app.dart
 #   tool/home_widget_test/android.sh emulator-5584 app-debug.apk folder
 #
-# It empties the app's data there: never on a phone of one's own.
+# It empties the app's data there: never on a phone of one's own. Where adb has no
+# root, as with the Play Store's images, PRESS="x y" is where Play stands on the
+# home screen, with the widget already there.
 set -uo pipefail
 serial=$1 apk=$2 out=$3
 [[ $serial == emulator-* ]] || { echo "only on an emulator"; exit 2; }
@@ -41,7 +43,13 @@ adb shell am start -W "$id/.MainActivity" > /dev/null
 until_true 90 said HOME_WIDGET_READY || { shot first; fail "the first launch did not get to its song"; }
 shot 1_first
 adb shell input keyevent HOME; sleep 2
-adb shell am kill "$id"; adb shell am force-stop "$id" 2> /dev/null
+if [[ -n ${PRESS:-} ]]; then
+  # As the system ends it. Since Android 15 a forced stop takes the widget's own
+  # presses away, until the app is opened again.
+  adb shell run-as "$id" kill -9 "$(adb shell pidof "$id")"; sleep 1
+else
+  adb shell am kill "$id"; adb shell am force-stop "$id" 2> /dev/null
+fi
 [[ -z $(adb shell pidof "$id") ]] || fail "the app is still there"
 if [[ -z ${PRESS:-} ]]; then
   # No cover kept: each has to be read again, with nobody looking.
@@ -80,7 +88,13 @@ adb shell am start -W "$id/.MainActivity" > /dev/null; sleep 8
 [[ $(adb shell pidof "$id") == "$pid" ]] || fail "opening it started another"
 plays || fail "opening it stopped the song"
 shot 3_opened
-adb shell am broadcast -a "$id.widget.pause" -n "$id/.widget.HomeWidgetProvider" > /dev/null
+if [[ -n ${PRESS:-} ]]; then
+  adb shell input keyevent HOME; sleep 2
+  # shellcheck disable=SC2086
+  adb shell input tap $PRESS
+else
+  adb shell am broadcast -a "$id.widget.pause" -n "$id/.widget.HomeWidgetProvider" > /dev/null
+fi
 sleep 3; plays && fail "Pause does nothing"
 adb logcat -d | grep -E "$pid" | grep -E "flutter|PlayerStart|AndroidRuntime" > "$out/log.txt"
 echo "YES"

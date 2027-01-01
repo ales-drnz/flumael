@@ -19,6 +19,7 @@ import 'package:flumael/views/library/providers/library_filters.dart';
 import 'package:flumael/views/library/providers/library_place.dart';
 import 'package:flumael/views/library/providers/library_sort_provider.dart';
 import 'package:flumael/views/library/widgets/list_controls.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -214,7 +215,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.text(l10n.commonYear));
     await settle(tester);
-    expect(service.calls.last, 'album 0 year');
+    expect(service.calls.last, 'album 0 year desc');
     expect(says(l10n.commonYear), findsOneWidget);
     // On a phone the button is a glyph, which says its order when asked.
     await pumpLibrary(
@@ -290,6 +291,72 @@ void main() {
     await settle(tester);
   }
 
+  testWidgets('each order starts its own way, says it in words, and keeps the '
+      'one chosen', (tester) async {
+    final service = _Service();
+    await pumpLibrary(
+      tester,
+      const LibraryScreen(link: LibraryLink(tab: 'albums')),
+      service: service,
+      size: const Size(900, 1000),
+    );
+    Future<List<String>> ways() async {
+      await tester.tap(find.byType(SortButton));
+      await settle(tester);
+      final all = [
+        l10n.menuOrderFromA,
+        l10n.menuOrderFromZ,
+        l10n.menuOrderNewest,
+        l10n.menuOrderOldest,
+        l10n.menuOrderMostPlayed,
+        l10n.menuOrderLeastPlayed,
+        l10n.menuOrderLastPlayed,
+        l10n.menuOrderLongUnplayed,
+      ].where((w) => find.text(w).evaluate().isNotEmpty).toList();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      return all;
+    }
+
+    expect(await ways(), [l10n.menuOrderFromA, l10n.menuOrderFromZ]);
+    for (final (name, asked, words) in [
+      (
+        l10n.menuSortMostPlayed,
+        'playCount desc',
+        [l10n.menuOrderMostPlayed, l10n.menuOrderLeastPlayed],
+      ),
+      (
+        l10n.menuSortRecentlyPlayed,
+        'lastPlayed desc',
+        [l10n.menuOrderLastPlayed, l10n.menuOrderLongUnplayed],
+      ),
+      (
+        l10n.menuSortDateAdded,
+        'dateAdded desc',
+        [l10n.menuOrderNewest, l10n.menuOrderOldest],
+      ),
+    ]) {
+      await order(tester, name);
+      expect(service.calls.last, 'album 0 $asked');
+      expect(await ways(), words);
+    }
+    await order(tester, l10n.menuOrderOldest);
+    expect(service.calls.last, 'album 0 dateAdded');
+    // Chosen again it stays as it was turned.
+    await tester.tap(find.byType(SortButton));
+    await settle(tester);
+    await tester.tap(find.text(l10n.menuSortDateAdded).last);
+    await settle(tester);
+    expect(service.calls.last, 'album 0 dateAdded');
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('library_sort_order_albums'), 'ascending');
+    // By chance there is no way round.
+    await order(tester, l10n.menuSortRandom);
+    expect(await ways(), isEmpty);
+    await order(tester, l10n.menuSortName);
+    expect(service.calls.last, 'album 0 name');
+  });
+
   testWidgets('another order keeps the old rows, out of reach, until the '
       'last one asked for is in', (tester) async {
     final service = _Service();
@@ -332,7 +399,7 @@ void main() {
 
     second.complete();
     await settle(tester);
-    expect(service.calls.last, 'album 0 dateAdded');
+    expect(service.calls.last, 'album 0 dateAdded desc');
     expect(rows(tester), (1.0, false));
     await tester.tap(find.text('album 0'));
     expect(rig.opened, hasLength(1));
@@ -471,13 +538,31 @@ void main() {
         service: service..favourites = false,
         size: Size(width, 844),
       );
-      expect(find.text(l10n.commonNoPlaylistsFound), findsOneWidget);
+      expect(find.text(l10n.libraryNoPlaylists), findsOneWidget);
       await tester.tap(
-        find.widgetWithText(FlumaelButton, l10n.libraryCreatePlaylist),
+        find.widgetWithText(FlumaelButton, l10n.libraryNewPlaylist),
       );
       await settle(tester);
       expect(find.byType(TextField), findsOneWidget);
+
+      // The favourites are not one of them.
+      await pumpLibrary(
+        tester,
+        const LibraryScreen(link: LibraryLink(tab: 'playlists')),
+        service: service..favourites = true,
+        size: Size(width, 844),
+      );
+      expect(find.text(l10n.favouriteSongs), findsOneWidget);
+      expect(find.text(l10n.libraryNoPlaylists), findsOneWidget);
     }
+  });
+
+  testWidgets('with no server in use it asks where the music is', (
+    tester,
+  ) async {
+    await pumpLibrary(tester, const LibraryScreen(), server: false);
+    expect(find.text(l10n.homeSourcesTitle), findsOneWidget);
+    expect(find.byType(SectionTabs), findsNothing);
   });
 
   testWidgets('beside the sidebar the favourites are a filter too', (

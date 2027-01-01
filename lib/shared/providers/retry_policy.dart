@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dart_jellyfin/dart_jellyfin.dart';
 import 'package:dart_plex/dart_plex.dart';
 import 'package:dart_smb2/dart_smb2.dart';
+import 'package:flumael/shared/providers/permissions.dart';
 import 'package:http/http.dart' as http;
 
 /// The app's automatic-retry policy for failing providers (riverpod 3
@@ -74,7 +75,8 @@ bool isNetworkFailure(Object error) => switch (error) {
   SocketException() ||
   TimeoutException() ||
   HttpException() ||
-  http.ClientException() => true,
+  http.ClientException() ||
+  LocalNetworkRefused() => true,
   PlexException(:final isNetworkFailure) => isNetworkFailure,
   JellyfinException(:final isNetworkFailure) => isNetworkFailure,
   Smb2Exception(:final isNetworkFailure) => isNetworkFailure,

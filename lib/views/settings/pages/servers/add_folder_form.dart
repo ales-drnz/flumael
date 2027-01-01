@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:flumael/infrastructure/domain/request_scope.dart';
 import 'package:flumael/infrastructure/servers/nearby_servers.dart';
 import 'package:flumael/infrastructure/servers/samba/samba_path.dart';
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/shared/services/error_reporter.dart';
+import 'package:flumael/shared/services/permissions/permission_backend.dart';
 import 'package:flumael/shared/utils/breakpoints.dart';
 import 'package:flumael/shared/widgets/flumael/field_pair.dart';
 import 'package:flumael/shared/widgets/flumael/fill_level.dart';
@@ -11,6 +13,7 @@ import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_text_field.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
 import 'package:flumael/shared/widgets/icons/icon_mark.dart';
+import 'package:flumael/shared/widgets/permissions/permission_pass.dart';
 import 'package:flumael/shared/widgets/rows/setting_row.dart';
 import 'package:flumael/theme/flumael_shape.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
@@ -63,8 +66,21 @@ class _AddFolderFormState extends ConsumerState<AddFolderForm> {
 
   _Step get _step => _steps[_at];
 
+  late final PermissionPass _pass = PermissionPass(ref);
+
+  /// What waits for the permission; given up once the page is left.
+  RequestScope _attempt = RequestScope();
+
+  @override
+  void initState() {
+    super.initState();
+    if (_samba) unawaited(_pass.toSearch(attempt: _attempt));
+  }
+
   @override
   void dispose() {
+    _attempt.cancel();
+    _pass.dispose();
     for (final c in [_place, _user, _password]) {
       c.dispose();
     }
@@ -75,6 +91,19 @@ class _AddFolderFormState extends ConsumerState<AddFolderForm> {
     _at = to;
     _formError = null;
   });
+
+  /// [work], until it is left.
+  Future<void> _through(
+    Future<void> Function(RequestScope attempt) permission,
+    VoidCallback work,
+  ) async {
+    _attempt.cancel();
+    final attempt = _attempt = RequestScope();
+    await permission(attempt);
+    if (mounted && !attempt.isCancelled) work();
+  }
+
+  void _stop() => _attempt.cancel();
 
   void _next() {
     if (_busy) return;
@@ -90,7 +119,13 @@ class _AddFolderFormState extends ConsumerState<AddFolderForm> {
     if (_at == _steps.length - 1) {
       unawaited(_add());
     } else {
-      _go(_at + 1);
+      final host = _place.text.trim();
+      unawaited(
+        _through(
+          (a) => _pass.toReach([host], attempt: a, name: host),
+          () => _go(_at + 1),
+        ),
+      );
     }
   }
 
@@ -122,7 +157,15 @@ class _AddFolderFormState extends ConsumerState<AddFolderForm> {
     }
   }
 
-  Future<void> _pickFolder() async {
+  /// Android shows the folder empty to who may not read it: it is asked first.
+  void _pickFolder() => unawaited(
+    _through(
+      (a) => _pass.through(SystemPermission.audio, attempt: a),
+      () => unawaited(_openPicker()),
+    ),
+  );
+
+  Future<void> _openPicker() async {
     final String? dir;
     try {
       dir = await ServerSignIn.pickFolder();
@@ -199,6 +242,11 @@ class _AddFolderFormState extends ConsumerState<AddFolderForm> {
           ),
         },
         onAdded: () => leaveForHome(context),
+        pass: _pass,
+        onPassLeft: _stop,
+        without: _samba
+            ? (l10n.permissionOtherAddress, _stop)
+            : (l10n.permissionUseServer, () => Navigator.of(context).pop()),
       ),
     );
   }

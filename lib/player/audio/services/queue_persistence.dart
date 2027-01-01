@@ -44,8 +44,9 @@ final queuePersistenceProvider = Provider<QueuePersistence>((ref) {
 /// What is saved, and when:
 /// - the queue, its index and the flags, [debounce] after they change;
 /// - the position every [positionInterval] while playing, and at once on a
-///   pause or a track change; [flush] on exit. While the tracks are the
-///   same only the place in them is written ([QueueStateStore.savePlace]).
+///   pause, a seek while paused or a track change; [flush] on exit. While the
+///   tracks are the same only the place in them is written
+///   ([QueueStateStore.savePlace]).
 /// - **Never** a listening room's queue: nothing while a guest, and never
 ///   a room track (its ids are the host's). Only while the current track
 ///   was built on the own server in use (its [PlayableTrack.serverId]
@@ -89,6 +90,17 @@ class QueuePersistence {
   /// The restored entry and position, until mpv reports a position of its
   /// own (a write in between must not save 0:00).
   ({String id, Duration position})? _restored;
+
+  /// Where the queue put back was left, until [takeLeft].
+  ({String id, Duration position})? _left;
+
+  /// The entry the queue put back was left on and where, told once: what is
+  /// heard of it goes on with a listen already written.
+  ({String id, Duration position})? takeLeft() {
+    final left = _left;
+    _left = null;
+    return left;
+  }
 
   QueueSnapshot? _lastWritten;
   String? _lastWrittenServer;
@@ -143,6 +155,11 @@ class QueuePersistence {
       ..add(
         s.playWhenReadyStream.listen((playing) {
           if (!playing) _schedule(now: true);
+        }),
+      )
+      ..add(
+        s.seekCompletedStream.listen((_) {
+          if (!s.playWhenReady) _schedule(now: true);
         }),
       );
     _ticker = Timer.periodic(positionInterval, (_) {
@@ -347,7 +364,7 @@ class QueuePersistence {
         return;
       }
       final index = built.index;
-      _restored = (id: tracks[index].id, position: position);
+      _left = _restored = (id: tracks[index].id, position: position);
       _lastWritten = saved;
       _lastWrittenServer = serverId;
       _ref.read(queueSourceProvider.notifier).set(snap.source);

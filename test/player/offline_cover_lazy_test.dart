@@ -130,6 +130,9 @@ MediaEntity _song(String id) => MediaEntity(
 );
 
 void main() {
+  // The Mac's Dock menu is told of the player over a channel.
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   late Directory root;
   late _Playback playback;
   late _Downloads downloads;

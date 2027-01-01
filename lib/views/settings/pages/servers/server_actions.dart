@@ -1,18 +1,22 @@
 import 'dart:async';
 
+import 'package:flumael/infrastructure/domain/library_results.dart';
 import 'package:flumael/infrastructure/domain/music_library.dart';
 import 'package:flumael/infrastructure/domain/music_server.dart';
 import 'package:flumael/infrastructure/domain/service_roles.dart';
+import 'package:flumael/infrastructure/music_service_controller/address_refused.dart';
 import 'package:flumael/infrastructure/music_service_controller/kept_here.dart';
 import 'package:flumael/infrastructure/music_service_controller/music_service_controller.dart';
+import 'package:flumael/infrastructure/music_service_controller/providers/music_service_provider.dart';
 import 'package:flumael/infrastructure/servers/shared/database/local_music_database.dart';
 import 'package:flumael/infrastructure/servers/shared/indexing/indexing_options.dart';
 import 'package:flumael/infrastructure/servers/shared/indexing/indexing_state.dart';
-import 'package:flumael/infrastructure/storage/audio_access.dart';
 import 'package:flumael/infrastructure/storage/cache_controller.dart';
 import 'package:flumael/l10n/app_localizations.dart';
+import 'package:flumael/shared/providers/permissions.dart';
 import 'package:flumael/shared/providers/shared_preferences_provider.dart';
 import 'package:flumael/shared/services/error_reporter.dart';
+import 'package:flumael/shared/services/permissions/permission_backend.dart';
 import 'package:flumael/shared/utils/format_bytes.dart';
 import 'package:flumael/shared/widgets/dialogs/error_dialog.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_sheet.dart';
@@ -64,33 +68,45 @@ String sourceTitle(AppLocalizations l10n, String type) => switch (type) {
   _ => serverTypeName(l10n, type),
 };
 
+/// How many days before today [at] is, by the calendar.
+int daysAgo(DateTime at) {
+  final now = DateTime.now();
+  // In UTC every day is as long as the others.
+  return DateTime.utc(
+    now.year,
+    now.month,
+    now.day,
+  ).difference(DateTime.utc(at.year, at.month, at.day)).inDays;
+}
+
 /// When a Samba/local library was last indexed, relative to today.
 String indexedAtLabel(AppLocalizations l10n, DateTime? at) {
-  if (at == null) return l10n.settingsServersIndexedUnknown;
+  if (at == null) return l10n.settingsServersReadInPart;
   final locale = l10n.localeName;
-  final now = DateTime.now();
-  final today = DateTime(now.year, now.month, now.day);
-  final day = DateTime(at.year, at.month, at.day);
+  final ago = daysAgo(at);
   final time = DateFormat.Hm(locale).format(at);
-  if (day == today) return l10n.settingsServersIndexedToday(time);
-  if (today.difference(day).inDays == 1) {
+  if (ago == 0) return l10n.settingsServersIndexedToday(time);
+  if (ago == 1) {
     return l10n.settingsServersIndexedYesterday(time);
   }
   return l10n.settingsServersIndexedOn(DateFormat.yMMMd(locale).format(at));
 }
 
-/// Makes [server] the one in use. Errors (wrong password, server down) are
+/// Makes [server] the one in use, and its [library] the one played, where it
+/// has several. Errors (wrong password, server down) are
 /// shown, not thrown: this runs from a button.
 Future<bool> useServer(
   BuildContext context,
   WidgetRef ref,
-  MusicServer server,
-) async {
+  MusicServer server, {
+  String? library,
+}) async {
   final l10n = AppLocalizations.of(context);
+  final controller = ref.read(musicServiceControllerProvider.notifier);
   try {
-    await ref
-        .read(musicServiceControllerProvider.notifier)
-        .connectToServer(server);
+    await (library == null
+        ? controller.connectToServer(server)
+        : controller.useLibrary(server, library));
     return true;
   } catch (e, s) {
     final message = serverErrorText(
@@ -135,7 +151,11 @@ Future<void> reindexServer(
   if (container.read(localIndexingProvider).isIndexing) return;
   if (controller.service case final IndexedLibrary indexed
       when currentId() == server.id) {
-    if (server.type == 'local' && !await AudioAccess.request()) {
+    if (server.type == 'local' &&
+        (await container
+                .read(permissionsProvider.notifier)
+                .ask(SystemPermission.audio))
+            .isRefusal) {
       if (!context.mounted) return;
       final l10n = AppLocalizations.of(context);
       unawaited(
@@ -328,6 +348,21 @@ Future<KeptHere> keptHereOf(WidgetRef ref, String id) async {
   }
 }
 
+/// What the server in use holds; null where it cannot be counted.
+Future<LibraryCounts?> _countsInUse(WidgetRef ref) async {
+  try {
+    return await ref.read(ownMusicServiceProvider).getCounts();
+  } catch (e, s) {
+    ErrorReporter.report(
+      e,
+      s,
+      source: 'server-removal',
+      context: 'counting the library',
+    );
+    return null;
+  }
+}
+
 /// Removes [server] after saying, in figures, what goes with it. Returns
 /// whether it was removed.
 Future<bool> confirmRemoveServer(
@@ -342,9 +377,10 @@ Future<bool> confirmRemoveServer(
     server,
   );
   final counts =
-      ref.read(musicServiceControllerProvider).value?.currentServer?.id ==
-          server.id
-      ? ref.read(activeLibraryCountsProvider).value
+      isIndexedServer(server) &&
+          ref.read(musicServiceControllerProvider).value?.currentServer?.id ==
+              server.id
+      ? await _countsInUse(ref)
       : null;
   final kept = await keptHereOf(ref, server.id);
   if (!context.mounted) return false;
@@ -375,7 +411,7 @@ Future<bool> confirmRemoveServer(
         (l10n.settingsServerRemovePlaylists, '${kept.playlists}'),
       if (kept.chosen > 0) (l10n.settingsServerRemoveChosen, '${kept.chosen}'),
       if (kept.pinned > 0) (l10n.pinned, '${kept.pinned}'),
-      if (isIndexedServer(server) && counts != null)
+      if (counts != null)
         (l10n.settingsServerRemoveIndexed, l10n.songCount(counts.songs)),
     ],
     footnote: l10n.settingsServerRemoveFootnote,
@@ -386,4 +422,46 @@ Future<bool> confirmRemoveServer(
       .read(musicServiceControllerProvider.notifier)
       .logoutServer(server.id);
   return true;
+}
+
+/// Asks for another address of [server], and gives it to it.
+Future<void> addServerAddress(
+  BuildContext context,
+  WidgetRef ref,
+  MusicServer server,
+) async {
+  final l10n = AppLocalizations.of(context);
+  final controller = ref.read(musicServiceControllerProvider.notifier);
+  await showTextInputSheet(
+    context,
+    title: l10n.settingsServerAddAddress,
+    label: l10n.settingsServerAddressField,
+    confirmLabel: l10n.commonAdd,
+    validate: (address) =>
+        address.trim().isEmpty ? l10n.settingsServersHostRequired : null,
+    submit: (address) async {
+      try {
+        await controller.addAddress(server.id, address);
+        return null;
+      } on AddressRefused catch (e) {
+        return switch (e.problem) {
+          AddressProblem.noAnswer => l10n.settingsServersSmbUnreachable,
+          AddressProblem.otherServer => l10n.settingsServerAddressOther(
+            server.name,
+          ),
+          AddressProblem.notCompared => l10n.settingsServerAddressNotCompared(
+            server.name,
+          ),
+        };
+      } catch (e, s) {
+        return serverErrorText(
+          l10n,
+          e,
+          s,
+          type: server.type,
+          context: 'addAddress',
+        );
+      }
+    },
+  );
 }

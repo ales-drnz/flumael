@@ -40,6 +40,9 @@ class EntityMenuButton extends ConsumerWidget {
   /// What stands beside it, and is not in its menu.
   final Set<BesideMenu> beside;
 
+  /// A group more, after its own.
+  final List<Widget> Function(BuildContext context)? after;
+
   const EntityMenuButton({
     super.key,
     required this.entity,
@@ -57,6 +60,7 @@ class EntityMenuButton extends ConsumerWidget {
     this.onSelect,
     this.selected = false,
     this.beside = const {},
+    this.after,
   });
 
   @override
@@ -73,19 +77,25 @@ class EntityMenuButton extends ConsumerWidget {
       tooltip: AppLocalizations.of(context).menuMoreOptionsFor(entity.name),
       onTap: toggle,
     ),
-    menuBuilder: (context) => EntityMenu.buildItems(
-      context: context,
-      ref: ref,
-      entity: entity,
-      currentPageId: currentPageId,
-      playlistId: playlistId,
-      onPlaylistDeleted: onPlaylistDeleted,
-      onRenamePlaylist: onRenamePlaylist,
-      onAddTracks: onAddTracks,
-      onRemovedFromPlaylist: onRemovedFromPlaylist,
-      onSelect: onSelect,
-      selected: selected,
-      beside: beside,
-    ),
+    menuBuilder: (context) => [
+      ...EntityMenu.buildItems(
+        context: context,
+        ref: ref,
+        entity: entity,
+        currentPageId: currentPageId,
+        playlistId: playlistId,
+        onPlaylistDeleted: onPlaylistDeleted,
+        onRenamePlaylist: onRenamePlaylist,
+        onAddTracks: onAddTracks,
+        onRemovedFromPlaylist: onRemovedFromPlaylist,
+        onSelect: onSelect,
+        selected: selected,
+        beside: beside,
+      ),
+      if (after case final after?) ...[
+        const AppMenuDivider(),
+        ...after(context),
+      ],
+    ],
   );
 }

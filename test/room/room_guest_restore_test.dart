@@ -48,6 +48,8 @@ class _Player implements Player {
 
 class _PlayerStream implements PlayerStream {
   @override
+  Stream<PlayerError> get error => const Stream.empty();
+  @override
   Stream<Duration> get duration => const Stream.empty();
   @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
@@ -109,6 +111,23 @@ class _Playback implements PlaybackService {
     roomModes.add(on);
     if (on) onRoomMode?.call();
   }
+
+  /// Holds the taking of an entry out of the queue until it completes.
+  Completer<void>? holdRemove;
+  final removed = <int>[];
+  final added = <String>[];
+
+  @override
+  Future<void> removeQueueItem(int index, {int count = 1}) async {
+    removed.add(index);
+    await holdRemove?.future;
+  }
+
+  @override
+  Future<void> addAllToQueue(
+    List<PlayableTrack> tracks, {
+    bool byHand = true,
+  }) async => added.addAll([for (final t in tracks) t.itemId]);
 
   @override
   Future<void> clear() async {
@@ -308,6 +327,25 @@ void main() {
     expect(playback.played.single.index, 2);
   });
 
+  test('an edit of the room under way ends with it', () async {
+    const one = RoomTrack(key: 'k1', itemId: 's1', title: 'One');
+    const two = RoomTrack(key: 'k2', itemId: 's2', title: 'Two');
+    const three = RoomTrack(key: 'k3', itemId: 's3', title: 'Three');
+    server.setRoom(queue: const [one, two]);
+    final guest = await joinWithQueue(['a']);
+    final hold = playback.holdRemove = Completer<void>();
+    server.setRoom(queue: const [one, three]);
+    for (var i = 0; i < 100 && playback.removed.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(playback.removed, isNotEmpty);
+
+    await guest.leave();
+    hold.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(playback.added, isEmpty);
+  });
+
   group('a lost connection', () {
     late ServerSocket relay;
     final pipes = <Socket>[];
@@ -354,10 +392,15 @@ void main() {
         RoomAddress('127.0.0.1', server.port),
       ], code: 'K7Q2M9');
       expect(outcome, isA<RoomJoined>());
-      RoomGuestState? now() => container.read(roomGuestProvider);
+      // Mended faster than anyone looks.
+      final phases = <RoomGuestPhase?>[];
+      container.listen(
+        roomGuestProvider.select((s) => s?.phase),
+        (_, phase) => phases.add(phase),
+      );
       await cut();
-      await until(() => now()?.phase == RoomGuestPhase.reconnecting);
-      await until(() => now()?.phase == RoomGuestPhase.joined);
+      await until(() => phases.length == 2);
+      expect(phases, [RoomGuestPhase.reconnecting, RoomGuestPhase.joined]);
       expect(server.guests, hasLength(1));
       expect(container.read(roomNoticesProvider), isNull);
       await guest.leave();
@@ -379,6 +422,7 @@ void main() {
       Set<int> ports() => {
         for (final t in playback.queue.value) Uri.parse(t.mediaId).port,
       };
+      await until(() => ports().isNotEmpty);
       expect(ports(), {relay.port});
       final old = relay.port;
       await cut();

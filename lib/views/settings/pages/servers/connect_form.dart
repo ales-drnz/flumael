@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flumael/infrastructure/domain/music_library.dart';
 import 'package:flumael/infrastructure/domain/request_scope.dart';
 import 'package:flumael/infrastructure/music_service_controller/music_service_controller.dart';
@@ -8,6 +10,7 @@ import 'package:flumael/shared/widgets/flumael/field_pair.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_text_field.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
 import 'package:flumael/shared/widgets/icons/icon_mark.dart';
+import 'package:flumael/shared/widgets/permissions/permission_pass.dart';
 import 'package:flumael/shared/widgets/rows/setting_row.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
 import 'package:flumael/views/settings/pages/servers/add_server_page.dart';
@@ -73,6 +76,11 @@ class _ConnectFormState extends ConsumerState<ConnectForm> {
   List<MusicLibrary> _libraries = const [];
   String? _library;
 
+  late final PermissionPass _pass = PermissionPass(ref);
+
+  /// Given up once the page is left.
+  final _search = RequestScope();
+
   @override
   void initState() {
     super.initState();
@@ -80,12 +88,17 @@ class _ConnectFormState extends ConsumerState<ConnectForm> {
       widget.type,
       ref.read(musicServiceControllerProvider).value?.servers ?? const [],
     );
+    if (!_plex && searchesNearby(widget.type)) {
+      unawaited(_pass.toSearch(attempt: _search));
+    }
   }
 
   @override
   void dispose() {
     // Left while it waited: a server not wanted any more is not added.
     _attempt?.cancel();
+    _search.cancel();
+    _pass.dispose();
     for (final c in [_address, _user, _password, _name]) {
       c.dispose();
     }
@@ -154,9 +167,11 @@ class _ConnectFormState extends ConsumerState<ConnectForm> {
         _attempt = attempt;
         _addressError = _formError = null;
       });
-      await attempt.run(
-        () => signIn.reach(url, type: widget.type, attempt: attempt),
-      );
+      await attempt.run(() async {
+        await _pass.toReach([url], attempt: attempt, name: _host);
+        if (attempt.isCancelled) return;
+        await signIn.reach(url, type: widget.type, attempt: attempt);
+      });
     } on SignInProblem catch (e) {
       if (mounted && !attempt.isCancelled) _fail(address: e.words);
       return;
@@ -180,6 +195,8 @@ class _ConnectFormState extends ConsumerState<ConnectForm> {
         _attempt = attempt;
         _addressError = _userError = _passwordError = _formError = null;
       });
+      await _pass.toReach([url], attempt: attempt, name: _host);
+      if (attempt.isCancelled) return;
       await signIn.signIn(
         type: widget.type,
         url: url,
@@ -302,6 +319,15 @@ class _ConnectFormState extends ConsumerState<ConnectForm> {
             ? (l10n.settingsAddConnected(name), l10n.settingsAddConnectedHome)
             : null,
         onAdded: () => leaveForHome(context),
+        pass: _pass,
+        onPassLeft: _attempt == null ? null : _stop,
+        without: (
+          l10n.permissionOtherAddress,
+          () {
+            _reached && !_plex ? _back() : _stop();
+            _addressFocus.requestFocus();
+          },
+        ),
       ),
     );
   }

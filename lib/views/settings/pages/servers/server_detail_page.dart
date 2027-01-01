@@ -3,19 +3,20 @@ import 'dart:async';
 import 'package:flumael/infrastructure/collection/collection_controller.dart';
 import 'package:flumael/infrastructure/domain/music_server.dart';
 import 'package:flumael/infrastructure/favourites/favourites_place.dart';
-import 'package:flumael/infrastructure/music_service_controller/address_refused.dart';
 import 'package:flumael/infrastructure/music_service_controller/music_service_controller.dart';
 import 'package:flumael/infrastructure/music_service_controller/providers/server_address_provider.dart';
+import 'package:flumael/infrastructure/music_service_controller/providers/server_ping_provider.dart';
 import 'package:flumael/infrastructure/servers/samba/samba_path.dart';
 import 'package:flumael/infrastructure/servers/shared/indexing/indexing_options.dart';
 import 'package:flumael/infrastructure/servers/shared/indexing/indexing_state.dart';
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/navigation/open_page.dart';
 import 'package:flumael/shared/providers/favorites_repository.dart';
+import 'package:flumael/shared/providers/permissions.dart';
 import 'package:flumael/shared/providers/retry_policy.dart';
 import 'package:flumael/shared/services/error_reporter.dart';
+import 'package:flumael/shared/utils/breakpoints.dart';
 import 'package:flumael/shared/utils/format_bytes.dart';
-import 'package:flumael/shared/utils/local_network_permission.dart';
 import 'package:flumael/shared/widgets/collection/collection_file.dart';
 import 'package:flumael/shared/widgets/collection/what_to_show.dart';
 import 'package:flumael/shared/widgets/dialogs/error_dialog.dart';
@@ -24,7 +25,6 @@ import 'package:flumael/shared/widgets/flumael/button_groups.dart';
 import 'package:flumael/shared/widgets/flumael/equal_buttons.dart';
 import 'package:flumael/shared/widgets/flumael/field_pair.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
-import 'package:flumael/shared/widgets/flumael/flumael_sheet.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_text_field.dart';
 import 'package:flumael/shared/widgets/flumael/height_follow.dart';
 import 'package:flumael/shared/widgets/flumael/page_scroll.dart';
@@ -49,7 +49,7 @@ import 'package:material_ui/material_ui.dart';
 /// The settings of one server: in a line whether it is in use, whether it
 /// answers and where it is, then what the Library shows of it, how it is
 /// indexed (Samba/local), its name, address and sign-in, and, last, removing
-/// it. What it holds is on the page before.
+/// it.
 class ServerDetailPage extends ConsumerWidget {
   final String serverId;
 
@@ -62,15 +62,29 @@ class ServerDetailPage extends ConsumerWidget {
     // Removed while the page was open: nothing left to show.
     if (server == null) return const Scaffold(body: PageScroll(slivers: []));
     final active = state?.currentServer?.id == server.id;
+    final choose = ref.watch(folderToChooseProvider(server)).value ?? false;
 
     return SettingsPage(
       title: server.name,
       leading: ServerMark(server.type),
       actions: [
-        if (!active)
+        if (choose)
+          FlumaelButton(
+            label: AppLocalizations.of(context).settingsAddChooseFolder,
+            onTap: () => ServerSignIn.chooseAgain(context, ref, server),
+          )
+        else if (!active)
           FlumaelButton(
             label: AppLocalizations.of(context).settingsServersUse,
             onTap: () => useServer(context, ref, server),
+          )
+        // A phone pulls the page before down.
+        else if (context.isWide)
+          FlumaelButton(
+            label: AppLocalizations.of(context).settingsServersRecheck,
+            style: FlumaelButtonStyle.soft,
+            loading: ref.watch(serverPingProvider(server)).isLoading,
+            onTap: () => ref.invalidate(serverPingProvider(server)),
           ),
       ],
       line: ServerReachability(
@@ -81,7 +95,7 @@ class ServerDetailPage extends ConsumerWidget {
       sections: [
         SettingsColumns(
           start: [
-            if (active) _WhatToShowSection(server: server.name),
+            if (active) _WhatToShowSection(server: server),
             if (active && (server.type == 'plex' || server.type == 'jellyfin'))
               const _FavouritesSection(),
             if (isIndexedServer(server))
@@ -102,7 +116,7 @@ class ServerDetailPage extends ConsumerWidget {
 /// Everything the server has in the Library, or only what is chosen: the same
 /// choice as in the first run.
 class _WhatToShowSection extends ConsumerWidget {
-  final String server;
+  final MusicServer server;
 
   const _WhatToShowSection({required this.server});
 
@@ -112,6 +126,19 @@ class _WhatToShowSection extends ConsumerWidget {
     return SettingsSection(
       title: AppLocalizations.of(context).collectionWhatToShow,
       rows: [
+        if (!isIndexedServer(server))
+          SettingRow(
+            leading: const IconMark(AppIcons.library_music),
+            title:
+                activeLibraryName(ref, server) ??
+                AppLocalizations.of(context).settingsServerLibraryAuto,
+            description: AppLocalizations.of(context).settingsServerLibraryRow,
+            control: FlumaelButton(
+              label: AppLocalizations.of(context).settingsServersChange,
+              style: FlumaelButtonStyle.soft,
+              onTap: () => chooseLibrary(context, ref, server),
+            ),
+          ),
         SettingRow(
           leading: const IconMark(AppIcons.visibility),
           title: AppLocalizations.of(context).navLibrary,
@@ -139,7 +166,7 @@ class _WhatToShowSection extends ConsumerWidget {
           control: FlumaelButton(
             label: AppLocalizations.of(context).collectionImportButton,
             style: FlumaelButtonStyle.soft,
-            onTap: () => importCollection(context, ref, server: server),
+            onTap: () => importCollection(context, ref, server: server.name),
           ),
         ),
       ],
@@ -309,43 +336,6 @@ class _AddressesSection extends ConsumerWidget {
 
   const _AddressesSection({required this.server, required this.active});
 
-  Future<void> _add(BuildContext context, WidgetRef ref) async {
-    final l10n = AppLocalizations.of(context);
-    final controller = ref.read(musicServiceControllerProvider.notifier);
-    await showTextInputSheet(
-      context,
-      title: l10n.settingsServerAddAddress,
-      label: l10n.settingsServerAddressField,
-      confirmLabel: l10n.commonAdd,
-      validate: (address) =>
-          address.trim().isEmpty ? l10n.settingsServersHostRequired : null,
-      submit: (address) async {
-        try {
-          await controller.addAddress(server.id, address);
-          return null;
-        } on AddressRefused catch (e) {
-          return switch (e.problem) {
-            AddressProblem.noAnswer => l10n.settingsServersSmbUnreachable,
-            AddressProblem.otherServer => l10n.settingsServerAddressOther(
-              server.name,
-            ),
-            AddressProblem.notCompared => l10n.settingsServerAddressNotCompared(
-              server.name,
-            ),
-          };
-        } catch (e, s) {
-          return serverErrorText(
-            l10n,
-            e,
-            s,
-            type: server.type,
-            context: 'addAddress',
-          );
-        }
-      },
-    );
-  }
-
   Future<void> _remove(
     BuildContext context,
     WidgetRef ref,
@@ -399,7 +389,7 @@ class _AddressesSection extends ConsumerWidget {
           control: FlumaelButton(
             label: l10n.commonAdd,
             style: FlumaelButtonStyle.soft,
-            onTap: () => _add(context, ref),
+            onTap: () => addServerAddress(context, ref, server),
           ),
         ),
       ],
@@ -529,8 +519,18 @@ class _AccessFormState extends ConsumerState<_AccessForm> {
   }
 
   Future<void> _pickFolder() async {
-    final dir = await ServerSignIn.pickFolder();
-    if (dir != null && mounted) _url.text = dir;
+    final dir = await ServerSignIn.pickFolder(from: widget.server.url);
+    if (dir == null || !mounted) return;
+    _url.text = dir;
+    // Nothing to save, and the way into it is new.
+    final server = widget.server;
+    if (dir == server.url &&
+        (ref.read(folderToChooseProvider(server)).value ?? false)) {
+      await ref
+          .read(musicServiceControllerProvider.notifier)
+          .reopenFolder(server.id, dir);
+      if (mounted) ref.invalidate(serverPingProvider(server));
+    }
   }
 
   Future<void> _pickShare() async {
@@ -561,6 +561,7 @@ class _AccessFormState extends ConsumerState<_AccessForm> {
     setState(() => _saving = true);
     // Read before any wait: what was asked for is saved also if the page is left.
     final controller = ref.read(musicServiceControllerProvider.notifier);
+    final permissions = ref.read(permissionsProvider.notifier);
     final id = widget.server.id;
     final type = _type;
     final name = _name.text.trim();
@@ -568,9 +569,7 @@ class _AccessFormState extends ConsumerState<_AccessForm> {
     final user = _user.text.trim();
     final password = _pass.text;
     try {
-      if (type != 'local') {
-        await LocalNetworkPermission.requestNetworkPermission();
-      }
+      if (type != 'local') await permissions.beforeReaching([url]);
       await controller.updateServer(
         id: id,
         name: name.isEmpty ? null : name,

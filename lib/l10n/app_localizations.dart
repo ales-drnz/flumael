@@ -437,6 +437,90 @@ abstract class AppLocalizations {
   /// **'Appearance'**
   String get settingsAppearanceTitle;
 
+  /// Heading in the list of settings on a phone, over the quality and the sound
+  ///
+  /// In en, this message translates to:
+  /// **'Listening'**
+  String get settingsGroupListening;
+
+  /// Heading in the list of settings on a phone, over the storage and the sharing
+  ///
+  /// In en, this message translates to:
+  /// **'Storage and friends'**
+  String get settingsGroupSpace;
+
+  /// Heading in the list of settings on a phone, over the look, the Home page, the notifications and the information about the app
+  ///
+  /// In en, this message translates to:
+  /// **'App'**
+  String get settingsGroupApp;
+
+  /// Settings on a phone: the page of the streaming quality and the lyrics, and its row
+  ///
+  /// In en, this message translates to:
+  /// **'Quality and lyrics'**
+  String get settingsQualityTitle;
+
+  /// Under the row of the quality: what is chosen, such as "Max on Wi-Fi, 320 on mobile data"
+  ///
+  /// In en, this message translates to:
+  /// **'{wifi} on Wi-Fi, {mobile} on mobile data'**
+  String settingsQualityNow(String wifi, String mobile);
+
+  /// Settings on a phone: the page of the theme and the language, and its row
+  ///
+  /// In en, this message translates to:
+  /// **'Look and language'**
+  String get settingsLookTitle;
+
+  /// Under the row of the look: the theme and the language in use
+  ///
+  /// In en, this message translates to:
+  /// **'{theme, select, light{Light theme} dark{Dark theme} other{System theme}}, {language}'**
+  String settingsLookNow(String theme, String language);
+
+  /// Under the row of the storage: what the app takes on the device
+  ///
+  /// In en, this message translates to:
+  /// **'{size} used'**
+  String settingsStorageNow(String size);
+
+  /// Under the row of the Home page: how many sections it shows
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No section} =1{1 section} other{{count} sections}}'**
+  String settingsHomeNow(int count);
+
+  /// Under the row of the sharing: whether friends see what is played
+  ///
+  /// In en, this message translates to:
+  /// **'{on, select, yes{Friends on} other{Friends off}}'**
+  String settingsFriendsNow(String on);
+
+  /// Under the row of the sharing, after the friends: whether Discord shows what is played
+  ///
+  /// In en, this message translates to:
+  /// **'{on, select, yes{Discord on} other{Discord off}}'**
+  String settingsDiscordNow(String on);
+
+  /// Under the row of the notifications: whether they arrive
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, on{On} missing{The system has not allowed them} other{Off}}'**
+  String settingsNotificationsNow(String state);
+
+  /// Under the row of the information about the app: what its page holds
+  ///
+  /// In en, this message translates to:
+  /// **'Version, guide and privacy'**
+  String get settingsAboutNow;
+
+  /// Under the row of the server, while none of those added is in use
+  ///
+  /// In en, this message translates to:
+  /// **'None in use'**
+  String get settingsNoServerNow;
+
   /// Settings destination covering streaming quality and audio.
   ///
   /// In en, this message translates to:
@@ -662,13 +746,13 @@ abstract class AppLocalizations {
   /// Privacy in short, one of four.
   ///
   /// In en, this message translates to:
-  /// **'Nothing is collected'**
+  /// **'Nothing goes to the author'**
   String get privacyNothing;
 
   /// Under privacyNothing.
   ///
   /// In en, this message translates to:
-  /// **'No account, no statistics, no advertising'**
+  /// **'No Flumael account, no advertising'**
   String get privacyNothingHint;
 
   /// Privacy in short, one of four.
@@ -713,6 +797,12 @@ abstract class AppLocalizations {
   /// **'The full text'**
   String get privacyFull;
 
+  /// Row that opens the privacy policy in the browser.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy policy on the web'**
+  String get privacyOnline;
+
   /// Copyright line at the bottom of the About page.
   ///
   /// In en, this message translates to:
@@ -749,6 +839,42 @@ abstract class AppLocalizations {
   /// **'The server isn\'t responding. Check the connection and try again.'**
   String get homeLoadFailedMessage;
 
+  /// Title of Home when the server in use has no music.
+  ///
+  /// In en, this message translates to:
+  /// **'No music here yet'**
+  String get homeNoMusicTitle;
+
+  /// Under homeNoMusicTitle. No full stop.
+  ///
+  /// In en, this message translates to:
+  /// **'Once there is some, you\'ll find it here'**
+  String get homeNoMusicMessage;
+
+  /// Second button under homeNoMusicTitle: chooses another library of the server in use.
+  ///
+  /// In en, this message translates to:
+  /// **'Change library'**
+  String get homeChangeLibrary;
+
+  /// Title of Home when the user turned all its sections off.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ve hidden every section'**
+  String get homeAllHiddenTitle;
+
+  /// Title of Home when the sections the user kept are all empty, but there is music.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to show yet'**
+  String get homeNothingTitle;
+
+  /// Button on a Home with nothing on it: opens the settings of Home's sections.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose what to show'**
+  String get homeChooseSections;
+
   /// Title shown in the search results area when the server could not answer the search.
   ///
   /// In en, this message translates to:
@@ -772,6 +898,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No results for “{query}”'**
   String searchNoResultsMessage(String query);
+
+  /// Under searchNoResultsMessage, above the last searches. No full stop.
+  ///
+  /// In en, this message translates to:
+  /// **'Check how it\'s spelt'**
+  String get searchNoResultsHint;
 
   /// Heading above the single most relevant search result.
   ///
@@ -887,6 +1019,24 @@ abstract class AppLocalizations {
   /// **'Create playlist'**
   String get libraryCreatePlaylist;
 
+  /// Title in the Library's Playlists when the user has made none.
+  ///
+  /// In en, this message translates to:
+  /// **'No playlists'**
+  String get libraryNoPlaylists;
+
+  /// Under libraryNoPlaylists. No full stop.
+  ///
+  /// In en, this message translates to:
+  /// **'Make one with the songs you want'**
+  String get libraryNoPlaylistsMessage;
+
+  /// Button under libraryNoPlaylists: opens the create-playlist dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'New playlist'**
+  String get libraryNewPlaylist;
+
   /// Hint text of the name field in the create- and rename-playlist dialogs.
   ///
   /// In en, this message translates to:
@@ -898,6 +1048,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Disc {number}'**
   String libraryDiscNumber(int number);
+
+  /// What a streaming or download quality uses at most in an hour of music.
+  ///
+  /// In en, this message translates to:
+  /// **'{quality}, up to {size} an hour'**
+  String settingsQualityUse(String quality, String size);
+
+  /// What the Max quality does.
+  ///
+  /// In en, this message translates to:
+  /// **'The file as it is, not converted'**
+  String get settingsQualityAsIs;
 
   /// Settings row and picker title for the quality of downloaded tracks.
   ///
@@ -976,6 +1138,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'For lyrics that include a translation'**
   String get settingsPlaybackLyricsTranslationSubtitle;
+
+  /// Button over the synced lyrics, and the heading of its card: shows them earlier or later.
+  ///
+  /// In en, this message translates to:
+  /// **'Move the lyrics'**
+  String get lyricsShiftTitle;
+
+  /// Tooltip of the minus that shows the lyrics half a second earlier.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier'**
+  String get lyricsShiftEarlier;
+
+  /// Tooltip of the plus that shows the lyrics half a second later.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get lyricsShiftLater;
+
+  /// How much later the lyrics are shown, in seconds, with its sign: +0.5 s.
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds} s'**
+  String lyricsShiftBy(String seconds);
+
+  /// Under the figure of lyricsShiftTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'For this song, on this device'**
+  String get lyricsShiftNote;
 
   /// Lyrics translation option: never show the translation.
   ///
@@ -1571,17 +1763,53 @@ abstract class AppLocalizations {
   /// **'Random'**
   String get menuSortRandom;
 
-  /// Sort direction: smallest or earliest first.
+  /// Sort direction, for names.
   ///
   /// In en, this message translates to:
-  /// **'Ascending'**
-  String get menuOrderAscending;
+  /// **'From A to Z'**
+  String get menuOrderFromA;
 
-  /// Sort direction: largest or latest first.
+  /// Sort direction, for names.
   ///
   /// In en, this message translates to:
-  /// **'Descending'**
-  String get menuOrderDescending;
+  /// **'From Z to A'**
+  String get menuOrderFromZ;
+
+  /// Sort direction, for a year or the day something was added.
+  ///
+  /// In en, this message translates to:
+  /// **'Newest first'**
+  String get menuOrderNewest;
+
+  /// Sort direction, for a year or the day something was added.
+  ///
+  /// In en, this message translates to:
+  /// **'Oldest first'**
+  String get menuOrderOldest;
+
+  /// Sort direction, for how many times something was played.
+  ///
+  /// In en, this message translates to:
+  /// **'Most played first'**
+  String get menuOrderMostPlayed;
+
+  /// Sort direction, for how many times something was played.
+  ///
+  /// In en, this message translates to:
+  /// **'Least played first'**
+  String get menuOrderLeastPlayed;
+
+  /// Sort direction, for when something was last played.
+  ///
+  /// In en, this message translates to:
+  /// **'Latest play first'**
+  String get menuOrderLastPlayed;
+
+  /// Sort direction, for when something was last played.
+  ///
+  /// In en, this message translates to:
+  /// **'Longest ago first'**
+  String get menuOrderLongUnplayed;
 
   /// Tooltip of the per-track overflow button; name is the track title.
   ///
@@ -1738,6 +1966,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{“{name}”: 1 song will be removed from this device.} other{“{name}”: {count} songs will be removed from this device.}}'**
   String removeDownloadOf(int count, String name);
+
+  /// Remove-download confirmation for an album or a playlist whose songs all stay, since another download has them.
+  ///
+  /// In en, this message translates to:
+  /// **'“{name}” will leave your downloads.'**
+  String removeDownloadNoneGoes(String name);
+
+  /// Remove-download confirmation: how many of its songs stay on this device; under it, which other download has them.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 song stays here} other{{count} songs stay here}}'**
+  String removeDownloadKept(int count);
+
+  /// Remove-download confirmation: its songs are here because of other downloads, which lose them; under it, which.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{It goes from your other downloads too} other{They go from your other downloads too}}'**
+  String removeDownloadMissing(int count);
+
+  /// Remove-download confirmation: a downloaded album or playlist that has the same songs, and how many more do.
+  ///
+  /// In en, this message translates to:
+  /// **'{others, plural, =0{Also in “{name}”} =1{Also in “{name}” and in 1 more download} other{Also in “{name}” and in {others} more downloads}}'**
+  String removeDownloadAlsoIn(int others, String name);
 
   /// Remove-download confirmation, first sentence, for one song.
   ///
@@ -1901,54 +2153,6 @@ abstract class AppLocalizations {
   /// **'Composer'**
   String get commonComposer;
 
-  /// Title of the dialog explaining audio format conversions.
-  ///
-  /// In en, this message translates to:
-  /// **'Conversions'**
-  String get dialogConversionsTitle;
-
-  /// Opening line of the conversions help dialog.
-  ///
-  /// In en, this message translates to:
-  /// **'The sound may be converted to suit your device or your settings.'**
-  String get dialogConversionsIntro;
-
-  /// Heading for conversions that did what the user asked for.
-  ///
-  /// In en, this message translates to:
-  /// **'Applied'**
-  String get dialogConversionApplied;
-
-  /// Explanation under the Applied heading in the conversions dialog.
-  ///
-  /// In en, this message translates to:
-  /// **'The value chosen in the settings is in use.'**
-  String get dialogConversionAppliedDesc;
-
-  /// Heading for conversions the engine chose on its own.
-  ///
-  /// In en, this message translates to:
-  /// **'Converted automatically'**
-  String get dialogConversionAutoConverted;
-
-  /// Explanation under the Auto converted heading in the conversions dialog.
-  ///
-  /// In en, this message translates to:
-  /// **'The sound was adapted to what the device supports.'**
-  String get dialogConversionAutoConvertedDesc;
-
-  /// Heading for conversions the hardware refused.
-  ///
-  /// In en, this message translates to:
-  /// **'Not supported'**
-  String get dialogConversionNotSupported;
-
-  /// Explanation under the Not supported heading in the conversions dialog.
-  ///
-  /// In en, this message translates to:
-  /// **'The device doesn\'t support the value chosen in the settings.'**
-  String get dialogConversionNotSupportedDesc;
-
   /// Button in the conversions dialog that opens the advanced playback settings page.
   ///
   /// In en, this message translates to:
@@ -2039,6 +2243,30 @@ abstract class AppLocalizations {
   /// **'Waiting for the network…'**
   String get playerWaitingForNetwork;
 
+  /// Title of the message shown when the player stopped trying to reach the server and paused.
+  ///
+  /// In en, this message translates to:
+  /// **'The music has stopped'**
+  String get playerGaveUpTitle;
+
+  /// Under playerGaveUpTitle, over a button that tries again from the same point of the song.
+  ///
+  /// In en, this message translates to:
+  /// **'The server did not answer for five minutes. Check the network, then try again.'**
+  String get playerGaveUpMessage;
+
+  /// Title of the message shown when Play was pressed and the song did not open, so that nothing plays.
+  ///
+  /// In en, this message translates to:
+  /// **'The song couldn\'t be played'**
+  String get playerNotOpenedTitle;
+
+  /// Under playerNotOpenedTitle, over a button that tries again. The state it points to is settingsServersChooseAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'It didn\'t open. If it is in a folder on this device, check under Server, in the settings, whether the folder has to be chosen again.'**
+  String get playerNotOpenedMessage;
+
   /// Message, with an Undo button, after Play put other songs in the place of a queue the user had made up by hand.
   ///
   /// In en, this message translates to:
@@ -2090,7 +2318,7 @@ abstract class AppLocalizations {
   /// Button/tooltip that opens the explanation of the conversion badges.
   ///
   /// In en, this message translates to:
-  /// **'About conversions'**
+  /// **'Why the sound changes'**
   String get trackInfoAboutConversions;
 
   /// Info view when nothing is playing.
@@ -2116,6 +2344,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Playback'**
   String get trackInfoPlaybackGroup;
+
+  /// Title of the sheet that says how the sound of the playing song changes from its file to the speakers.
+  ///
+  /// In en, this message translates to:
+  /// **'From the file to the output'**
+  String get conversionTitle;
+
+  /// In the same sheet, over what the file is; beside it is the output.
+  ///
+  /// In en, this message translates to:
+  /// **'File'**
+  String get conversionFile;
+
+  /// In the same sheet: the value chosen in the settings, such as 192 kHz, that the device refuses.
+  ///
+  /// In en, this message translates to:
+  /// **'{value} is not supported'**
+  String conversionRefused(String value);
+
+  /// Under conversionRefused: what the device uses in its place.
+  ///
+  /// In en, this message translates to:
+  /// **'You chose it in the settings, but this device uses {value}.'**
+  String conversionRefusedWhy(String value);
+
+  /// In the same sheet: why the server converts the song.
+  ///
+  /// In en, this message translates to:
+  /// **'The file is over the quality you chose, so the server sends a lighter version.'**
+  String get conversionServerWhy;
+
+  /// In the same sheet: why the sound was adapted to the device.
+  ///
+  /// In en, this message translates to:
+  /// **'Flumael adapted the sound to what this output takes. There is nothing to do.'**
+  String get conversionOutputWhy;
+
+  /// In the same sheet: why the sound changes when a setting asks for it.
+  ///
+  /// In en, this message translates to:
+  /// **'You asked for it in the output settings.'**
+  String get conversionSetWhy;
 
   /// Group title in the track Info view: the file as the server or the disk has it.
   ///
@@ -2378,7 +2648,7 @@ abstract class AppLocalizations {
   /// Shown in place of the active server card after Disconnect.
   ///
   /// In en, this message translates to:
-  /// **'No server in use. Pick one below with “Use”, or add a new one.'**
+  /// **'No music in use. Choose one here.'**
   String get settingsServersNoneInUse;
 
   /// Server settings when no server is configured at all.
@@ -2429,16 +2699,88 @@ abstract class AppLocalizations {
   /// **'Check again'**
   String get settingsServersRecheck;
 
+  /// Title of the page where one of the music libraries is chosen.
+  ///
+  /// In en, this message translates to:
+  /// **'Listen from'**
+  String get listenFrom;
+
+  /// Title of the libraries that answer, while the one in use does not.
+  ///
+  /// In en, this message translates to:
+  /// **'Meanwhile, listen from'**
+  String get listenMeanwhile;
+
+  /// Title of the libraries whose server does not answer.
+  ///
+  /// In en, this message translates to:
+  /// **'Not answering'**
+  String get listenAway;
+
+  /// Under the name of the downloads: how many songs, and that they need no server.
+  ///
+  /// In en, this message translates to:
+  /// **'{songs}, always here'**
+  String listenDownloaded(String songs);
+
+  /// In the menu of a music library: opens the page of its server.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings of {name}'**
+  String listenSettingsOf(String name);
+
+  /// Title of the page when the server in use does not answer.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is not answering'**
+  String settingsServersAway(String name);
+
+  /// Under the title, when the server in use does not answer.
+  ///
+  /// In en, this message translates to:
+  /// **'It may be off, or have another address.'**
+  String get settingsServersAwayBody;
+
+  /// Under the title, when the folder in use is not found.
+  ///
+  /// In en, this message translates to:
+  /// **'Its folder isn\'t there now.'**
+  String get settingsServersAwayFolder;
+
+  /// Button: gives the server that does not answer another address.
+  ///
+  /// In en, this message translates to:
+  /// **'New address'**
+  String get settingsServersNewAddress;
+
+  /// When the folder was last read; the time is under it.
+  ///
+  /// In en, this message translates to:
+  /// **'Read today'**
+  String get settingsServersReadToday;
+
+  /// When the folder was last read; the time is under it.
+  ///
+  /// In en, this message translates to:
+  /// **'Read yesterday'**
+  String get settingsServersReadYesterday;
+
+  /// The time the folder was last read.
+  ///
+  /// In en, this message translates to:
+  /// **'At {time}'**
+  String settingsServersReadAt(String time);
+
   /// Server status: it answered the last check.
   ///
   /// In en, this message translates to:
-  /// **'Reachable'**
+  /// **'Answering'**
   String get settingsServersReachable;
 
   /// Server status: it did not answer the last check.
   ///
   /// In en, this message translates to:
-  /// **'Not reachable'**
+  /// **'Not answering'**
   String get settingsServersUnreachable;
 
   /// Server status while its reachability check is in flight.
@@ -2471,11 +2813,11 @@ abstract class AppLocalizations {
   /// **'Read on {date}'**
   String settingsServersIndexedOn(String date);
 
-  /// A Samba/local library whose last indexing time is not known.
+  /// A Samba/local library no reading of which has come to its end.
   ///
   /// In en, this message translates to:
-  /// **'Already read'**
-  String get settingsServersIndexedUnknown;
+  /// **'Not all read yet'**
+  String get settingsServersReadInPart;
 
   /// Indexing progress, first pass: files are being discovered.
   ///
@@ -2492,7 +2834,7 @@ abstract class AppLocalizations {
   /// How far the reading of a library is, under settingsServersUpdating. Both are formatted numbers.
   ///
   /// In en, this message translates to:
-  /// **'{read} of {total} songs read'**
+  /// **'{read} of {total} songs'**
   String settingsServersSongsRead(String read, String total);
 
   /// Indexing progress: audio files found so far.
@@ -2500,24 +2842,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 found} other{{count} found}}'**
   String settingsServersFilesFound(int count);
-
-  /// Label under a big figure (the number is shown separately, larger).
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =1{album} other{albums}}'**
-  String figureAlbums(int count);
-
-  /// Label under a big figure (the number is shown separately, larger).
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =1{artist} other{artists}}'**
-  String figureArtists(int count);
-
-  /// Label under a big figure (the number is shown separately, larger).
-  ///
-  /// In en, this message translates to:
-  /// **'{count, plural, =1{song} other{songs}}'**
-  String figureSongs(int count);
 
   /// Add-a-source tile for Plex.
   ///
@@ -2771,41 +3095,17 @@ abstract class AppLocalizations {
   /// **'On Wi-Fi or cable'**
   String get settingsPlaybackWifiTitle;
 
-  /// Description of the Wi-Fi quality ladder.
-  ///
-  /// In en, this message translates to:
-  /// **'Highest quality when streaming'**
-  String get settingsPlaybackWifiSubtitle;
-
   /// Streaming quality on mobile data.
   ///
   /// In en, this message translates to:
   /// **'On mobile data'**
   String get settingsPlaybackMobileTitle;
 
-  /// Description of the mobile-data quality ladder.
-  ///
-  /// In en, this message translates to:
-  /// **'A lower quality uses less data'**
-  String get settingsPlaybackMobileSubtitle;
-
-  /// Description of the download quality ladder.
-  ///
-  /// In en, this message translates to:
-  /// **'For the songs saved on this device'**
-  String get settingsPlaybackDownloadSubtitle;
-
   /// Audio quality: the file as it is on the server, not transcoded. The last step of the quality ladder; as short as the numbers beside it.
   ///
   /// In en, this message translates to:
   /// **'Max'**
   String get qualityMax;
-
-  /// Footnote under the quality group.
-  ///
-  /// In en, this message translates to:
-  /// **'“Max” keeps the file as it is on the server, without converting it'**
-  String get settingsPlaybackOriginalFootnote;
 
   /// Shown in place of the transcoding options when the server in use does not transcode.
   ///
@@ -3275,7 +3575,7 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 song} other{{count} songs}}'**
   String downloadsBatchUnnamed(int count);
 
-  /// Button on an empty Downloads page that opens the Library.
+  /// Button on an empty Downloads page, and on a Profile with no listens, that opens the Library.
   ///
   /// In en, this message translates to:
   /// **'Browse the Library'**
@@ -3322,6 +3622,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{The song wasn\'t put back} other{The songs weren\'t put back}}'**
   String playlistRestoreFailed(int count);
+
+  /// The order of a playlist: its own.
+  ///
+  /// In en, this message translates to:
+  /// **'Playlist order'**
+  String get songOrderOwn;
+
+  /// The order of the favourite songs: the last added first.
+  ///
+  /// In en, this message translates to:
+  /// **'Last added'**
+  String get songOrderLastAdded;
+
+  /// The order of a playlist: its songs from the last one added.
+  ///
+  /// In en, this message translates to:
+  /// **'Added last'**
+  String get songOrderAddedLast;
+
+  /// The order of a playlist: by the title of its songs.
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get songOrderTitle;
 
   /// Hint of the field that finds songs inside a long playlist.
   ///
@@ -3460,12 +3784,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Wrong code.'**
   String get roomRefusedCode;
-
-  /// Join refused: banned.
-  ///
-  /// In en, this message translates to:
-  /// **'The host has blocked this device.'**
-  String get roomRefusedBanned;
 
   /// Join refused: rate limit.
   ///
@@ -3701,12 +4019,6 @@ abstract class AppLocalizations {
   /// **'People'**
   String get roomPeopleTitle;
 
-  /// Empty members list.
-  ///
-  /// In en, this message translates to:
-  /// **'Nobody yet.'**
-  String get roomNobodyYet;
-
   /// This device's own row among the people of a room
   ///
   /// In en, this message translates to:
@@ -3748,12 +4060,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove from the room'**
   String get roomRemove;
-
-  /// Makes a person leave and keeps them out while the room is open
-  ///
-  /// In en, this message translates to:
-  /// **'Block for this room'**
-  String get roomRemoveAndBlock;
 
   /// Guest sync state.
   ///
@@ -3922,6 +4228,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t reconnect to {room}. Your queue is back as it was.'**
   String roomNoticeDropped(String room);
+
+  /// Notice title, for a guest who hears nothing while the room plays.
+  ///
+  /// In en, this message translates to:
+  /// **'No sound from the room'**
+  String get roomNoticeSilentTitle;
+
+  /// Notice for a guest: the song in the room cannot be opened from the host's device.
+  ///
+  /// In en, this message translates to:
+  /// **'This song can\'t be opened from {host}\'s device. Ask {host} to play another one.'**
+  String roomNoticeTrackRefused(String host);
+
+  /// Notice for a guest: the song's audio does not arrive from the host's device.
+  ///
+  /// In en, this message translates to:
+  /// **'This song is taking too long to arrive from {host}\'s device. Check that both devices have a good Wi-Fi signal.'**
+  String roomNoticeTrackLate(String host);
 
   /// Snackbar after playing something of your own.
   ///
@@ -4306,6 +4630,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Copy your link'**
   String get friendsCopyMyLink;
+
+  /// Button on a phone, under the QR code of this device's friend link: opens the system's share sheet with it.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get friendsShare;
+
+  /// Button on a phone, where nothing near it says what is shared: opens the system's share sheet with this device's friend link.
+  ///
+  /// In en, this message translates to:
+  /// **'Share your link'**
+  String get friendsShareMyLink;
+
+  /// What the picture is, to a screen reader.
+  ///
+  /// In en, this message translates to:
+  /// **'QR code of your link'**
+  String get friendsQr;
 
   /// A nearby person who is already a friend.
   ///
@@ -4769,6 +5111,84 @@ abstract class AppLocalizations {
   /// **'Flumael on GitHub'**
   String get discordRepoButton;
 
+  /// What a screen reader says of a wheel that no value was chosen on
+  ///
+  /// In en, this message translates to:
+  /// **'Not chosen'**
+  String get wheelNotChosen;
+
+  /// Title of the sheet shown before Discord is turned on the first time
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on Discord?'**
+  String get discordAboutTitle;
+
+  /// Under discordAboutTitle, over a picture of the profile
+  ///
+  /// In en, this message translates to:
+  /// **'Your profile will show what you are playing.'**
+  String get discordAboutBody;
+
+  /// A row of the sheet
+  ///
+  /// In en, this message translates to:
+  /// **'What Discord receives'**
+  String get discordAboutGets;
+
+  /// Under discordAboutGets
+  ///
+  /// In en, this message translates to:
+  /// **'The song, artist and album, the kind of library, and statistics about how its software is used.'**
+  String get discordAboutGetsBody;
+
+  /// A row of the sheet: the date is asked in the next step. It must not hint at the age that is needed.
+  ///
+  /// In en, this message translates to:
+  /// **'First, your date of birth'**
+  String get discordAboutBirth;
+
+  /// Button that turns Discord on, where no date is asked
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on'**
+  String get discordAboutTurnOn;
+
+  /// Asked before Discord is turned on. It must not hint at the age that is needed.
+  ///
+  /// In en, this message translates to:
+  /// **'When were you born?'**
+  String get discordBirthTitle;
+
+  /// Under discordBirthTitle. It must not hint at the age that is needed.
+  ///
+  /// In en, this message translates to:
+  /// **'It is checked on this device and not kept.'**
+  String get discordBirthBody;
+
+  /// First line of the wheel for the month of birth
+  ///
+  /// In en, this message translates to:
+  /// **'Month'**
+  String get discordBirthMonth;
+
+  /// First line of the wheel for the year of birth
+  ///
+  /// In en, this message translates to:
+  /// **'Year'**
+  String get discordBirthYear;
+
+  /// Shown to who is too young for Discord
+  ///
+  /// In en, this message translates to:
+  /// **'Discord cannot be turned on'**
+  String get discordTooYoungTitle;
+
+  /// Under discordTooYoungTitle
+  ///
+  /// In en, this message translates to:
+  /// **'In Flumael, Discord is only for people aged 16 or over. Everything else works.'**
+  String get discordTooYoungBody;
+
   /// Settings tab
   ///
   /// In en, this message translates to:
@@ -4804,12 +5224,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not asked yet'**
   String get notifyPermissionUnknown;
-
-  /// Button asking the system permission
-  ///
-  /// In en, this message translates to:
-  /// **'Allow'**
-  String get notifyPermissionAsk;
 
   /// Button sending a test notification
   ///
@@ -4862,20 +5276,8 @@ abstract class AppLocalizations {
   /// Before the system asks for its permission.
   ///
   /// In en, this message translates to:
-  /// **'Turn on notifications?'**
+  /// **'Flumael\'s notifications'**
   String get notifyAskTitle;
-
-  /// Why the notifications are worth allowing.
-  ///
-  /// In en, this message translates to:
-  /// **'Flumael tells you when someone wants to listen with you or asks to join your room, also while it is in the background.'**
-  String get notifyAskBody;
-
-  /// Why the notifications are worth allowing, asked at the first long download.
-  ///
-  /// In en, this message translates to:
-  /// **'Flumael shows how far your downloads are while you do something else, with a button to stop them. It also tells you when someone wants to listen with you.'**
-  String get notifyAskDownloads;
 
   /// Declines to allow the notifications.
   ///
@@ -4918,12 +5320,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{device}, this device'**
   String profileDeviceLine(String device);
-
-  /// Button: copies the friend link
-  ///
-  /// In en, this message translates to:
-  /// **'Copy your link'**
-  String get profileCopyLink;
 
   /// Button: picks a profile picture
   ///
@@ -4973,18 +5369,6 @@ abstract class AppLocalizations {
   /// **'{name} stops listening. To come back, they have to ask again.'**
   String roomRemoveConfirmBody(String name);
 
-  /// Confirmation title
-  ///
-  /// In en, this message translates to:
-  /// **'Block {name}?'**
-  String roomRemoveAndBlockConfirmTitle(String name);
-
-  /// Body of the remove-and-block confirmation.
-  ///
-  /// In en, this message translates to:
-  /// **'{name} stops listening and can\'t come back while the room is open.'**
-  String roomRemoveAndBlockConfirmBody(String name);
-
   /// Add sheet subtitle while the host's name is not known yet.
   ///
   /// In en, this message translates to:
@@ -5014,6 +5398,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove “{query}” from recent searches'**
   String searchRecentRemove(String query);
+
+  /// In the menu of an item opened from a search.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from recent searches'**
+  String get searchForgetFound;
+
+  /// What an item is, under its name.
+  ///
+  /// In en, this message translates to:
+  /// **'Playlist'**
+  String get kindPlaylist;
+
+  /// What an item is, under its name.
+  ///
+  /// In en, this message translates to:
+  /// **'Song'**
+  String get kindSong;
 
   /// What a screen reader hears for the suggestions panel under the empty search field.
   ///
@@ -5129,11 +5531,17 @@ abstract class AppLocalizations {
   /// **'Couldn\'t open this folder. Check that it still exists.'**
   String get settingsServersFolderFailed;
 
-  /// Heading over the servers that are not in use.
+  /// State of a folder on a Mac, an iPhone or an iPad that the system opens only once the user has chosen it again, in the place of Reachable. The button beside it is settingsAddChooseFolder.
   ///
   /// In en, this message translates to:
-  /// **'Other sources'**
-  String get settingsServersOtherSources;
+  /// **'Folder to choose again'**
+  String get settingsServersChooseAgain;
+
+  /// Why a folder did not open, under settingsStorageFolderFailed: another one than the saved one was chosen.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is in {path}. To use another folder, change it on its page.'**
+  String settingsServersOtherFolder(String name, String path);
 
   /// Heading of the first section of Appearance: theme, colours, motion.
   ///
@@ -5326,6 +5734,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'paused on this device'**
   String get roomHeldHere;
+
+  /// Tooltip of a round button: unfolds the QR code of an invite or of a friend link under it.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the QR code'**
+  String get inviteShowQr;
+
+  /// Button on a phone: opens the system's share sheet with the room's invite link.
+  ///
+  /// In en, this message translates to:
+  /// **'Share the invite'**
+  String get roomShareInvite;
+
+  /// Button beside roomShareInvite: copies the invite link.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get roomCopyLink;
+
+  /// What the picture is, to a screen reader.
+  ///
+  /// In en, this message translates to:
+  /// **'QR code of the invite'**
+  String get roomQr;
+
+  /// Under the QR code of a room's invite or of a friend link.
+  ///
+  /// In en, this message translates to:
+  /// **'Point the other phone\'s camera at it'**
+  String get roomQrHint;
 
   /// Button: copies a room's invite link
   ///
@@ -5747,6 +6185,24 @@ abstract class AppLocalizations {
   /// **'Highest: {when}, {duration}'**
   String profileMost(String when, String duration);
 
+  /// In the profile, over the songs listened to last, and the title of their page.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent listens'**
+  String get recentListensTitle;
+
+  /// Over the songs listened to today.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get recentListensToday;
+
+  /// Over the songs listened to yesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get recentListensYesterday;
+
   /// Section of the profile
   ///
   /// In en, this message translates to:
@@ -5972,7 +6428,7 @@ abstract class AppLocalizations {
   /// The privacy policy, in the app. Same content as PRIVACY.md.
   ///
   /// In en, this message translates to:
-  /// **'Flumael collects nothing and sends nothing to its author: no account, no statistics, no advertising.\n\nIt connects to the servers you add with the sign-in details you enter, which stay in this device\'s keychain. Signing in to Plex goes through plex.tv. While you add a network folder or a Jellyfin server, the app asks the local network which ones are there. The question says nothing about you. Your listening history, your Library, playlists and downloads stay on this device; your server is also told what you play. A backup you make of an iPhone, an iPad or a Mac holds the history, the playlists and the settings too.\n\nFriends and rooms connect devices directly to each other, and only when you turn them on. While Friends is on, or a room you host is open, your name can be seen on the local network. Friends see what you play and what you have played, unless you turn on a private session. Discord shows what you play only if you turn it on, through its app on this device or an account you link, whose sign-in stays in the keychain too. In a room it also learns how many people are listening, or their names if you choose so.\n\nRemoving a server deletes what the app kept for it. “Erase all data”, in the settings, deletes everything.'**
+  /// **'Flumael sends nothing to its author. It has no account of its own and no advertising. Some data goes to the services you choose, as told here.\n\nIt connects to the servers you add with the sign-in details you enter, which stay in this device\'s keychain. Plex and Jellyfin also receive the app\'s version, the name or model of this device and an identifier made for this installation. What goes to an address that starts with http:// is not encrypted, sign-in included. Signing in to Plex goes through plex.tv. While you add a network folder or a Jellyfin server, the app asks the local network which ones are there. The question says nothing about you. Your listening history, your recent searches, your Library, playlists and downloads stay on this device; your server is also told what you play. A backup you make of an iPhone, an iPad or a Mac holds the history, the playlists and the settings too.\n\nFriends and rooms connect devices directly to each other, and only when you turn them on. While Friends is on, or a room you host is open, your name, at first that of this device, can be seen on the local network. The audio and the pictures of a room travel on it without encryption. Friends see what you play and what you have played, unless you turn on a private session. Whom you block is kept on this device alone, and nobody is told. Discord shows what you play only if you turn it on, through its app on this device or an account you link, whose sign-in stays in the keychain too. In a room it also learns how many people are listening, or their names if you choose so. While it is on, its software may also send Discord statistics about how it is used. The author does not receive them. Discord is only for people aged 16 or over: the date of birth you may be asked for is checked on this device and not kept.\n\nWhere the law makes every app ask for it, the app reads the age range that your Apple or Google account shares. It only serves to keep Discord off for people under 16, and is neither kept nor sent to anyone.\n\nRemoving a server deletes what the app kept for it. “Erase all data”, in the settings, deletes everything.'**
   String get privacyBody;
 
   /// Snackbar after tracks were added to two or more playlists at once.
@@ -5998,6 +6454,180 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Removed from favourites'**
   String get menuFavoriteRemoved;
+
+  /// Snackbar: something was made a favourite while the server is out of reach; it is told later.
+  ///
+  /// In en, this message translates to:
+  /// **'Added to favourites. The server will know when it answers'**
+  String get menuFavoriteAddedLater;
+
+  /// Snackbar: something was taken out of the favourites while the server is out of reach; it is told later.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed from favourites. The server will know when it answers'**
+  String get menuFavoriteRemovedLater;
+
+  /// Mac menu bar, app menu: the standard item that opens the About panel.
+  ///
+  /// In en, this message translates to:
+  /// **'About {app}'**
+  String menuBarAbout(String app);
+
+  /// Mac menu bar, app menu: opens the settings, with the ellipsis of the Mac.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings…'**
+  String get menuBarSettings;
+
+  /// Mac menu bar, app menu: the system's Services submenu.
+  ///
+  /// In en, this message translates to:
+  /// **'Services'**
+  String get menuBarServices;
+
+  /// Mac menu bar, app menu: hides the app.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide {app}'**
+  String menuBarHide(String app);
+
+  /// Mac menu bar, app menu: hides the other apps, in the words of the Mac.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide Others'**
+  String get menuBarHideOthers;
+
+  /// Mac menu bar, app menu: shows every app again, in the words of the Mac.
+  ///
+  /// In en, this message translates to:
+  /// **'Show All'**
+  String get menuBarShowAll;
+
+  /// Mac menu bar, app menu: quits the app.
+  ///
+  /// In en, this message translates to:
+  /// **'Quit {app}'**
+  String menuBarQuit(String app);
+
+  /// Mac menu bar: the Edit menu, in the words of the Mac.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get menuBarEdit;
+
+  /// Mac menu bar, Edit menu: does again what was undone.
+  ///
+  /// In en, this message translates to:
+  /// **'Redo'**
+  String get menuBarRedo;
+
+  /// Mac menu bar, Playback menu.
+  ///
+  /// In en, this message translates to:
+  /// **'Forward 10 seconds'**
+  String get menuBarForward;
+
+  /// Mac menu bar, Playback menu.
+  ///
+  /// In en, this message translates to:
+  /// **'Back 10 seconds'**
+  String get menuBarBack;
+
+  /// Mac menu bar, Playback menu.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn the volume up'**
+  String get menuBarLouder;
+
+  /// Mac menu bar, Playback menu.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn the volume down'**
+  String get menuBarQuieter;
+
+  /// On the repeat button above the queue, when the whole queue repeats. As short as possible.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat all'**
+  String get playerRepeatAll;
+
+  /// On the repeat button above the queue, when one song repeats. As short as possible.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat song'**
+  String get playerRepeatOne;
+
+  /// Mac menu bar, Playback menu: the submenu of the ways the queue repeats.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat'**
+  String get menuBarRepeat;
+
+  /// Mac menu bar, under Repeat: the queue does not repeat.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get menuBarRepeatOff;
+
+  /// Mac menu bar, under Repeat: every song.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get menuBarRepeatAll;
+
+  /// Mac menu bar, under Repeat: the song that is playing.
+  ///
+  /// In en, this message translates to:
+  /// **'One'**
+  String get menuBarRepeatOne;
+
+  /// Mac menu bar: the View menu, in the words of the Mac.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get menuBarView;
+
+  /// Mac menu bar, View menu: opens the player over the window, or closes it.
+  ///
+  /// In en, this message translates to:
+  /// **'Full-window player'**
+  String get menuBarPlayer;
+
+  /// Mac menu bar, View menu: the window takes the whole screen, in the words of the Mac.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter Full Screen'**
+  String get menuBarFullScreen;
+
+  /// Mac menu bar: the Window menu, in the words of the Mac.
+  ///
+  /// In en, this message translates to:
+  /// **'Window'**
+  String get menuBarWindow;
+
+  /// Mac menu bar, Window menu: the window goes to the Dock, in the words of the Mac.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimise'**
+  String get menuBarMinimise;
+
+  /// Mac menu bar, Window menu, in the words of the Mac.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom'**
+  String get menuBarZoom;
+
+  /// Mac menu bar, Window menu, in the words of the Mac.
+  ///
+  /// In en, this message translates to:
+  /// **'Bring All to Front'**
+  String get menuBarFront;
+
+  /// Mac menu bar: the Help menu.
+  ///
+  /// In en, this message translates to:
+  /// **'Help'**
+  String get menuBarHelp;
 
   /// Title of the sheet that lists the keyboard shortcuts, and the row in About that opens it.
   ///
@@ -6052,6 +6682,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Refresh the page'**
   String get shortcutRefresh;
+
+  /// Shortcuts sheet: Ctrl or Command with 1 to 4 opens Home, Library, Downloads and Friends.
+  ///
+  /// In en, this message translates to:
+  /// **'The sections'**
+  String get shortcutSections;
+
+  /// Shortcuts sheet: Ctrl+A or Command+A picks every song of the list on screen
+  ///
+  /// In en, this message translates to:
+  /// **'Select all the songs in the list'**
+  String get shortcutSelectAll;
 
   /// Shortcuts sheet: opens the menu of the focused row or cover.
   ///
@@ -6202,6 +6844,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Letters'**
   String get libraryLetters;
+
+  /// Title of the message when picking every song of a list could not read the rest of it from the server
+  ///
+  /// In en, this message translates to:
+  /// **'Could not select the whole list'**
+  String get librarySelectAllFailed;
 
   /// Tooltip of the button that unpicks the songs chosen in a list.
   ///
@@ -6562,6 +7210,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Because you listen to {name}'**
   String collectionBecausePlayed(String name);
+
+  /// Under the songs of an album, over the covers of the same artist's other albums.
+  ///
+  /// In en, this message translates to:
+  /// **'More albums by {name}'**
+  String albumOthersOf(String name);
+
+  /// Section of an artist's page, under the albums.
+  ///
+  /// In en, this message translates to:
+  /// **'Singles and EPs'**
+  String get artistSingles;
+
+  /// Title of the page with all of them.
+  ///
+  /// In en, this message translates to:
+  /// **'Singles and EPs by {name}'**
+  String artistSinglesTitle(String name);
 
   /// Last shelf of an album's or an artist's page
   ///
@@ -6977,6 +7643,114 @@ abstract class AppLocalizations {
   /// **'Waiting for space on the device'**
   String get downloadsWaitSpace;
 
+  /// In the player's menu: opens the choices of when the music stops by itself.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop the music'**
+  String get sleepTitle;
+
+  /// A choice of when the music stops by itself.
+  ///
+  /// In en, this message translates to:
+  /// **'In {minutes} minutes'**
+  String sleepIn(int minutes);
+
+  /// A choice of when the music stops by itself.
+  ///
+  /// In en, this message translates to:
+  /// **'In an hour'**
+  String get sleepInHour;
+
+  /// A choice of when the music stops by itself.
+  ///
+  /// In en, this message translates to:
+  /// **'At the end of the song'**
+  String get sleepAtEnd;
+
+  /// Takes back the choice of when the music stops.
+  ///
+  /// In en, this message translates to:
+  /// **'Don\'t stop it'**
+  String get sleepOff;
+
+  /// Under the artist in the player, while the music is to stop by itself.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes, plural, =1{Stops in a minute} other{Stops in {minutes} minutes}}'**
+  String sleepStopsIn(int minutes);
+
+  /// Under the artist in the player, while the music is to stop by itself.
+  ///
+  /// In en, this message translates to:
+  /// **'Stops at the end of the song'**
+  String get sleepStopsAtEnd;
+
+  /// Under the artist in the player: when the music stops, and how fast it plays.
+  ///
+  /// In en, this message translates to:
+  /// **'{stops}, speed {speed}'**
+  String sleepAndSpeed(String stops, String speed);
+
+  /// In the player's menu: opens the choices of how fast it plays.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed'**
+  String get speedTitle;
+
+  /// Under the artist in the player, while the speed is not the usual one.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed {speed}'**
+  String speedNow(String speed);
+
+  /// Why the speed cannot be chosen in a listening room.
+  ///
+  /// In en, this message translates to:
+  /// **'In a room the speed is the usual one'**
+  String get speedInRoom;
+
+  /// In the player's menu: opens the ways of listening, on headphones, at night and so on.
+  ///
+  /// In en, this message translates to:
+  /// **'How you are listening'**
+  String get situationMenu;
+
+  /// Under the ways of listening: opens the page of the sound.
+  ///
+  /// In en, this message translates to:
+  /// **'All the settings'**
+  String get situationAll;
+
+  /// At the foot of the queue: a switch.
+  ///
+  /// In en, this message translates to:
+  /// **'Go on with similar music'**
+  String get similarMusic;
+
+  /// Under the switch that goes on with similar music.
+  ///
+  /// In en, this message translates to:
+  /// **'When the queue ends'**
+  String get similarMusicWhen;
+
+  /// Why going on with similar music has no effect now.
+  ///
+  /// In en, this message translates to:
+  /// **'The queue repeats'**
+  String get similarMusicRepeat;
+
+  /// Why going on with similar music has no effect now.
+  ///
+  /// In en, this message translates to:
+  /// **'The song repeats'**
+  String get similarMusicRepeatOne;
+
+  /// In the queue, over the songs the app added after the last one.
+  ///
+  /// In en, this message translates to:
+  /// **'Similar music'**
+  String get similarMusicTitle;
+
   /// Title of the page of the equaliser and the effects
   ///
   /// In en, this message translates to:
@@ -7313,6 +8087,24 @@ abstract class AppLocalizations {
   /// **'No'**
   String get settingsStorageHeardNone;
 
+  /// Under the size of the songs the user downloaded, beside the colour they have in the storage bar.
+  ///
+  /// In en, this message translates to:
+  /// **'downloaded'**
+  String get settingsStorageFigureDownloaded;
+
+  /// Under the size of the last songs played, saved by themselves, beside their colour in the storage bar.
+  ///
+  /// In en, this message translates to:
+  /// **'played'**
+  String get settingsStorageFigureHeard;
+
+  /// Under the size of the covers, beside their colour in the storage bar.
+  ///
+  /// In en, this message translates to:
+  /// **'covers'**
+  String get settingsStorageFigureCovers;
+
   /// Settings, Storage.
   ///
   /// In en, this message translates to:
@@ -7575,6 +8367,414 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Code accepted'**
   String get settingsAddCodeTaken;
+
+  /// On a car's screen, in the place of a list
+  ///
+  /// In en, this message translates to:
+  /// **'You are offline. Only what you downloaded plays.'**
+  String get carOffline;
+
+  /// On a car's screen, in the place of a list
+  ///
+  /// In en, this message translates to:
+  /// **'The server can\'t be reached right now.'**
+  String get carServerAway;
+
+  /// On a car's screen, when no source was added yet
+  ///
+  /// In en, this message translates to:
+  /// **'No music has been added yet.'**
+  String get carNoServer;
+
+  /// On a car's screen, as a guest in a listening room
+  ///
+  /// In en, this message translates to:
+  /// **'You are listening in a room, so no other music can be played.'**
+  String get carInRoom;
+
+  /// On a car's screen, when the server refuses the session
+  ///
+  /// In en, this message translates to:
+  /// **'The session has expired, so the server can\'t be used.'**
+  String get carSignIn;
+
+  /// On a car's screen, after a press that started nothing
+  ///
+  /// In en, this message translates to:
+  /// **'This can\'t be played right now.'**
+  String get carNotPlayed;
+
+  /// Menu and button: refuses a person from now on.
+  ///
+  /// In en, this message translates to:
+  /// **'Block'**
+  String get blockPerson;
+
+  /// Button: lets a blocked person ask again.
+  ///
+  /// In en, this message translates to:
+  /// **'Unblock'**
+  String get blockUndo;
+
+  /// Confirmation title.
+  ///
+  /// In en, this message translates to:
+  /// **'Block {name}?'**
+  String blockConfirmTitle(String name);
+
+  /// What blocking a friend does at once.
+  ///
+  /// In en, this message translates to:
+  /// **'You will no longer be friends, and the history they shared with you is deleted.'**
+  String get blockEndsFriendship;
+
+  /// What blocking does to somebody in this device's room.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} leaves the room.'**
+  String blockEndsRoom(String name);
+
+  /// What blocking does to a friend in this device's room.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} leaves the room. You will no longer be friends, and the history they shared with you is deleted.'**
+  String blockEndsBoth(String name);
+
+  /// What blocking the host of the room one is in does.
+  ///
+  /// In en, this message translates to:
+  /// **'You will leave their room.'**
+  String get blockLeavesRoom;
+
+  /// What a block does from now on.
+  ///
+  /// In en, this message translates to:
+  /// **'Their device can\'t send you requests or join your rooms. Flumael doesn\'t tell {name}, but they may notice.'**
+  String blockConfirmBody(String name);
+
+  /// Row and page title: who is blocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked people'**
+  String get blockedPeople;
+
+  /// Under the blocked people.
+  ///
+  /// In en, this message translates to:
+  /// **'A block covers one device. From another, or after erasing Flumael\'s data, the same person can come back. Unblocking someone doesn\'t make you friends again.'**
+  String get blockedPeopleHelp;
+
+  /// Title of the page of blocked people while it is empty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody is blocked'**
+  String get blockedNobody;
+
+  /// Under the name of who was just unblocked.
+  ///
+  /// In en, this message translates to:
+  /// **'No longer blocked'**
+  String get blockedNoLonger;
+
+  /// Under the name of a blocked person in somebody else's room, and when asking them to be friends.
+  ///
+  /// In en, this message translates to:
+  /// **'You blocked this person'**
+  String get blockedByYou;
+
+  /// Title of the rules of Friends and rooms.
+  ///
+  /// In en, this message translates to:
+  /// **'Sharing rules'**
+  String get rulesTitle;
+
+  /// Under the title of the rules.
+  ///
+  /// In en, this message translates to:
+  /// **'They apply to Friends and to rooms.'**
+  String get rulesWhere;
+
+  /// Rule, title.
+  ///
+  /// In en, this message translates to:
+  /// **'Names and pictures'**
+  String get rulesContent;
+
+  /// Rule about names and pictures.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing sexual, violent, hateful or illegal.'**
+  String get rulesContentBody;
+
+  /// Rule, title: no impersonation.
+  ///
+  /// In en, this message translates to:
+  /// **'Your identity'**
+  String get rulesOthers;
+
+  /// Rule about impersonation.
+  ///
+  /// In en, this message translates to:
+  /// **'Don\'t use someone else\'s name or picture.'**
+  String get rulesOthersBody;
+
+  /// Rule, title.
+  ///
+  /// In en, this message translates to:
+  /// **'Respect'**
+  String get rulesHarassment;
+
+  /// Rule about harassment.
+  ///
+  /// In en, this message translates to:
+  /// **'Don\'t harass or threaten anyone.'**
+  String get rulesHarassmentBody;
+
+  /// What one can do, title.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocking someone'**
+  String get rulesBlock;
+
+  /// Who can be blocked.
+  ///
+  /// In en, this message translates to:
+  /// **'You can block friends, anyone who sends you a request and anyone in your room.'**
+  String get rulesBlockBody;
+
+  /// Button: accepts the rules.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept and continue'**
+  String get rulesAccept;
+
+  /// On a car's screen, after a spoken request that nothing in the library answers to
+  ///
+  /// In en, this message translates to:
+  /// **'That isn\'t in your music.'**
+  String get carNotFound;
+
+  /// Title before the system asks for the local network
+  ///
+  /// In en, this message translates to:
+  /// **'Your server is on your home network'**
+  String get permissionNetworkTitle;
+
+  /// Under permissionNetworkTitle
+  ///
+  /// In en, this message translates to:
+  /// **'To reach {server}, Flumael uses the local network. {device, select, mac{Your Mac} ipad{Your iPad} other{Your iPhone}} will ask you if that is all right.'**
+  String permissionNetworkLine(String server, String device);
+
+  /// Title before the system asks for the local network, to look for servers
+  ///
+  /// In en, this message translates to:
+  /// **'Flumael looks on your home network'**
+  String get permissionNetworkSearchTitle;
+
+  /// Under permissionNetworkSearchTitle
+  ///
+  /// In en, this message translates to:
+  /// **'To find your servers, Flumael uses the local network. {device, select, mac{Your Mac} ipad{Your iPad} other{Your iPhone}} will ask you if that is all right.'**
+  String permissionNetworkSearchLine(String device);
+
+  /// Title while the server is being reached, once the local network may be used
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting to {server}'**
+  String permissionNetworkOpen(String server);
+
+  /// Title after the user refused the local network
+  ///
+  /// In en, this message translates to:
+  /// **'Flumael can\'t use the local network'**
+  String get permissionNetworkRefusedTitle;
+
+  /// Under permissionNetworkRefusedTitle; the name in quotes is the system's own switch
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on “Local Network” in Settings, then come back here: Flumael connects to {server} by itself.'**
+  String permissionNetworkRefusedLine(String server);
+
+  /// Error when a server on the local network is asked for and the permission was refused
+  ///
+  /// In en, this message translates to:
+  /// **'Flumael can\'t use the local network. Turn it on for Flumael in your device\'s settings.'**
+  String get permissionNetworkError;
+
+  /// Title where something needs the local network and the permission was refused
+  ///
+  /// In en, this message translates to:
+  /// **'Local network not allowed'**
+  String get permissionNetworkOff;
+
+  /// Under permissionNetworkOff, in the place of a page's music
+  ///
+  /// In en, this message translates to:
+  /// **'{server} is on your home network, and Flumael can\'t use it.'**
+  String permissionNetworkOffServer(String server);
+
+  /// Under permissionNetworkOff, in the place of the people and rooms nearby
+  ///
+  /// In en, this message translates to:
+  /// **'Without it, Flumael can\'t find who is near you'**
+  String get permissionNetworkOffPeople;
+
+  /// Under permissionNetworkOff, in the place of the servers found
+  ///
+  /// In en, this message translates to:
+  /// **'Without it, Flumael can\'t find your servers'**
+  String get permissionNetworkOffServers;
+
+  /// Button: reach the Plex server from outside, without the local network
+  ///
+  /// In en, this message translates to:
+  /// **'Try over the internet'**
+  String get permissionFromInternet;
+
+  /// Button: type another address for the server
+  ///
+  /// In en, this message translates to:
+  /// **'Change the address'**
+  String get permissionOtherAddress;
+
+  /// Button: opens the system's settings
+  ///
+  /// In en, this message translates to:
+  /// **'Open Settings'**
+  String get permissionOpenSettings;
+
+  /// Button: has Android ask for the permission once more
+  ///
+  /// In en, this message translates to:
+  /// **'Ask again'**
+  String get permissionAskAgain;
+
+  /// Title before Android asks for the audio files
+  ///
+  /// In en, this message translates to:
+  /// **'The music on this device'**
+  String get permissionMusicTitle;
+
+  /// Under permissionMusicTitle
+  ///
+  /// In en, this message translates to:
+  /// **'Android will ask you for access to music and audio. Flumael reads only those: no photos, no documents.'**
+  String get permissionMusicLine;
+
+  /// Title after the audio files were refused
+  ///
+  /// In en, this message translates to:
+  /// **'Flumael can\'t read your music'**
+  String get permissionMusicRefusedTitle;
+
+  /// Under permissionMusicRefusedTitle, when Android can ask once more
+  ///
+  /// In en, this message translates to:
+  /// **'Without this permission, the folder looks empty.'**
+  String get permissionMusicRefusedLine;
+
+  /// Under permissionMusicRefusedTitle, when only Android's settings can change it
+  ///
+  /// In en, this message translates to:
+  /// **'In Settings open Permissions, then “Music and audio”, and choose “Allow”. When you come back, Flumael goes on by itself.'**
+  String get permissionMusicBlockedLine;
+
+  /// Button: another source in the place of this device's music
+  ///
+  /// In en, this message translates to:
+  /// **'Use a server'**
+  String get permissionUseServer;
+
+  /// Settings page: what the system lets the app do
+  ///
+  /// In en, this message translates to:
+  /// **'Permissions'**
+  String get permissionsTitle;
+
+  /// Section title of the Permissions page
+  ///
+  /// In en, this message translates to:
+  /// **'{device, select, mac{On this Mac} ipad{On this iPad} other{On this phone}}'**
+  String permissionsWhere(String device);
+
+  /// How the Permissions page stands, in the list of settings
+  ///
+  /// In en, this message translates to:
+  /// **'{missing, plural, =0{All given} =1{One to give} other{{missing} to give}}'**
+  String permissionsNow(int missing);
+
+  /// Row of the Permissions page
+  ///
+  /// In en, this message translates to:
+  /// **'Local network'**
+  String get permissionsNetwork;
+
+  /// Under permissionsNetwork
+  ///
+  /// In en, this message translates to:
+  /// **'For your servers, and friends and rooms near you'**
+  String get permissionsNetworkDesc;
+
+  /// Row of the Permissions page, Android
+  ///
+  /// In en, this message translates to:
+  /// **'Music and audio'**
+  String get permissionsMusic;
+
+  /// Under permissionsMusic
+  ///
+  /// In en, this message translates to:
+  /// **'To read this device\'s folders'**
+  String get permissionsMusicDesc;
+
+  /// Under the notifications' row of the Permissions page
+  ///
+  /// In en, this message translates to:
+  /// **'For who asks to listen with you'**
+  String get permissionsNotificationsDesc;
+
+  /// Spoken for the tick of a given permission
+  ///
+  /// In en, this message translates to:
+  /// **'Given'**
+  String get permissionGiven;
+
+  /// Button: has the system ask for the permission
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on'**
+  String get permissionGive;
+
+  /// Under notifyAskTitle, before the system asks
+  ///
+  /// In en, this message translates to:
+  /// **'{device, select, mac{Your Mac} ipad{Your iPad} android{Android} other{Your iPhone}} will ask you if Flumael may send you notifications.'**
+  String notifyAskLine(String device);
+
+  /// What the friends' notifications are for
+  ///
+  /// In en, this message translates to:
+  /// **'When someone wants to listen with you'**
+  String get notifyAskFriends;
+
+  /// What the room's notifications are for
+  ///
+  /// In en, this message translates to:
+  /// **'When someone asks to come in'**
+  String get notifyAskRoom;
+
+  /// Row: notifications of the downloads
+  ///
+  /// In en, this message translates to:
+  /// **'Downloads'**
+  String get notifyAskDownloadsRow;
+
+  /// Under notifyAskDownloadsRow
+  ///
+  /// In en, this message translates to:
+  /// **'How far they are, with a button to stop them'**
+  String get notifyAskDownloadsLine;
 }
 
 class _AppLocalizationsDelegate

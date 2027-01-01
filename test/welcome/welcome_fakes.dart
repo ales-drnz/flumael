@@ -19,9 +19,11 @@ import 'package:flumael/infrastructure/servers/shared/database/local_music_datab
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/navigation/settings_pages.dart';
 import 'package:flumael/shared/providers/language_controller.dart';
+import 'package:flumael/shared/providers/permissions.dart';
 import 'package:flumael/shared/providers/shared_preferences_provider.dart';
 import 'package:flumael/shared/providers/taste_answers_provider.dart';
 import 'package:flumael/shared/providers/theme_controller.dart';
+import 'package:flumael/shared/services/network_service.dart';
 import 'package:flumael/shared/widgets/collection/collection_file.dart';
 import 'package:flumael/theme/app_theme.dart';
 import 'package:flumael/views/welcome/welcome_page.dart';
@@ -32,6 +34,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/fake_permissions.dart';
 import '../helpers/memory_database.dart';
 import '../settings/server_fakes.dart';
 
@@ -199,12 +202,21 @@ class SetupLibrary extends NullMusicService {
 }
 
 class SetupPlexServer implements PlexLinkServer {
-  SetupPlexServer(this.name, {this.owned = true});
+  SetupPlexServer(
+    this.name, {
+    this.owned = true,
+    this.localAddresses = const [],
+    this.isElsewhere = false,
+  });
 
   @override
   final String name;
   @override
   final bool owned;
+  @override
+  final List<String> localAddresses;
+  @override
+  final bool isElsewhere;
   @override
   String get id => name;
 
@@ -220,6 +232,9 @@ class SetupLink implements PlexLink {
   final codes = ['K7RM', 'P2XD', 'W9HN'];
   int given = 0;
   bool closed = false;
+
+  /// Each time the server was reached, and whether from elsewhere.
+  final reached = <bool>[];
   Object? refuse;
   Completer<void> typed = Completer();
   final _closed = Completer<void>();
@@ -242,8 +257,12 @@ class SetupLink implements PlexLink {
   }
 
   @override
-  Future<({String url, String token})> reach(PlexLinkServer server) async {
+  Future<({String url, String token})> reach(
+    PlexLinkServer server, {
+    bool elsewhere = false,
+  }) async {
     if (refuse case final error?) throw error;
+    reached.add(elsewhere);
     return (url: 'https://${server.name}.lan', token: 'token');
   }
 
@@ -430,6 +449,7 @@ Future<Setup> pumpWelcome(
   FakeCollectionFiles? files,
   TasteAnswers before = TasteAnswers.none,
   bool again = false,
+  FakePermissions? permissions,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -448,6 +468,10 @@ Future<Setup> pumpWelcome(
     retry: (_, _) => null,
     overrides: [
       sharedPreferencesProvider.overrideWithValue(saved),
+      permissionBackendProvider.overrideWithValue(
+        permissions ?? FakePermissions(),
+      ),
+      deviceNetworkProvider.overrideWithValue(const WifiOnly()),
       localMusicDatabaseProvider.overrideWithValue(memoryDatabase()),
       collectionFilesProvider.overrideWithValue(files ?? FakeCollectionFiles()),
       musicServiceControllerProvider.overrideWith(() => added),

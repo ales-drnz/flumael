@@ -6,14 +6,17 @@ import 'dart:async';
 
 import 'package:flumael/infrastructure/models/listening_stats.dart';
 import 'package:flumael/infrastructure/models/media_entity.dart';
+import 'package:flumael/infrastructure/models/play_event.dart';
 import 'package:flumael/infrastructure/music_service_controller/providers/music_service_provider.dart';
 import 'package:flumael/infrastructure/room/room_protocol.dart';
 import 'package:flumael/infrastructure/servers/shared/database/local_music_database.dart';
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/navigation/router.dart';
+import 'package:flumael/player/audio/providers/player_controller_provider.dart';
 import 'package:flumael/player/friends/friends_controller.dart';
 import 'package:flumael/player/room/room_settings.dart';
 import 'package:flumael/shared/providers/shared_preferences_provider.dart';
+import 'package:flumael/shared/widgets/flumael/section_header.dart';
 import 'package:flumael/shared/widgets/library/track_row.dart';
 import 'package:flumael/shared/widgets/rows/slice_grid.dart';
 import 'package:flumael/shared/widgets/states/page_message.dart';
@@ -22,18 +25,21 @@ import 'package:flumael/views/profile/listened_covers.dart';
 import 'package:flumael/views/profile/listening_chart.dart';
 import 'package:flumael/views/profile/profile_providers.dart';
 import 'package:flumael/views/profile/profile_screen.dart';
+import 'package:flumael/views/profile/recent_listens.dart';
 import 'package:flumael/views/settings/pages/sharing/sharing_page.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../friends/friend_fakes.dart';
 import '../helpers/memory_database.dart';
 import '../helpers/real_fonts.dart';
+import '../helpers/recording_player.dart';
 
 /// Tuesday 22 December 2026.
 final _now = DateTime(2026, 12, 22, 15);
@@ -83,10 +89,15 @@ const _items = {
   ),
 };
 
+/// What the player was asked to play.
+final plays = <(List<String>, int?)>[];
+
 Future<GoRouter> _pump(
   WidgetTester tester, {
   FutureOr<ListeningStats> Function(ListeningPeriod period)? stats,
   bool offline = false,
+  List<PlayEvent> listens = const [],
+  Locale? locale,
   double width = 900,
   double scale = 1,
 }) async {
@@ -118,6 +129,10 @@ Future<GoRouter> _pump(
         listeningStatsProvider.overrideWith(
           (_, period) async => (stats ?? _stats)(period),
         ),
+        recentListensProvider.overrideWith(
+          (_, limit) => Stream.value(listens.take(limit).toList()),
+        ),
+        playerControllerProvider.overrideWith(() => RecordingPlayer(plays)),
         ownItemProvider.overrideWith(
           (_, id) async => offline ? throw StateError('no answer') : _items[id],
         ),
@@ -135,6 +150,7 @@ Future<GoRouter> _pump(
       ],
       child: MaterialApp.router(
         theme: AppTheme.light,
+        locale: locale,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         routerConfig: router,
@@ -171,6 +187,111 @@ void main() {
     final row = tester.widget<TrackRow>(find.byType(TrackRow));
     expect((row.track.id, row.rank, row.track.playCount), ('t1', 1, 9));
     semantics.dispose();
+  });
+
+  group('the last listens', () {
+    final now = DateTime.now();
+    final noon = DateTime(now.year, now.month, now.day, 12);
+    PlayEvent listen(String id, DateTime at) => PlayEvent(
+      trackId: id,
+      title: 'Song $id',
+      artistName: 'Neon',
+      startedAt: at,
+      durationMs: 200000,
+    );
+
+    testWidgets('five of them with how long ago, played again by a press, and '
+        'one the server has no more is greyed', (tester) async {
+      plays.clear();
+      await _pump(
+        tester,
+        listens: [
+          listen('t1', now.subtract(const Duration(minutes: 12, seconds: 5))),
+          for (var i = 0; i < 6; i++)
+            listen('gone$i', now.subtract(Duration(hours: 2 + i))),
+        ],
+      );
+      final rows = tester
+          .widgetList<ListenRow>(find.byType(ListenRow))
+          .toList();
+      expect(rows, hasLength(5));
+      expect(find.text('12 min ago'), findsOneWidget);
+      // The server's own name of it, once it says it.
+      final first = find.byType(ListenRow).first;
+      await tester.ensureVisible(first);
+      await tester.tap(first);
+      await tester.pump();
+      expect(plays.single.$1, ['t1']);
+      final gone = tester.widget<TrackRow>(
+        find.descendant(
+          of: find.byType(ListenRow).at(1),
+          matching: find.byType(TrackRow),
+        ),
+      );
+      expect(gone.onTap, isNull);
+    });
+
+    testWidgets('with the server away they are there, from the log', (
+      tester,
+    ) async {
+      await _pump(tester, offline: true, listens: [listen('t1', now)]);
+      expect(find.text('Song t1'), findsOneWidget);
+      expect(
+        tester
+            .widget<TrackRow>(
+              find.descendant(
+                of: find.byType(ListenRow),
+                matching: find.byType(TrackRow),
+              ),
+            )
+            .onTap,
+        isNotNull,
+      );
+    });
+
+    testWidgets('nothing where nothing was heard', (tester) async {
+      await _pump(tester);
+      expect(find.text('Recent listens'), findsNothing);
+    });
+
+    testWidgets('their page goes by day', (tester) async {
+      await _pump(
+        tester,
+        locale: const Locale('it'),
+        width: 390,
+        scale: 1.5,
+        listens: [
+          listen('t1', noon),
+          for (var i = 0; i < 5; i++)
+            listen('t1', DateTime(now.year, now.month, now.day - 1, 9 - i)),
+        ],
+      );
+      expect(tester.takeException(), isNull);
+      final all = find.descendant(
+        of: find.ancestor(
+          of: find.text('Ultimi ascolti'),
+          matching: find.byType(SectionHeader),
+        ),
+        matching: find.text('Tutti'),
+      );
+      await tester.ensureVisible(all);
+      await tester.tap(all);
+      await tester.pumpAndSettle();
+      expect(find.text('Oggi'), findsOneWidget);
+      expect(find.text('Ieri'), findsOneWidget);
+      expect(find.textContaining('12:00'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    test('a day has its name', () async {
+      final it = await AppLocalizations.delegate.load(const Locale('it'));
+      await initializeDateFormatting('it');
+      String name(DateTime d) => RecentListensPage.dayName(it, d, _now);
+      expect(name(DateTime(2026, 12, 22, 1)), 'Oggi');
+      expect(name(DateTime(2026, 12, 21, 23)), 'Ieri');
+      expect(name(DateTime(2026, 12, 20)), 'Domenica 20 dicembre');
+      expect(name(DateTime(2025, 12, 20)), contains('2025'));
+    });
   });
 
   testWidgets('the figures are whole on a narrow phone with large text', (
@@ -246,6 +367,7 @@ void main() {
   testWidgets('no listening yet is one message', (tester) async {
     await _pump(tester, stats: (p) => ListeningStats(period: p));
     expect(find.byType(PageMessage), findsOneWidget);
+    expect(find.text('Browse the Library'), findsOneWidget);
     expect(find.byType(ListeningChart), findsNothing);
     expect(find.text('30 days'), findsNothing);
   });

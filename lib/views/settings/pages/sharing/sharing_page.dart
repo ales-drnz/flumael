@@ -2,21 +2,25 @@ import 'dart:async';
 
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/player/friends/friends_controller.dart';
+import 'package:flumael/player/friends/my_friend_link.dart';
 import 'package:flumael/player/room/room_host.dart';
 import 'package:flumael/player/room/room_settings.dart';
 import 'package:flumael/shared/providers/discord_presence.dart';
 import 'package:flumael/shared/services/discord/discord_account.dart';
 import 'package:flumael/shared/services/discord/discord_sdk_client.dart';
-import 'package:flumael/shared/widgets/flumael/copy_button.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
 import 'package:flumael/shared/widgets/icons/icon_mark.dart';
 import 'package:flumael/shared/widgets/library/section_frame.dart';
 import 'package:flumael/shared/widgets/people/fingerprint.dart';
+import 'package:flumael/shared/widgets/people/invite.dart';
 import 'package:flumael/shared/widgets/people/room_widgets.dart';
 import 'package:flumael/shared/widgets/rows/setting_row.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
 import 'package:flumael/views/settings/pages/notifications/notifications_settings.dart';
+import 'package:flumael/views/settings/pages/permissions/permissions_page.dart';
+import 'package:flumael/views/settings/pages/sharing/blocked_people_page.dart';
 import 'package:flumael/views/settings/pages/sharing/sharing_cards.dart';
+import 'package:flumael/views/settings/pages/sharing/sharing_rules_sheet.dart';
 import 'package:flumael/views/settings/widgets/settings_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -38,6 +42,9 @@ class SharingPage extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final s = ref.watch(friendsControllerProvider.select((s) => s.settings));
     final c = ref.read(friendsControllerProvider.notifier);
+    final anyBlocked = ref.watch(
+      friendsControllerProvider.select((s) => s.data.blocked.isNotEmpty),
+    );
     final discord = withDiscord ?? DiscordSdkClient.available;
     final onDiscord =
         discord &&
@@ -87,10 +94,27 @@ class SharingPage extends ConsumerWidget {
                 // One that is linked can be unlinked with Discord off too.
                 if (onDiscord || linked)
                   const RowGroup(children: [DiscordAccountRow()]),
+                RowGroup(
+                  children: [
+                    SettingRow(
+                      key: const ValueKey('sharing_rules'),
+                      leading: const IconMark(AppIcons.policy),
+                      title: l10n.rulesTitle,
+                      onTap: () => unawaited(showSharingRules(context)),
+                    ),
+                    if (anyBlocked)
+                      const BlockedPeopleRow(key: ValueKey('sharing_blocked')),
+                  ],
+                ),
               ],
             ),
           ],
-          end: [...NotificationsSettings.parts(context, ref)],
+          end: [
+            if (!SettingsRoot.isListed(context)) ...[
+              ...NotificationsSettings.parts(context, ref),
+              ...PermissionsSettings.parts(context, ref, notifications: false),
+            ],
+          ],
         ),
       ],
     );
@@ -117,7 +141,7 @@ class _Who extends ConsumerWidget {
       ),
     );
     final (name, color) = ref.watch(
-      roomSettingsControllerProvider.select((s) => (s.shownName, s.color)),
+      roomSettingsControllerProvider.select((s) => (s.displayName, s.color)),
     );
     final who = Row(
       children: [
@@ -147,42 +171,61 @@ class _Who extends ConsumerWidget {
             size: 22,
             gap: FlumaelTokens.glyphGap,
           );
-    final copy = CopyButton(
-      key: const ValueKey('sharing_copy_link'),
-      label: l10n.profileCopyLink,
-      icon: AppIcons.link,
-      text: enabled
+    final link = enabled ? ref.watch(myFriendLinkProvider) : null;
+    final invite = Invite(
+      link: link?.value,
+      // Read when it is sent: the addresses change with the network.
+      read: enabled
           ? () => ref.read(friendsControllerProvider.notifier).myLink()
           : null,
+      qrLabel: l10n.friendsQr,
+      hint: link != null && link.hasValue && link.value == null
+          ? l10n.friendsAddNoLink
+          : l10n.roomQrHint,
+      shareLabel: l10n.friendsShareMyLink,
+      copyLabel: l10n.friendsCopyMyLink,
+    );
+    Widget send(Widget qr) => Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: FlumaelTokens.inlineGap,
+      children: [
+        Flexible(
+          child: InviteButton(invite, key: const ValueKey('sharing_send_link')),
+        ),
+        qr,
+      ],
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LayoutBuilder(
-          builder: (context, box) =>
-              box.maxWidth >= MediaQuery.textScalerOf(context).scale(640)
-              ? Row(
-                  spacing: FlumaelTokens.itemGap,
-                  children: [
-                    Expanded(child: who),
-                    ?symbols,
-                    copy,
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: FlumaelTokens.titleGap,
-                  children: [
-                    who,
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: FlumaelTokens.itemGap,
-                      runSpacing: FlumaelTokens.titleGap,
-                      children: [?symbols, copy],
-                    ),
-                  ],
-                ),
+        InviteFold(
+          invite: invite,
+          builder: (context, qr) => LayoutBuilder(
+            builder: (context, box) =>
+                box.maxWidth >= MediaQuery.textScalerOf(context).scale(640)
+                ? Row(
+                    spacing: FlumaelTokens.itemGap,
+                    children: [
+                      Expanded(child: who),
+                      ?symbols,
+                      send(qr),
+                    ],
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: FlumaelTokens.titleGap,
+                    children: [
+                      who,
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: FlumaelTokens.itemGap,
+                        runSpacing: FlumaelTokens.titleGap,
+                        children: [?symbols, send(qr)],
+                      ),
+                    ],
+                  ),
+          ),
         ),
         if (identity != null && !identity.persistent) ...[
           const SizedBox(height: FlumaelTokens.inlineGap),

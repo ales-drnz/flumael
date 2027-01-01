@@ -1,13 +1,33 @@
 import 'package:flumael/infrastructure/domain/music_server.dart';
 import 'package:flumael/infrastructure/music_service_controller/music_service_controller.dart';
 import 'package:flumael/l10n/app_localizations.dart';
-import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
+import 'package:flumael/shared/utils/breakpoints.dart';
+import 'package:flumael/shared/widgets/flumael/page_parts.dart';
+import 'package:flumael/shared/widgets/flumael/page_scroll.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
+import 'package:flumael/views/settings/pages/servers/providers/sources_provider.dart';
 import 'package:flumael/views/settings/pages/servers/widgets/add_source_tiles.dart';
-import 'package:flumael/views/settings/pages/servers/widgets/server_widgets.dart';
+import 'package:flumael/views/settings/pages/servers/widgets/source_tiles.dart';
 import 'package:flumael/views/settings/widgets/settings_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// A page whose content is a server's, with no server in use.
+class NoServerPage extends StatelessWidget {
+  const NoServerPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: PageScroll(
+      slivers: [
+        SliverToBoxAdapter(
+          child: SizedBox(height: context.isWide ? 0 : FlumaelTokens.inlineGap),
+        ),
+        const PageSliver(child: NoServerView()),
+      ],
+    ),
+  );
+}
 
 /// Home with no server in use: where the music comes from. The servers
 /// already added come first, to go back to one, then the kinds that can be
@@ -49,17 +69,7 @@ class NoServerView extends ConsumerWidget {
             else ...[
               SettingsSection(
                 title: l10n.settingsServersYourSources,
-                rows: [
-                  for (final s in saved)
-                    ServerRow(
-                      key: ValueKey(s.id),
-                      server: s,
-                      // The page's one action, where it is one.
-                      style: saved.length == 1
-                          ? FlumaelButtonStyle.primary
-                          : FlumaelButtonStyle.soft,
-                    ),
-                ],
+                child: SourceTiles(sources: ref.watch(musicSourcesProvider)),
               ),
               const SizedBox(height: FlumaelTokens.sectionGap),
               SettingsSection(

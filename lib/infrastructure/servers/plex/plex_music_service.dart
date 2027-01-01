@@ -81,7 +81,8 @@ class PlexMusicService
         LiveLibrary,
         StreamingServer,
         LargeCovers,
-        LatePlays {
+        LatePlays,
+        SeveralLibraries {
   PlexMusicService(PlexClient client, {ServerAddresses? addresses})
     : _root = client,
       _addresses = addresses,
@@ -363,6 +364,17 @@ class PlexMusicService
         })
         .where((l) => l.id.isNotEmpty)
         .toList(growable: false);
+  }
+
+  @override
+  Future<List<MediaEntity>> albumsIn(String libraryId, {int limit = 50}) async {
+    final page = await _client.library.allByType(
+      sectionId: libraryId,
+      type: PlexMetadataType.album,
+      size: limit,
+      sort: _plexSort(SortField.playCount, true, list: 'albumsIn|$libraryId'),
+    );
+    return page.items.map(PlexMapper.fromMetadata).toList(growable: false);
   }
 
   @override

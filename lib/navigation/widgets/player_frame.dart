@@ -7,6 +7,7 @@ import 'package:flumael/navigation/player_drag.dart';
 import 'package:flumael/navigation/widgets/library_menu.dart';
 import 'package:flumael/navigation/widgets/shell_section.dart';
 import 'package:flumael/player/widgets/player/cover_flight.dart';
+import 'package:flumael/player/widgets/player/track_travel.dart';
 import 'package:flumael/shared/widgets/flumael/dock_pill.dart';
 import 'package:flumael/shared/widgets/flumael/dock_place.dart';
 import 'package:flumael/shared/widgets/flumael/dock_ride.dart';
@@ -14,6 +15,7 @@ import 'package:flumael/shared/widgets/icons/app_icons.dart';
 import 'package:flumael/theme/flumael_shape.dart';
 import 'package:flumael/theme/flumael_spring.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
+import 'package:flumael/views/library/widgets/selection_bar.dart';
 import 'package:flumael/views/search/search_field.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -79,11 +81,17 @@ class _PlayerFrameState extends State<PlayerFrame> {
   /// Carries the cover from one player to the other.
   late final CoverFlight _flight = CoverFlight(widget.expansion);
 
+  /// The same for a phone's name and Play.
+  late final PlayerTravel _travel = PlayerTravel(_flight);
+
   @override
   Widget build(BuildContext context) {
     final PlayerFrame(:wide, :open, :compact, :dockedChild, :openChild) =
         widget;
-    _flight.off = widget.fades;
+    _flight
+      ..off = widget.fades
+      ..lead = wide ? 0 : 0.7;
+    _travel.toEnd = open;
     final t = FlumaelTokens.of(context);
     Widget reach(bool reachable, Widget child) => IgnorePointer(
       ignoring: !reachable,
@@ -101,16 +109,15 @@ class _PlayerFrameState extends State<PlayerFrame> {
       maxHeight: size.height,
       child: child,
     );
-    final dockedLayer = CoverFlightEnd(
-      flight: _flight,
-      end: CoverEnd.docked,
-      child: reach(!open && widget.shown == 1, dockedChild),
+    Widget layer(CoverEnd end, Widget child) => TravelScope(
+      travel: _travel,
+      child: CoverFlightEnd(flight: _flight, end: end, child: child),
     );
-    final openLayer = CoverFlightEnd(
-      flight: _flight,
-      end: CoverEnd.open,
-      child: reach(open, openChild),
+    final dockedLayer = layer(
+      CoverEnd.docked,
+      reach(!open && widget.shown == 1, dockedChild),
     );
+    final openLayer = layer(CoverEnd.open, reach(open, openChild));
     final corner = wide ? FlumaelShape.pane : FlumaelShape.xlPlus;
     return ValueListenableBuilder(
       valueListenable: compact,
@@ -151,16 +158,14 @@ class _PlayerFrameState extends State<PlayerFrame> {
         final round = corner * (1 - e * e * e);
         final radius = BorderRadius.circular(round);
         final rect = Rect.lerp(docked, Offset.zero & window, e)!;
-        final flying = value > 0 && value < 1 && !fades
+        final moves = value > 0 && value < 1 && !fades;
+        final flying = moves
             ? FlyingCover(
                 key: const ValueKey('flying'),
                 flight: _flight,
-                docked: docked,
-                field: rect,
                 corner: round,
                 side: wide ? 720 : window.width * 1.35,
                 slides: !wide,
-                lead: wide ? 0 : 0.7,
               )
             : const SizedBox.shrink(key: ValueKey('landed'));
         return Positioned.fromRect(
@@ -209,10 +214,16 @@ class _PlayerFrameState extends State<PlayerFrame> {
                               if (!wide) flying,
                               Opacity(
                                 key: const ValueKey('open'),
-                                opacity: ((e - 0.3) / 0.6).clamp(0.0, 1.0),
+                                // A phone's Play goes down to its place first.
+                                opacity:
+                                    (wide ? (e - 0.3) / 0.6 : (e - 0.45) / 0.45)
+                                        .clamp(0.0, 1.0),
                                 child: at(window, openLayer),
                               ),
-                              if (wide) flying,
+                              if (wide)
+                                flying
+                              else if (moves)
+                                TravellingTrack(_travel),
                             ],
                           ),
                         ),
@@ -248,6 +259,9 @@ class PhoneDock extends StatelessWidget {
   final ShellSection? section;
   final bool searching;
 
+  /// Songs are picked: what they can do is over it ([SelectionBar]).
+  final bool picking;
+
   /// The page was last scrolled down: the dock gives it some room.
   final ValueListenable<bool> compact;
   final ValueChanged<ShellSection> onSection;
@@ -265,6 +279,7 @@ class PhoneDock extends StatelessWidget {
     required this.expansion,
     required this.section,
     required this.searching,
+    required this.picking,
     required this.compact,
     required this.onSection,
     required this.onSearch,
@@ -355,7 +370,13 @@ class PhoneDock extends StatelessWidget {
           child: Semantics(
             container: true,
             explicitChildNodes: true,
-            child: _places(l10n, t),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _reach(!picking, _places(l10n, t)),
+                const SelectionBar(),
+              ],
+            ),
           ),
         ),
       ),

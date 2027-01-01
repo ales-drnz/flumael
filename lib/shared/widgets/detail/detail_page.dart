@@ -9,7 +9,9 @@ import 'package:flumael/shared/utils/breakpoints.dart';
 import 'package:flumael/shared/widgets/detail/beside_sheet.dart';
 import 'package:flumael/shared/widgets/detail/cover_journey.dart';
 import 'package:flumael/shared/widgets/detail/detail_actions.dart';
+import 'package:flumael/shared/widgets/detail/detail_words.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
+import 'package:flumael/shared/widgets/flumael/head_bar.dart';
 import 'package:flumael/shared/widgets/flumael/page_inset.dart';
 import 'package:flumael/shared/widgets/flumael/page_parts.dart';
 import 'package:flumael/shared/widgets/flumael/page_scroll.dart';
@@ -19,7 +21,6 @@ import 'package:flumael/shared/widgets/library/cover_card.dart';
 import 'package:flumael/shared/widgets/library/entity_words.dart';
 import 'package:flumael/shared/widgets/library/loading.dart';
 import 'package:flumael/shared/widgets/room/own_library_scope.dart';
-import 'package:flumael/theme/flumael_motion.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
 import 'package:flutter/foundation.dart' show clampDouble;
 import 'package:flutter/rendering.dart';
@@ -47,8 +48,11 @@ class DetailPage extends ConsumerWidget {
   /// One muted line of figures; its place is kept while it is not known.
   final String? meta;
 
-  /// A muted line of links under the figures: genres.
-  final Widget? links;
+  /// Its genres: on the line of figures on a phone, else under it.
+  final List<String> genres;
+
+  /// A muted line under the figures.
+  final Widget? note;
 
   /// The main action first, then the icon buttons. On a phone they share its
   /// line, or stand in the middle of the one under it where they do not
@@ -59,16 +63,10 @@ class DetailPage extends ConsumerWidget {
   /// The ⋯: last of all.
   final Widget? menu;
 
-  /// Something about it that is not itself: friends listening to it.
-  final Widget? aside;
   final List<Widget> slivers;
 
   /// Reads it again when it is pulled down.
   final RefreshCallback? onRefresh;
-
-  /// A line of actions that stays in sight at the page's foot, while there is
-  /// something for it to do: the picked songs'.
-  final Widget? foot;
 
   const DetailPage({
     super.key,
@@ -77,13 +75,12 @@ class DetailPage extends ConsumerWidget {
     required this.title,
     this.subtitle,
     this.meta,
-    this.links,
+    this.genres = const [],
+    this.note,
     required this.actions,
     this.menu,
-    this.aside,
     required this.slivers,
     this.onRefresh,
-    this.foot,
   });
 
   /// The width of a page from which its header is a column beside the sheet,
@@ -96,15 +93,16 @@ class DetailPage extends ConsumerWidget {
   /// they are, so that it is as far from the pane's edge all round.
   static const double _artWide = 256;
 
-  /// Over the words it leaves this at its sides, up to [_artMost], so that
-  /// what it holds starts on a phone's first screen.
-  static const double _artSide = 50;
-  static const double _artMost = 320;
+  /// Over the words, so that what it holds starts on a phone's first screen.
+  static const double _artOver = 200;
 
   /// In a low window the picture gives way, down to this, so that Play is in
-  /// sight; with less than [_overFrom] of height it goes beside the words.
+  /// sight, and a song under it where there is room; with less than [_overFrom] of height it goes beside the words.
   static const double _artLeast = 104;
   static const double _overFrom = 300;
+
+  /// The first song under the header, with the sheet's edge.
+  static const double _first = 88;
 
   /// A phone's bar over it, with its room.
   static const double _bar = FlumaelTokens.controlL + 16;
@@ -141,43 +139,25 @@ class DetailPage extends ConsumerWidget {
             ? null
             : PageHead(
                 cover: cover,
+                brief: HeadBrief(
+                  // The cover's journey ends in the header.
+                  artwork: CoverJourneyScope(journey: null, child: artwork),
+                  name: title ?? '',
+                  play: ActionLookScope(
+                    look: ActionLook.bar,
+                    child: actions.first,
+                  ),
+                ),
                 child: wide
                     ? _wide(buttons, _roomOf(context), host: host)
                     : _narrow(buttons, _roomOf(context), host: host),
               ),
         air: beside ? PageInset.of(context) : null,
         onRefresh: onRefresh,
-        slivers: [
-          if (aside != null)
-            PageSliver(
-              child: Padding(
-                padding: const EdgeInsets.only(
-                  bottom: FlumaelTokens.sectionGapDense,
-                ),
-                child: aside,
-              ),
-            ),
-          ...slivers,
-          // What it covers of the list can still be scrolled out of it.
-          if (foot != null)
-            const SliverToBoxAdapter(child: SizedBox(height: _Foot.room)),
-        ],
+        slivers: [...slivers],
       ),
     );
-    final sheet = Stack(
-      fit: StackFit.expand,
-      children: [
-        page,
-        Positioned(
-          left: PageInset.of(context),
-          right: PageInset.of(context),
-          bottom:
-              MediaQuery.paddingOf(context).bottom + FlumaelTokens.inlineGap,
-          child: _Foot(child: foot),
-        ),
-      ],
-    );
-    if (!beside) return ButtonsBeside(actions: buttons, child: sheet);
+    if (!beside) return ButtonsBeside(actions: buttons, child: page);
     // From a folder of this device there is nothing to download, and no place
     // is left for it.
     final downloads = ref.watch(
@@ -193,7 +173,7 @@ class DetailPage extends ConsumerWidget {
           for (final b in buttons)
             if (downloads || b is! DetailDownloadButton) b,
         ], host: host),
-        sheet: sheet,
+        sheet: page,
       ),
     );
   }
@@ -296,7 +276,6 @@ class DetailPage extends ConsumerWidget {
       child: _CoverOver(
         least: _artWide,
         most: _column,
-        side: 0,
         gap: FlumaelTokens.itemGap,
         room: c.maxHeight - 2 * PageInset.of(context),
         children: [
@@ -389,10 +368,9 @@ class DetailPage extends ConsumerWidget {
     return over
         ? _CoverOver(
             least: _artLeast,
-            most: _artMost,
-            side: _artSide,
+            most: _artOver,
             gap: FlumaelTokens.itemGap,
-            room: room,
+            room: room - _first,
             children: [artwork, words],
           )
         : _CoverBeside(
@@ -470,47 +448,23 @@ class DetailPage extends ConsumerWidget {
     mainAxisSize: MainAxisSize.min,
     children: [
       ?subtitle,
-      Builder(
-        builder: (context) => Text(
-          meta ?? '',
-          textAlign: centred ? TextAlign.center : null,
-          style: FlumaelTokens.meta(
-            color: FlumaelTokens.of(context).onSurfaceVariant,
-            height: 20 / 14,
+      if (centred && genres.isNotEmpty)
+        DetailGenres(genres, after: meta ?? '')
+      else ...[
+        Builder(
+          builder: (context) => Text(
+            meta ?? '',
+            textAlign: centred ? TextAlign.center : null,
+            style: FlumaelTokens.meta(
+              color: FlumaelTokens.of(context).onSurfaceVariant,
+              height: 20 / 14,
+            ),
           ),
         ),
-      ),
-      ?links,
+        if (genres.isNotEmpty) DetailGenres(genres),
+      ],
+      ?note,
     ],
-  );
-}
-
-/// The pill of [DetailPage.foot], over the page and flat like the dock.
-class _Foot extends StatelessWidget {
-  final Widget? child;
-
-  const _Foot({required this.child});
-
-  /// What it takes of the page's end.
-  static const double room =
-      FlumaelTokens.controlM + 3 * FlumaelTokens.inlineGap;
-
-  @override
-  Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: FlumaelMotion.swap(context, FlumaelMotion.state),
-    child: child == null
-        ? const SizedBox.shrink()
-        : DecoratedBox(
-            decoration: ShapeDecoration(
-              // As the way back to the top: clear of the rows under it.
-              color: FlumaelTokens.of(context).surfaceContainerHighest,
-              shape: const StadiumBorder(),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(FlumaelTokens.inlineGap),
-              child: child,
-            ),
-          ),
   );
 }
 
@@ -548,16 +502,12 @@ class _CoverBeside extends MultiChildRenderObjectWidget {
 class _CoverOver extends MultiChildRenderObjectWidget {
   final double least;
   final double most;
-
-  /// What it leaves at its sides.
-  final double side;
   final double gap;
   final double room;
 
   const _CoverOver({
     required this.least,
     required this.most,
-    required this.side,
     required this.gap,
     required this.room,
     required super.children,
@@ -598,7 +548,7 @@ class _RenderCoverOver extends RenderBox
     final cover = firstChild!;
     final words = lastChild!
       ..layout(BoxConstraints.tightFor(width: width), parentUsesSize: true);
-    final wanted = math.min(_spec.most, width - 2 * _spec.side);
+    final wanted = math.min(_spec.most, width);
     final side = clampDouble(
       _spec.room - _spec.gap - words.size.height,
       math.min(_spec.least, wanted),
@@ -817,6 +767,22 @@ class DetailCover extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Something about the page's thing that is not itself, after what it holds:
+/// friends who listen to it.
+class DetailAside extends StatelessWidget {
+  final Widget child;
+
+  const DetailAside({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) => PageSliver(
+    child: Padding(
+      padding: const EdgeInsets.only(top: FlumaelTokens.sectionGapDense),
+      child: child,
+    ),
+  );
 }
 
 /// The title of a part of a detail page, with what orders it at its end.

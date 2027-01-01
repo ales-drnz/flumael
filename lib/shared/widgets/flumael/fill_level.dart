@@ -16,11 +16,15 @@ class FillLevel extends InheritedWidget {
   /// The fill of a list's segment here.
   static Color segment(BuildContext context) {
     final t = FlumaelTokens.of(context);
-    return of(context) != FillSurface.sheet
-        ? t.surfaceContainer
-        : t.isDark
-        ? t.surfaceContainerHigh
-        : t.surfaceContainerLowest;
+    return switch (of(context)) {
+      FillSurface.page || FillSurface.segment => t.surfaceContainer,
+      FillSurface.sheet =>
+        t.isDark ? t.surfaceContainerHigh : t.surfaceContainerLowest,
+      // Let into it in the dark, where nothing lighter is left for what is
+      // off on a segment.
+      FillSurface.dialog =>
+        t.isDark ? t.surfaceContainerLow : t.surfaceContainerLowest,
+    };
   }
 
   /// The fill of a control that is off here.
@@ -29,7 +33,7 @@ class FillLevel extends InheritedWidget {
     return switch (of(context)) {
       FillSurface.page => t.surfaceContainer,
       FillSurface.sheet => t.surfaceContainerHigh,
-      FillSurface.segment => t.surfaceContainerHighest,
+      FillSurface.segment || FillSurface.dialog => t.surfaceContainerHighest,
     };
   }
 
@@ -37,4 +41,6 @@ class FillLevel extends InheritedWidget {
   bool updateShouldNotify(FillLevel old) => old.surface != surface;
 }
 
-enum FillSurface { page, sheet, segment }
+/// [sheet] is a phone's, from the bottom; [dialog] the same in the middle of a
+/// window, on a stronger fill.
+enum FillSurface { page, sheet, dialog, segment }

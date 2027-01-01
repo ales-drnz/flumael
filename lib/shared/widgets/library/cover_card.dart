@@ -7,12 +7,14 @@ import 'package:flumael/navigation/open_page.dart';
 import 'package:flumael/shared/providers/favorites_repository.dart';
 import 'package:flumael/shared/widgets/app_menu/app_menu_region.dart';
 import 'package:flumael/shared/widgets/app_menu/entity_menu.dart';
+import 'package:flumael/shared/widgets/app_menu/menu_items.dart';
 import 'package:flumael/shared/widgets/collection/collection_sign.dart';
 import 'package:flumael/shared/widgets/flumael/pressable.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
 import 'package:flumael/shared/widgets/image/common_image.dart';
 import 'package:flumael/shared/widgets/library/cover_grid.dart';
 import 'package:flumael/shared/widgets/library/cover_morph.dart';
+import 'package:flumael/shared/widgets/library/cover_play.dart';
 import 'package:flumael/shared/widgets/library/download_ring.dart';
 import 'package:flumael/shared/widgets/library/entity_words.dart';
 import 'package:flumael/shared/widgets/library/pin_drag.dart';
@@ -51,6 +53,12 @@ class CoverCard extends ConsumerWidget {
   /// The most lines of its name.
   final int nameLines;
 
+  /// In the place of what its line says of it.
+  final String? note;
+
+  /// A group more in its menu.
+  final List<Widget> Function(BuildContext context)? after;
+
   /// A suggestion: its menu can set it aside.
   final VoidCallback? onSetAside;
 
@@ -66,6 +74,8 @@ class CoverCard extends ConsumerWidget {
     this.sign,
     this.onAdd,
     this.nameLines = 1,
+    this.note,
+    this.after,
     this.onSetAside,
   });
 
@@ -74,21 +84,29 @@ class CoverCard extends ConsumerWidget {
     final t = FlumaelTokens.of(context);
     final l10n = AppLocalizations.of(context);
     final artist = entity.type == MediaItemType.artist;
+    // A room host's things are asked for in the room, from the menu.
+    final plays = watchHostLibrary(context, ref) == null;
     final align = artist ? TextAlign.center : TextAlign.start;
     final shape = artist
         ? const ControlShape.pill()
         : const ControlShape.rounded(FlumaelShape.cover);
 
     return AppMenuRegion(
-      contextMenuBuilder: (context) => EntityMenu.buildItems(
-        context: context,
-        ref: ref,
-        entity: entity,
-        onFavoriteChanged: onFavoriteChanged,
-        onPlaylistDeleted: onPlaylistDeleted,
-        onRenamePlaylist: onRenamePlaylist,
-        onSetAside: onSetAside,
-      ),
+      contextMenuBuilder: (context) => [
+        ...EntityMenu.buildItems(
+          context: context,
+          ref: ref,
+          entity: entity,
+          onFavoriteChanged: onFavoriteChanged,
+          onPlaylistDeleted: onPlaylistDeleted,
+          onRenamePlaylist: onRenamePlaylist,
+          onSetAside: onSetAside,
+        ),
+        if (after case final after?) ...[
+          const AppMenuDivider(),
+          ...after(context),
+        ],
+      ],
       child: PinDrag(
         item: entity,
         child: Pressable(
@@ -109,6 +127,9 @@ class CoverCard extends ConsumerWidget {
                   active: states.hovered || states.focused,
                   circle: artist,
                   child: CoverHover(
+                    over: plays
+                        ? CoverPlay(entity: entity, shown: states.hovered)
+                        : null,
                     shape: shape,
                     active: states.hovered || states.pressed,
                     child: MorphCover(
@@ -134,7 +155,10 @@ class CoverCard extends ConsumerWidget {
                           CoverDownload(id: entity.id, shape: shape),
                           if (entity.type == MediaItemType.album)
                             PlayingAlbumMark(
-                              shown: watchPlayingAlbum(ref, entity),
+                              // Under the pointer Pause has its place.
+                              shown:
+                                  !(plays && states.hovered) &&
+                                  watchPlayingAlbum(ref, entity),
                             ),
                         ],
                       ),
@@ -163,7 +187,7 @@ class CoverCard extends ConsumerWidget {
               ),
               if (!nameOnly)
                 Text(
-                  entitySubtitle(l10n, entity, omitArtist: omitArtist),
+                  note ?? entitySubtitle(l10n, entity, omitArtist: omitArtist),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: align,
@@ -229,10 +253,14 @@ class CoverHover extends StatelessWidget {
 
   /// The cover's own.
   final ControlShape shape;
+
+  /// Above the veil.
+  final Widget? over;
   final Widget child;
 
   const CoverHover({
     super.key,
+    this.over,
     required this.active,
     this.shape = const ControlShape.rounded(FlumaelShape.cover),
     required this.child,
@@ -255,6 +283,7 @@ class CoverHover extends StatelessWidget {
           ),
         ),
       ),
+      ?over,
     ],
   );
 }
@@ -264,7 +293,10 @@ class CoverHover extends StatelessWidget {
 class EntityMarks extends ConsumerWidget {
   final MediaEntity entity;
 
-  const EntityMarks({super.key, required this.entity});
+  /// Of a name that is not in the usual ink.
+  final Color? color;
+
+  const EntityMarks({super.key, required this.entity, this.color});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -284,7 +316,7 @@ class EntityMarks extends ConsumerWidget {
           .isAlbumDownloadedSync(entity.id);
     }
     if (!favourite && !downloaded) return const SizedBox.shrink();
-    final color = FlumaelTokens.of(context).inkMuted;
+    final color = this.color ?? FlumaelTokens.of(context).inkMuted;
     Widget mark(IconData icon, String label) => Padding(
       padding: const EdgeInsets.only(left: 4),
       child: Icon(icon, size: 14, color: color, semanticLabel: label),

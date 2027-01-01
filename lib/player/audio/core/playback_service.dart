@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flumael/player/audio/core/mpv_player.dart';
 import 'package:flumael/player/audio/core/playlist_changes.dart';
@@ -7,7 +8,6 @@ import 'package:flumael/player/audio/models/playable_track.dart';
 import 'package:flumael/player/audio/models/playback_snapshot.dart';
 import 'package:flumael/player/audio/models/track_repeat_mode.dart';
 import 'package:flumael/shared/providers/retry_policy.dart';
-import 'package:flumael/shared/services/app_id_migration.dart';
 import 'package:flumael/shared/services/error_reporter.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -120,6 +120,31 @@ class PlaybackService {
   Stream<bool> get waitsForNetwork => player.stream.networkWait
       .map((w) => w.phase == NetworkWaitPhase.waiting)
       .distinct();
+
+  /// Whether the player stopped trying, after minutes with no answer, and is
+  /// paused where the track was: Play tries again.
+  Stream<bool> get gaveUpOnNetwork => player.stream.networkWait
+      .map((w) => w.phase == NetworkWaitPhase.givenUp)
+      .distinct();
+
+  /// Counts the times Play ended with nothing playing, because the track did
+  /// not open and none came after it.
+  Stream<int> get couldNotPlay => _couldNotPlay.stream;
+  final _couldNotPlay = StreamController<int>.broadcast();
+  int _failures = 0;
+
+  /// A track did not open or broke off: the engine may be left with no file,
+  /// where neither play nor a seek does anything.
+  bool _failed = false;
+
+  /// Whether music was asked for, which the engine forgets when it fails.
+  bool _wanted = false;
+
+  /// Counts [play] and [pause], so that the last one wins over a wait.
+  int _asked = 0;
+
+  /// The entry the queue was opened at and from where, until a file loads.
+  (int, Duration)? _start;
 
   /// Whether playback is wanted (the play/pause button's state) — unlike
   /// [PlaybackSnapshot.playing], it does not flip while mpv seeks or
@@ -368,6 +393,10 @@ class PlaybackService {
                   .catchError((Object _) {}),
             );
           }
+        case MediaSessionCommandPlay() || MediaSessionCommandPlayPause()
+            when _failed && !_roomMode:
+          // The engine's own play did nothing if no file is open.
+          unawaited(play());
         case MediaSessionCommandStop():
           final reopening = _reopenStopped();
           _reopening = reopening;
@@ -435,7 +464,8 @@ class PlaybackService {
         actions: _sessionActions,
         autoApplyPlaylistNavigation: false,
         appName: 'Flumael',
-        desktopEntry: AppIds.current,
+        // The app's id, which names its menu entry.
+        desktopEntry: 'io.github.ales_drnz.flumael',
       ),
     );
   }
@@ -539,7 +569,10 @@ class PlaybackService {
   }
 
   void _listenToDuration() {
-    player.stream.duration.listen((_) => _stampDuration());
+    player.stream.duration.listen((duration) {
+      if (duration > Duration.zero) _start = null;
+      _stampDuration();
+    });
     player.stream.durationEstimated.listen((_) => _stampDuration());
     player.stream.buffering.listen((_) => _stampDuration());
   }
@@ -626,11 +659,37 @@ class PlaybackService {
 
   Future<void> play() async {
     // A play right after the system's Stop waits for the queue to be back.
+    final asked = ++_asked;
+    _wanted = true;
     if (_reopening case final reopening?) await reopening;
+    if (await _openAgain(asked)) return;
     await player.play();
   }
 
+  /// Opens the current entry again for [play], when the engine was left with
+  /// no file. A room's guest does not: it asks for play at every tick.
+  Future<bool> _openAgain(int asked, {bool fromStart = false}) async {
+    if (!_failed || _roomMode || !await _hasNoFile()) return false;
+    if (asked != _asked) return true;
+    final entry = _currentEntry();
+    if (entry < 0) return false;
+    final start = _start;
+    final load = _loads;
+    _failed = false;
+    await skipToIndex(entry);
+    if (asked != _asked || load != _loads) return true;
+    await player.play();
+    if (fromStart || start == null || start.$1 != _shown[entry]) return true;
+    await _seekToStart(start.$2);
+    return true;
+  }
+
+  Future<bool> _hasNoFile() async =>
+      await player.getRawProperty('idle-active') == 'yes';
+
   Future<void> pause() async {
+    _asked++;
+    _wanted = false;
     await player.pause();
   }
 
@@ -918,10 +977,11 @@ class PlaybackService {
 
   /// Removes the queue entry at [index] — never the one playing (mpv would
   /// stop it); [skipToIndex] first for that.
-  Future<void> removeQueueItem(int index) async {
-    if (index < 0 || index >= _shown.length) return;
-    if (index == _currentEntry()) return;
-    _show([..._shown]..removeAt(index));
+  Future<void> removeQueueItem(int index, {int count = 1}) async {
+    if (index < 0 || index + count > _shown.length) return;
+    final now = _currentEntry();
+    if (now >= index && now < index + count) return;
+    _show([..._shown]..removeRange(index, index + count));
     _scheduleSnapshot();
     await _edit(_follow);
   }
@@ -973,6 +1033,9 @@ class PlaybackService {
     current.add(track);
     unawaited(_publishSessionMetadata(track));
     _beginTransition();
+    _failed = false;
+    _wanted = play;
+    _start = at == null || at <= Duration.zero ? null : (start, at);
     // Edits made meanwhile wait for the queue to be open.
     final opened = Completer<void>();
     _edits = _edits.then((_) => opened.future);
@@ -994,10 +1057,32 @@ class PlaybackService {
     if (load != _loads) return;
     _publishSnapshot();
     if (at == null || at <= Duration.zero) return;
+    await _seekToStart(at);
+  }
+
+  Future<void> _seekToStart(Duration at) async {
     try {
       // The file is still opening: it starts from there.
       await player.seek(at);
+    } on MpvCommandException {
+      // Not even opening: the engine is still letting go of a file that never
+      // answered.
+      final load = _loads;
+      unawaited(
+        player.stream.duration
+            .firstWhere((d) => d > Duration.zero)
+            .timeout(const Duration(seconds: 10))
+            .then((_) async {
+              if (load == _loads) await player.seek(at);
+            })
+            .catchError(_reportNoStart),
+      );
     } catch (e, s) {
+      _reportNoStart(e, s);
+    }
+  }
+
+  static void _reportNoStart(Object e, StackTrace s) =>
       ErrorReporter.reportOnce(
         e,
         s,
@@ -1005,8 +1090,6 @@ class PlaybackService {
         key: 'start-position',
         context: 'starting a queue from its position',
       );
-    }
-  }
 
   /// Stops and empties the queue.
   Future<void> clear() async {
@@ -1055,22 +1138,29 @@ class PlaybackService {
   }
 
   /// Appends [tracks] to the queue, in order — one queue update for all of
-  /// them.
-  Future<void> addAllToQueue(List<PlayableTrack> tracks) async {
+  /// them. [byHand]: the user did it.
+  Future<void> addAllToQueue(
+    List<PlayableTrack> tracks, {
+    bool byHand = true,
+  }) async {
     if (tracks.isEmpty) return;
-    handMade = true;
+    if (byHand) handMade = true;
     final added = _keysFor(tracks);
     _show([..._shown, ...added], added: added, tracks: tracks);
     _startOrder?.addAll([for (final t in tracks) t.id]);
     await _edit(_follow);
   }
 
-  /// Inserts [tracks] right after the track that is playing, in order.
-  Future<void> playAllNext(List<PlayableTrack> tracks) async {
+  /// Inserts [tracks] in order right after the track that is playing, or after
+  /// the entry [after] while that is still to come.
+  Future<void> playAllNext(List<PlayableTrack> tracks, {String? after}) async {
     if (tracks.isEmpty) return;
     handMade = true;
-    final idx = _currentEntry();
-    final after = idx >= 0 ? queue.value[idx].id : '';
+    final now = _currentEntry();
+    final idx = now < 0 || after == null
+        ? now
+        : math.max(now, queue.value.indexWhere((t) => t.id == after, now));
+    after = idx >= 0 ? queue.value[idx].id : '';
     _insert(idx >= 0 ? idx + 1 : _shown.length, tracks);
     if (_startOrder case final order?) {
       final at = order.indexOf(after);
@@ -1095,6 +1185,9 @@ class PlaybackService {
       );
     }
     if (list[now].id == track.id) {
+      final asked = ++_asked;
+      _wanted = true;
+      if (await _openAgain(asked, fromStart: true)) return;
       await seek(Duration.zero);
       return play();
     }
@@ -1201,7 +1294,19 @@ class PlaybackService {
     player.stream.playWhenReady.listen((_) => _scheduleSnapshot());
     player.stream.buffering.listen((_) => _scheduleSnapshot());
     player.stream.pausedForCache.listen((_) => _scheduleSnapshot());
-    player.stream.completed.listen((_) => _scheduleSnapshot());
+    player.stream.completed.listen((completed) {
+      _scheduleSnapshot();
+      // The last track sends no end: it stays open on it.
+      if (completed) {
+        final network = player.state.network;
+        _reportCut(network.readError, network.skippedSegments);
+      }
+    });
+    player.stream.endFile.listen((event) {
+      if (event.reason == MpvEndFileReason.eof) {
+        _reportCut(event.readError, event.skippedSegments);
+      }
+    });
     player.stream.shuffle.listen((_) => _scheduleSnapshot());
     player.stream.loop.listen((_) => _scheduleSnapshot());
     player.stream.volume.listen((_) => _scheduleSnapshot());
@@ -1211,6 +1316,7 @@ class PlaybackService {
     player.stream.error.listen((error) {
       _reportEngineError(error);
       _scheduleSnapshot();
+      if (error is EndFileError) unawaited(_onFailed());
     });
     player.stream.internalLog.listen((entry) {
       if (!entry.text.startsWith('Source resolver')) return;
@@ -1284,6 +1390,29 @@ class PlaybackService {
     });
   }
 
+  /// Reports a track that ended as if whole, with a part never heard.
+  static void _reportCut(bool? readError, int? skipped) {
+    if (readError != true && (skipped ?? 0) == 0) return;
+    ErrorReporter.reportOnce(
+      StateError('read error: ${readError ?? false}, skipped: ${skipped ?? 0}'),
+      null,
+      source: 'player',
+      key: 'cut-short',
+      context: 'playing a track to its end',
+    );
+  }
+
+  /// Says that nothing plays, unless the engine went on to another track.
+  Future<void> _onFailed() async {
+    _failed = true;
+    final asked = _asked;
+    final load = _loads;
+    if (!_wanted || _roomMode || !await _hasNoFile()) return;
+    if (asked != _asked || load != _loads || _couldNotPlay.isClosed) return;
+    _wanted = false;
+    _couldNotPlay.add(++_failures);
+  }
+
   /// Reports what keeps a track from being heard. mpv's other error lines
   /// are warnings about a stream that goes on playing, and a failed attempt
   /// to reach the network is followed by another.
@@ -1318,6 +1447,7 @@ class PlaybackService {
     await queue.close();
     await snapshot.close();
     await engineStats.close();
+    await _couldNotPlay.close();
   }
 }
 

@@ -514,13 +514,19 @@ class _Link implements PlexLink {
   Future<List<PlexLinkServer>> servers() async {
     await _wait(3600);
     return [
-      SetupPlexServer('Studio'),
+      SetupPlexServer(
+        'Studio',
+        localAddresses: const ['http://192.168.1.5:32400'],
+      ),
       if (_count > 1) SetupPlexServer('Casa al mare', owned: false),
     ];
   }
 
   @override
-  Future<({String url, String token})> reach(PlexLinkServer server) async {
+  Future<({String url, String token})> reach(
+    PlexLinkServer server, {
+    bool elsewhere = false,
+  }) async {
     await _wait(500);
     return (url: 'http://studio.lan', token: '');
   }

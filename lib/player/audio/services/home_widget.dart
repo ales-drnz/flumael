@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flumael/infrastructure/for_you/for_you_feed_store.dart';
 import 'package:flumael/infrastructure/models/media_entity_artwork_ref.dart';
 import 'package:flumael/infrastructure/music_service_controller/providers/music_service_provider.dart';
 import 'package:flumael/infrastructure/music_service_controller/server_purge_hooks.dart';
@@ -10,9 +9,12 @@ import 'package:flumael/infrastructure/servers/shared/artwork/artwork_ref.dart';
 import 'package:flumael/player/audio/core/playback_service.dart';
 import 'package:flumael/player/audio/providers/player_controller_provider.dart';
 import 'package:flumael/player/audio/providers/player_state_providers.dart';
+import 'package:flumael/player/audio/services/home_widget_mixes.dart';
+import 'package:flumael/player/audio/services/outside_player.dart';
 import 'package:flumael/player/audio/services/queue_persistence.dart';
 import 'package:flumael/player/models/queue_source.dart';
 import 'package:flumael/shared/providers/cover_color_provider.dart';
+import 'package:flumael/shared/providers/favorites_repository.dart';
 import 'package:flumael/shared/providers/theme_controller.dart';
 import 'package:flumael/shared/services/error_reporter.dart';
 import 'package:flumael/theme/field_color.dart';
@@ -21,18 +23,20 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Keeps the home screen's widget at what plays (Android and iOS).
+/// Keeps the home screen's widgets at what plays and at the day's mixes
+/// (Android and iOS).
 void initHomeWidget(Ref ref, PlayerController controller) {
   if (!HomeWidget.supported) return;
   final widget = HomeWidget._(ref, controller);
   ref.onDispose(widget._dispose);
 }
 
-/// What the home screen's widget is told, and what its buttons ask for.
+/// What the home screen's widgets are told, and what their buttons ask for.
 ///
-/// It hears of a song, of play and pause, and of a colour, each once: never of
-/// the position but where a pause left it. The platform's side keeps the last song, for when the app is
-/// gone (`HomeWidget.kt`, `ios/Shared/NowPlaying.swift`).
+/// They hear of a song, of play and pause, of its heart, of a colour and of
+/// what is up next, each once: never of the position but where a pause left it.
+/// The mixes are [HomeWidgetMixes]'s. The platform's side keeps it all, for
+/// when the app is gone (`HomeWidget.kt`, `ios/Shared/NowPlaying.swift`).
 class HomeWidget {
   HomeWidget._(this._ref, this._controller) {
     _channel.setMethodCallHandler(_pressed);
@@ -43,7 +47,12 @@ class HomeWidget {
             .map((s) => s.playWhenReady)
             .distinct()
             .listen((_) => _changed()),
-      );
+      )
+      ..add(_service.queue.stream.listen((_) => _changed()));
+    _hearts = _ref.container.listen(
+      favoritesRepositoryProvider,
+      (_, _) => _changed(),
+    );
     _ref
       ..listen(
         themeControllerProvider.select((s) => s.coverField),
@@ -53,6 +62,7 @@ class HomeWidget {
     _changed();
     // A press that started the app waits for this.
     unawaited(_send('hello'));
+    _mixes = HomeWidgetMixes(_ref, _send);
   }
 
   static const _channel = MethodChannel('flumael/home_widget');
@@ -72,14 +82,24 @@ class HomeWidget {
 
   final Ref _ref;
   final PlayerController _controller;
+  late final _outside = OutsidePlayer(_ref);
   final _subs = <StreamSubscription<Object?>>[];
 
   /// Servers removed: their songs may outlive them in the queue.
   final _removed = <String>{};
 
+  late final HomeWidgetMixes _mixes;
+  late final ProviderSubscription<FavoritesState> _hearts;
+
   Timer? _timer;
   int _turn = 0;
   _Told? _told;
+
+  /// What is up next as it was told, and whether each has its cover.
+  List<(_Next, bool)>? _toldNext;
+
+  /// The most songs that are up next: what the tallest widget has room for.
+  static const _upNext = 5;
 
   /// The playing song's cover and its colour, listened to while it plays: one
   /// that did not come is asked for again, and is told of when it does.
@@ -96,18 +116,29 @@ class HomeWidget {
       unawaited(sub.cancel());
     }
     _follow(null);
+    _hearts.close();
+    _mixes.dispose();
     _channel.setMethodCallHandler(null);
   }
 
-  /// A button of the widget. False when there is nothing to play: the app is
-  /// opened instead.
+  /// A button of a widget: a name, and after a colon what it is of. False when
+  /// there is nothing to play: the app is opened instead.
   Future<bool> _pressed(MethodCall call) async {
-    if (_service.current.value == null && !await _hasQueue()) {
-      if (call.method != 'play' || !await _playMix()) return false;
+    final colon = call.method.indexOf(':');
+    final name = colon < 0 ? call.method : call.method.substring(0, colon);
+    final of = colon < 0 ? '' : call.method.substring(colon + 1);
+    final queue = _service.current.value != null || await _outside.hasQueue();
+    if (name == 'mix') {
+      if (!await _playMix(of)) return false;
       await _heard();
       return true;
     }
-    switch (call.method) {
+    if (!queue) {
+      if (name != 'play' || !await _playMix()) return false;
+      await _heard();
+      return true;
+    }
+    switch (name) {
       case 'play':
         _controller.play();
         await _heard();
@@ -115,10 +146,29 @@ class HomeWidget {
         _controller.pause();
       case 'next':
         _controller.skipToNext();
+      case 'previous':
+        _controller.skipToPrevious();
+      case 'favourite':
+        await _outside.toggleFavourite(from: 'the home screen widget');
+      case 'jump':
+        await _jump(of);
       default:
         return false;
     }
     return true;
+  }
+
+  /// To the song [id] of those up next, which may have moved on since.
+  Future<void> _jump(String id) async {
+    final at = _service.queue.value.indexWhere(
+      (t) => t.itemId == id,
+      _service.currentIndex + 1,
+    );
+    if (at < 0) return _changed();
+    _controller.skipToQueueItem(at);
+    if (_service.snapshot.value.playWhenReady) return;
+    _controller.play();
+    await _heard();
   }
 
   /// Until sound comes out. Once a press is answered the system may put an app
@@ -135,25 +185,12 @@ class HomeWidget {
   @visibleForTesting
   static Duration sounding = const Duration(seconds: 8);
 
-  /// The press may have started the app: the queue left is on its way back.
-  Future<bool> _hasQueue() async {
-    if (_ref.read(ownServerIdProvider) == null) return false;
-    await _ref
-        .read(queuePersistenceProvider)
-        .restored
-        .timeout(_restoring, onTimeout: () {});
-    return _ref.mounted && _service.current.value != null;
-  }
-
-  static const _restoring = Duration(seconds: 10);
-
-  /// With no queue to go back to, the first of the day's mixes, as last made.
-  Future<bool> _playMix() async {
+  /// The mix [id] as last made or, with no queue to go back to, the first.
+  Future<bool> _playMix([String? id]) async {
+    if (_outside.inRoom) return false;
     try {
-      final feed = await ForYouFeedStore(
-        () => _ref.read(ownServerIdProvider),
-      ).load();
-      final mix = feed?.mixes.firstOrNull;
+      final feed = await _outside.feed();
+      final mix = id == null ? feed?.mixes.firstOrNull : feed?.mixById(id);
       if (mix == null || !_ref.mounted) return false;
       await _controller.playAlbum(
         mix.tracks,
@@ -185,6 +222,7 @@ class HomeWidget {
       _follow(null);
       if (_told == null) return;
       _told = null;
+      _toldNext = null;
       return _send('rest');
     }
     final serverId = track.sourceServerId(_ref.read(ownServerIdProvider));
@@ -204,6 +242,7 @@ class HomeWidget {
       artist: track.artist ?? '',
       server: serverId ?? '',
       playing: playing,
+      favourite: _outside.favouriteOf(track, _hearts.read()),
       // Where it goes on from, for when the app is gone. While it plays that
       // changes, and is not told.
       at: playing ? 0 : _ref.read(queuePersistenceProvider).place.inSeconds,
@@ -211,19 +250,67 @@ class HomeWidget {
       color: color,
     );
     final before = _told;
-    if (now == before) return;
+    if (now == before) return _tellNext(turn);
     _told = now;
     await _send('show', {
       'title': now.title,
       'artist': now.artist,
       'server': now.server,
       'playing': now.playing,
+      'favourite': now.favourite,
       'at': now.at,
       'colours': coloursOf(color),
       // Left out, the one before stays.
       if (before == null || !identical(before.cover, cover)) 'cover': cover,
     });
+    await _tellNext(turn);
   }
+
+  /// What is up next, after the song itself: its covers do not hold it back.
+  Future<void> _tellNext(int turn) async {
+    if (turn != _turn || !_ref.mounted) return;
+    final own = _ref.read(ownServerIdProvider);
+    final next = [
+      for (final t in _service.queue.value.skip(_service.currentIndex + 1))
+        if (!_removed.contains(t.sourceServerId(own)))
+          (
+            id: t.itemId,
+            title: t.title,
+            artist: t.artist ?? '',
+            art: t.track.toArtworkRef(t.sourceServerId(own)),
+          ),
+    ].take(_upNext).toList();
+    final told = _toldNext;
+    if (told != null &&
+        listEquals([for (final (song, _) in told) song], next) &&
+        told.every((t) => t.$2 || t.$1.art == null)) {
+      return;
+    }
+    final covers = await Future.wait([
+      for (final song in next) coverOf(_ref.container, song.art),
+    ]);
+    if (turn != _turn || !_ref.mounted) return;
+    final now = [
+      for (final (i, song) in next.indexed) (song, covers[i] != null),
+    ];
+    if (listEquals(told, now)) return;
+    _toldNext = now;
+    await _send('upNext', [
+      for (final (i, song) in next.indexed)
+        {
+          'id': song.id,
+          'title': song.title,
+          'artist': song.artist,
+          'cover': covers[i],
+        },
+    ]);
+  }
+
+  /// The cover [art], or null when it does not come in a while.
+  static Future<Uint8List?> coverOf(
+    ProviderContainer container,
+    ArtworkRef? art,
+  ) => OutsidePlayer.coverOf(container, art, patience: patience);
 
   void _follow(ArtworkRef? art, {bool coloured = false}) {
     final of = art == null ? null : (art, coloured);
@@ -271,11 +358,14 @@ class HomeWidget {
     _timer?.cancel();
     if (_followed?.$1.serverId == serverId) _follow(null);
     if (_told?.server == serverId) _told = null;
+    // The others' songs up next stay.
+    _toldNext = null;
+    if (_told != null) _changed();
     return forget(serverId: serverId);
   }
 
-  /// Takes the last song off the widget: any, or only [serverId]'s. Throws
-  /// when it could not.
+  /// Takes the last song and the mixes off the widgets: any, or only
+  /// [serverId]'s. Throws when it could not.
   static Future<void> forget({String? serverId}) async {
     if (!supported) return;
     await _channel.invokeMethod<void>('forget', serverId);
@@ -298,7 +388,6 @@ class HomeWidget {
   /// The player's colours over a cover in [cover], for the light theme and then
   /// the dark one: ground, ink, second ink, Play, the glyph on it, the fill of
   /// the other buttons.
-  @visibleForTesting
   static List<int> coloursOf(Color? cover) => [
     for (final brightness in [Brightness.light, Brightness.dark])
       if (FlumaelTokens.field(cover ?? neutralField, brightness) case final t)
@@ -314,6 +403,8 @@ class HomeWidget {
   ];
 }
 
+typedef _Next = ({String id, String title, String artist, ArtworkRef? art});
+
 @immutable
 class _Told {
   const _Told({
@@ -321,6 +412,7 @@ class _Told {
     required this.artist,
     required this.server,
     required this.playing,
+    required this.favourite,
     required this.at,
     required this.cover,
     required this.color,
@@ -330,6 +422,7 @@ class _Told {
   final String artist;
   final String server;
   final bool playing;
+  final bool? favourite;
   final int at;
   final Uint8List? cover;
   final Color? color;
@@ -341,10 +434,12 @@ class _Told {
       other.artist == artist &&
       other.server == server &&
       other.playing == playing &&
+      other.favourite == favourite &&
       other.at == at &&
       identical(other.cover, cover) &&
       other.color == color;
 
   @override
-  int get hashCode => Object.hash(title, artist, server, playing, at, color);
+  int get hashCode =>
+      Object.hash(title, artist, server, playing, favourite, at, color);
 }

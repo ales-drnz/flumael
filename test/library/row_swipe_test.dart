@@ -34,8 +34,8 @@ class _Player extends RecordingPlayer {
   }
 
   @override
-  Future<void> removeLastAdded(String itemId) async =>
-      calls.add('back $itemId');
+  Future<void> removeAdded(List<String> itemIds, {String? after}) async =>
+      calls.add('back ${itemIds.single}');
 }
 
 void main() {

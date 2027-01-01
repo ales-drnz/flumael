@@ -147,6 +147,26 @@ void main() {
     expect(TrackInfoData.activeEffects(defaults), isEmpty);
   });
 
+  test('an effect says its figures as the reader writes them', () {
+    final s = defaults.copyWith(playbackRate: 1.25);
+    String said(String locale) =>
+        TrackInfoData.activeEffects(s, locale: locale).single.value;
+    expect(said('it'), '1,25×');
+    expect(said('en'), '1.25×');
+  });
+
+  test('a file of 24 bits is said as 24, though the engine holds it in 32', () {
+    ConversionValue said(String into, String out, int? bits) =>
+        TrackInfoData.formatConversion(into, out, fileBits: bits)!;
+    expect(said('s32', 's32', 24).source, 'S24');
+    expect(said('s32', 's32', 24).converted, isFalse);
+    expect(said('s32p', 's24', 24).converted, isFalse);
+    expect(said('s32', 's16', 24).source, 'S24');
+    expect(said('s32', 's16', 24).output, 'S16');
+    expect(said('s32', 's16', 32).source, 'S32');
+    expect(said('s32', 's16', null).source, 'S32');
+  });
+
   group('the verdict: what happens to the sound, in one word', () {
     const clean = {
       'format': 's16',

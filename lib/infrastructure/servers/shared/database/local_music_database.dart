@@ -195,6 +195,10 @@ class PlayEvents extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get serverId => text()();
   TextColumn get trackId => text()();
+
+  /// The track's name; null for what the listener is not to be shown again: a
+  /// private session's, a room's, and what was heard before it was kept.
+  TextColumn get title => text().nullable()();
   TextColumn get albumId => text().nullable()();
   TextColumn get artistId => text().nullable()();
   TextColumn get artistName => text().nullable()();
@@ -297,6 +301,20 @@ class UnsentPlays extends Table {
   DateTimeColumn get startedAt => dateTime()();
   IntColumn get playedMs => integer()();
   IntColumn get durationMs => integer().nullable()();
+}
+
+/// Favourites changed while their server did not answer: the last word on each
+/// item, with the item, so that it is shown among them meanwhile.
+@DataClassName('UnsentHeartRow')
+class UnsentHearts extends Table {
+  TextColumn get serverId => text()();
+  TextColumn get itemId => text()();
+  BoolColumn get favourite => boolean()();
+  TextColumn get itemJson => text()();
+  DateTimeColumn get changedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {serverId, itemId};
 }
 
 /// A downloaded collection — album, playlist or mix — frozen at download
@@ -410,6 +428,24 @@ class MovedItems extends Table {
   Set<Column> get primaryKey => {serverId, oldId, newId};
 }
 
+/// Songs of an indexed library whose file is gone, with what only their row
+/// knew: a disk that was away brings them back (`IndexingRun`).
+@DataClassName('RemovedTrackRow')
+class RemovedTracks extends Table {
+  TextColumn get serverId => text()();
+  TextColumn get id => text()();
+  TextColumn get filePath => text()();
+  TextColumn get title => text()();
+  IntColumn get durationMs => integer().nullable()();
+  TextColumn get fingerprint => text().nullable()();
+  IntColumn get playCount => integer()();
+  DateTimeColumn get lastPlayedAt => dateTime().nullable()();
+  DateTimeColumn get addedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {serverId, id};
+}
+
 /// The albums and playlists the user pinned: a server's, in their own order.
 @DataClassName('PinRow')
 class Pins extends Table {
@@ -426,6 +462,34 @@ class Pins extends Table {
 
   @override
   Set<Column> get primaryKey => {serverId, itemId};
+}
+
+/// What the user opened or played from a search: a server's, whole items.
+@DataClassName('RecentFoundRow')
+class RecentFound extends Table {
+  TextColumn get serverId => text()();
+  TextColumn get itemId => text()();
+
+  /// `MediaItemType.name`.
+  TextColumn get kind => text()();
+
+  /// Microseconds, which are also their order: two of the same second differ.
+  IntColumn get foundAt => integer()();
+  TextColumn get itemJson => text()();
+
+  @override
+  Set<Column> get primaryKey => {serverId, itemId};
+}
+
+/// How much later than its file says a song's text is shown.
+@DataClassName('LyricShiftRow')
+class LyricShifts extends Table {
+  TextColumn get serverId => text()();
+  TextColumn get trackId => text()();
+  IntColumn get shiftMs => integer()();
+
+  @override
+  Set<Column> get primaryKey => {serverId, trackId};
 }
 
 // ─── Database ─────────────────────────────────────────────────────────────────
@@ -448,8 +512,12 @@ class Pins extends Table {
     CollectionItems,
     QueuedDownloads,
     UnsentPlays,
+    UnsentHearts,
     MovedItems,
+    RemovedTracks,
     Pins,
+    RecentFound,
+    LyricShifts,
   ],
 )
 class LocalMusicDatabase extends _$LocalMusicDatabase {
@@ -463,7 +531,7 @@ class LocalMusicDatabase extends _$LocalMusicDatabase {
   LocalMusicDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 18;
+  int get schemaVersion => 20;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -612,6 +680,15 @@ class LocalMusicDatabase extends _$LocalMusicDatabase {
       if (from < 17) await m.createTable(pins);
       if (from < 18) {
         await _addMissing(m, albumSnapshots, [albumSnapshots.leftOut]);
+      }
+      if (from < 19) {
+        await _addMissing(m, playEvents, [playEvents.title]);
+        await m.createTable(recentFound);
+        await m.createTable(lyricShifts);
+      }
+      if (from < 20) {
+        await m.createTable(removedTracks);
+        await m.createTable(unsentHearts);
       }
     },
     beforeOpen: (details) async {

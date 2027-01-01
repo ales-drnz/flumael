@@ -17,6 +17,7 @@ import 'package:flumael/shared/providers/theme_controller.dart';
 import 'package:flumael/shared/services/discord/discord_account.dart';
 import 'package:flumael/shared/services/discord/discord_presence_service.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_switch.dart';
+import 'package:flumael/shared/widgets/flumael/wheel_picker.dart';
 import 'package:flumael/theme/app_theme.dart';
 import 'package:flumael/views/settings/pages/sharing/sharing_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -73,6 +74,7 @@ void main() {
   Future<_Service> open(
     WidgetTester tester, {
     required bool enabled,
+    bool ageConfirmed = true,
     bool needsAccount = false,
     RoomHostState? room,
   }) async {
@@ -81,6 +83,7 @@ void main() {
     addTearDown(tester.view.reset);
     SharedPreferences.setMockInitialValues({
       DiscordPresenceService.enabledPrefKey: enabled,
+      DiscordPresenceService.agePrefKey: ageConfirmed,
     });
     final prefs = await SharedPreferences.getInstance();
     final service = _Service(prefs, needsAccount: needsAccount);
@@ -136,6 +139,107 @@ void main() {
     service.account.state.value = DiscordLink.linked;
     await tester.pumpAndSettle();
     expect(find.text(l10n.discordAccountUnlink), findsOneWidget);
+  });
+
+  Finder discordSwitch() => find.byWidgetPredicate(
+    (w) => w is FlumaelSwitch && w.semanticLabel == 'Discord',
+  );
+  bool isOn(WidgetTester tester) =>
+      tester.widget<FlumaelSwitch>(discordSwitch()).value;
+
+  Finder wheel(String of) => find.byKey(ValueKey('birth_$of'));
+
+  /// Presses the line under the middle one, [lines] times.
+  Future<void> turn(WidgetTester tester, String of, int lines) async {
+    for (var i = 0; i < lines; i++) {
+      await tester.tapAt(
+        tester.getCenter(wheel(of)) + const Offset(0, WheelPicker.line),
+      );
+      await tester.pumpAndSettle();
+    }
+  }
+
+  Future<void> next(WidgetTester tester) async {
+    await tester.tap(find.text(l10n.settingsAddContinue));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('it turns on for who is old enough, asked once', (tester) async {
+    await open(tester, enabled: false, ageConfirmed: false);
+    final prefs = await SharedPreferences.getInstance();
+    await tester.tap(discordSwitch());
+    await tester.pumpAndSettle();
+    // First what Discord shows and receives.
+    expect(find.text(l10n.discordAboutTitle), findsOneWidget);
+    expect(find.text(l10n.discordAboutGets), findsOneWidget);
+    expect(isOn(tester), isFalse);
+    await next(tester);
+
+    expect(find.text(l10n.discordBirthTitle), findsOneWidget);
+    // Neutral: nothing says which age is needed, and no date is there already.
+    expect(find.textContaining('16'), findsNothing);
+    await next(tester);
+    expect(find.text(l10n.discordBirthTitle), findsOneWidget);
+    await turn(tester, 'month', 5);
+    await next(tester);
+    expect(find.text(l10n.discordBirthTitle), findsOneWidget);
+    await turn(tester, 'year', 31);
+    await next(tester);
+    expect(isOn(tester), isTrue);
+    expect(prefs.getBool(DiscordPresenceService.enabledPrefKey), isTrue);
+    // The date is not kept.
+    final year = DateTime.now().year - 30;
+    expect(prefs.getBool(DiscordPresenceService.agePrefKey), isTrue);
+    expect(prefs.getKeys().map(prefs.get), isNot(contains(contains('$year'))));
+    expect(prefs.getKeys().map(prefs.get), isNot(contains(year)));
+
+    await tester.tap(discordSwitch());
+    await tester.pumpAndSettle();
+    await tester.tap(discordSwitch());
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.discordAboutTitle), findsNothing);
+    expect(isOn(tester), isTrue);
+  });
+
+  testWidgets('who goes back turns nothing on', (tester) async {
+    await open(tester, enabled: false, ageConfirmed: false);
+    await tester.tap(discordSwitch());
+    await tester.pumpAndSettle();
+    await next(tester);
+    await tester.tap(find.text(l10n.commonBack));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.discordAboutTitle), findsOneWidget);
+    await tester.tap(find.text(l10n.commonCancel));
+    await tester.pumpAndSettle();
+    expect(isOn(tester), isFalse);
+  });
+
+  testWidgets('who is too young cannot try another date at once', (
+    tester,
+  ) async {
+    await open(tester, enabled: false, ageConfirmed: false);
+    await tester.tap(discordSwitch());
+    await tester.pumpAndSettle();
+    await next(tester);
+    await turn(tester, 'month', 1);
+    await turn(tester, 'year', 13);
+    await next(tester);
+    expect(find.text(l10n.discordTooYoungTitle), findsOneWidget);
+    await tester.tap(find.text(l10n.commonOk));
+    await tester.pumpAndSettle();
+    expect(isOn(tester), isFalse);
+
+    await tester.tap(discordSwitch());
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.discordAboutTitle), findsNothing);
+    expect(find.text(l10n.discordTooYoungTitle), findsOneWidget);
+  });
+
+  testWidgets('one turned on before the age was asked waits for it', (
+    tester,
+  ) async {
+    await open(tester, enabled: true, ageConfirmed: false);
+    expect(isOn(tester), isFalse);
   });
 
   testWidgets('the picture says who is in the room, or how many', (

@@ -34,6 +34,18 @@ List<FriendRequest>? admitFriendRequest(
   return [...others, req];
 }
 
+/// The friend link of the device [id], reachable at [hosts] on [port]: as many
+/// addresses as whoever opens it reads.
+String friendLinkOf(List<String> hosts, int port, String id) => Uri(
+  scheme: 'flumael',
+  host: 'friend',
+  queryParameters: {
+    'h': hosts.take(RoomAddress.mostInLink).join(','),
+    'p': '$port',
+    'i': id,
+  },
+).toString();
+
 /// The id of the device a friend link was made on, which whoever answers must
 /// then be; null in an address and in a link that carries none.
 String? friendLinkId(String text) {

@@ -21,6 +21,7 @@ import 'package:flumael/shared/widgets/icons/app_icons.dart';
 import 'package:flumael/shared/widgets/icons/icon_mark.dart';
 import 'package:flumael/shared/widgets/icons/server_mark.dart';
 import 'package:flumael/shared/widgets/rows/setting_row.dart';
+import 'package:flumael/shared/widgets/rows/slice_grid.dart';
 import 'package:flumael/theme/flumael_shape.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
 import 'package:flumael/views/settings/pages/servers/server_actions.dart';
@@ -171,14 +172,37 @@ class StoragePage extends ConsumerWidget {
                 (usage.covers, coversInk),
               ],
             ),
+            const SizedBox(height: FlumaelTokens.controlGap),
+            SliceGrid(
+              columns: const [3],
+              radius: FlumaelShape.l,
+              children: [
+                for (final (bytes, word, ink) in [
+                  (usage.asked, l10n.settingsStorageFigureDownloaded, askedInk),
+                  (
+                    usage.automatic,
+                    l10n.settingsStorageFigureHeard,
+                    automaticInk,
+                  ),
+                  (
+                    usage.coversKnown ? usage.covers : null,
+                    l10n.settingsStorageFigureCovers,
+                    coversInk,
+                  ),
+                ])
+                  SliceFigure(
+                    bytes == null ? null : _size(context, bytes),
+                    word,
+                    mark: _Swatch(ink),
+                  ),
+              ],
+            ),
           ],
         ),
         SettingsColumns(
           start: [
             SettingsSection(
               title: l10n.settingsStorageSongsSection,
-              mark: _Swatch(askedInk),
-              note: _size(context, usage.asked),
               rows: [
                 for (final u in asked) serverRow(u),
                 SettingRow(
@@ -215,8 +239,6 @@ class StoragePage extends ConsumerWidget {
           end: [
             SettingsSection(
               title: l10n.settingsStorageAutoSection,
-              mark: _Swatch(automaticInk),
-              note: _size(context, ofItself),
               rows: [
                 SettingRow(
                   leading: const IconMark(AppIcons.history),

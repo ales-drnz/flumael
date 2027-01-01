@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/shared/widgets/app_menu/app_menu.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
 import 'package:flumael/theme/flumael_shape.dart';
@@ -30,12 +31,16 @@ class AppMenuItem extends StatefulWidget {
   /// It opens something else to choose from.
   final bool more;
 
-  /// What opens beside it under the pointer; a press still does [onPressed].
+  /// What opens beside it under the pointer, where there is room; a press still
+  /// does [onPressed].
   final WidgetBuilder? submenu;
 
   /// A press opens [submenu] too, under a finger as well: there is nothing
   /// else to do before one of them is chosen.
   final bool chooses;
+
+  /// The first row of a submenu its menu has turned to: a press goes back.
+  final bool _back;
 
   const AppMenuItem({
     super.key,
@@ -48,7 +53,8 @@ class AppMenuItem extends StatefulWidget {
     this.isDestructive = false,
     this.more = false,
     this.submenu,
-  }) : chooses = false;
+  }) : chooses = false,
+       _back = false;
 
   const AppMenuItem.choice({
     super.key,
@@ -61,7 +67,22 @@ class AppMenuItem extends StatefulWidget {
        selected = false,
        isDestructive = false,
        more = true,
-       chooses = true;
+       chooses = true,
+       _back = false;
+
+  const AppMenuItem.back({
+    super.key,
+    required this.label,
+    required VoidCallback this.onPressed,
+  }) : icon = AppIcons.chevron_left,
+       leading = null,
+       subtitle = null,
+       selected = false,
+       isDestructive = false,
+       more = false,
+       submenu = null,
+       chooses = false,
+       _back = true;
 
   static const double height = 44;
 
@@ -83,6 +104,7 @@ class _AppMenuItemState extends State<AppMenuItem> {
       return _panel(context);
     }
     return _Submenu(
+      label: widget.label,
       builder: submenu,
       onOpen: (open) => setState(() => _open = open),
       child: Builder(builder: _panel),
@@ -129,20 +151,27 @@ class _AppMenuItemState extends State<AppMenuItem> {
         : widget.onPressed;
     final enabled = onPressed != null;
     final on = enabled && (_hover || _focus || _open);
+    // Not under the pointer, whose own fill takes its place.
+    final chosen = widget.selected && enabled && !on;
     final color = !enabled
         ? t.inkDisabled
         : widget.isDestructive
         ? t.danger
+        : chosen
+        ? t.onTertiaryContainer
         : t.ink;
-    return MenuItemButton(
+    final row = MenuItemButton(
       onPressed: onPressed,
-      closeOnActivate: !widget.chooses,
+      closeOnActivate: !widget.chooses && !widget._back,
       onHover: (v) => setState(() => _hover = v),
       onFocusChange: (v) => setState(() => _focus = v),
       leadingIcon:
           widget.leading ??
           (widget.icon != null
               ? Icon(widget.icon, size: 20, color: color)
+              // Under the words of the way back, not under its glyph.
+              : MenuCardState.of(context).turned
+              ? const SizedBox.square(dimension: 20)
               : null),
       trailingIcon: _end(20, color),
       requestFocusOnHover: false,
@@ -154,7 +183,9 @@ class _AppMenuItemState extends State<AppMenuItem> {
         visualDensity: VisualDensity.standard,
         shape: WidgetStatePropertyAll(
           RoundedRectangleBorder(
-            borderRadius: MenuItemPlace.cornersOf(context),
+            borderRadius: chosen
+                ? BorderRadius.circular(FlumaelShape.m)
+                : MenuItemPlace.cornersOf(context),
           ),
         ),
         padding: const WidgetStatePropertyAll(
@@ -164,7 +195,7 @@ class _AppMenuItemState extends State<AppMenuItem> {
           on
               ? t.surfaceContainerHighest
               : widget.selected
-              ? t.secondaryContainer
+              ? t.tertiaryContainer
               : Colors.transparent,
         ),
         overlayColor: const WidgetStatePropertyAll(Colors.transparent),
@@ -175,21 +206,31 @@ class _AppMenuItemState extends State<AppMenuItem> {
       // a label wider than whatever the anchor leaves on screen overflows
       // rather than being clipped.
       child: _words(
-        FlumaelTokens.text(16, color: color, height: 24 / 16),
+        FlumaelTokens.text(
+          16,
+          color: color,
+          weight: widget._back ? FontWeight.w600 : FontWeight.w400,
+          height: 24 / 16,
+        ),
         t.inkMuted,
       ),
     );
+    if (!widget._back) return row;
+    return Semantics(hint: AppLocalizations.of(context).commonBack, child: row);
   }
 }
 
 /// A row with a panel beside it, open while the pointer is on either of the
-/// two. → opens it from the keyboard, ← gives the focus back.
+/// two. → opens it from the keyboard, ← gives the focus back. Where the panel
+/// has no room the card turns to it, for a press or → alone.
 class _Submenu extends StatefulWidget {
+  final String label;
   final WidgetBuilder builder;
   final ValueChanged<bool> onOpen;
   final Widget child;
 
   const _Submenu({
+    required this.label,
     required this.builder,
     required this.onOpen,
     required this.child,
@@ -215,7 +256,8 @@ class _SubmenuState extends State<_Submenu> {
 
   void _enter() {
     _timer?.cancel();
-    if (!_controller.isOpen) _timer = Timer(_opens, _show);
+    if (_controller.isOpen || !MenuCardState.of(context).hasRoomBeside) return;
+    _timer = Timer(_opens, _show);
   }
 
   void _leave() {
@@ -226,7 +268,11 @@ class _SubmenuState extends State<_Submenu> {
   }
 
   void _show() {
-    if (mounted) _controller.open();
+    if (!mounted) return;
+    final card = MenuCardState.of(context);
+    card.hasRoomBeside
+        ? _controller.open()
+        : card.turn(widget.label, widget.builder);
   }
 
   KeyEventResult _onRowKey(FocusNode node, KeyEvent event) {
@@ -236,7 +282,8 @@ class _SubmenuState extends State<_Submenu> {
     }
     _show();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _panel.traversalDescendants.firstOrNull?.requestFocus();
+      if (!mounted || !_controller.isOpen) return;
+      _panel.traversalDescendants.firstOrNull?.requestFocus();
     });
     return KeyEventResult.handled;
   }

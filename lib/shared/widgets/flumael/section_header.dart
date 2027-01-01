@@ -11,9 +11,6 @@ import 'package:material_ui/material_ui.dart';
 /// under it moves when the button arrives.
 class SectionHeader extends StatelessWidget {
   final String title;
-
-  /// Before the title: its colour in a chart.
-  final Widget? mark;
   final String? note;
 
   /// In the note's place: a link.
@@ -28,7 +25,6 @@ class SectionHeader extends StatelessWidget {
   const SectionHeader(
     this.title, {
     super.key,
-    this.mark,
     this.note,
     this.trailing,
     this.action,
@@ -42,7 +38,7 @@ class SectionHeader extends StatelessWidget {
     final t = FlumaelTokens.of(context);
     final style = FlumaelTokens.meta(color: t.inkMuted);
     final button = action != null && onAction != null;
-    final line = Row(
+    Widget line(double noteRoom) => Row(
       // A note stands on the title's baseline, a button beside its middle.
       crossAxisAlignment: button || tools != null
           ? CrossAxisAlignment.center
@@ -53,23 +49,13 @@ class SectionHeader extends StatelessWidget {
           flex: 3,
           child: Semantics(
             header: true,
-            child: mark == null
-                ? TitleText(title, role: role, maxLines: 2)
-                : Row(
-                    spacing: FlumaelTokens.inlineGap,
-                    children: [
-                      mark!,
-                      Flexible(
-                        child: TitleText(title, role: role, maxLines: 2),
-                      ),
-                    ],
-                  ),
+            child: TitleText(title, role: role, maxLines: 2),
           ),
         ),
         if (note != null) ...[
           const SizedBox(width: FlumaelTokens.controlGap),
-          Expanded(
-            flex: 2,
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: noteRoom),
             child: Text(note!, textAlign: TextAlign.end, style: style),
           ),
         ],
@@ -103,13 +89,20 @@ class SectionHeader extends StatelessWidget {
         ],
       ],
     );
-    if (role != TitleRole.section) return line;
+    // A note has the width of its words, up to two fifths of the line.
+    final whole = note == null
+        ? line(0)
+        : LayoutBuilder(
+            builder: (context, box) =>
+                line((box.maxWidth - FlumaelTokens.controlGap) * 2 / 5),
+          );
+    if (role != TitleRole.section) return whole;
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: ControlSize.s.height),
       child: Align(
         alignment: Alignment.centerLeft,
         heightFactor: 1,
-        child: line,
+        child: whole,
       ),
     );
   }

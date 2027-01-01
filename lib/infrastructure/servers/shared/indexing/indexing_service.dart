@@ -14,7 +14,8 @@ class IndexingOutcome {
   /// Tracks whose file is gone.
   final int removed;
 
-  /// The albums and artists whose folder has another image now.
+  /// The albums and artists whose folder has another image now, or whose files
+  /// changed.
   final Set<String> covers;
 
   /// Artists or albums have another id, and what names them was turned to it.
@@ -23,7 +24,7 @@ class IndexingOutcome {
   /// A playlist file came, went or changed.
   final bool playlists;
 
-  /// The library could not be reached: nothing is known of it.
+  /// The library could not be reached, or not all of it read or written.
   final bool failed;
 
   const IndexingOutcome({

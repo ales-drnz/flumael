@@ -8,15 +8,17 @@ import 'package:flumael/player/audio/providers/player_controller_provider.dart';
 import 'package:flumael/player/audio/providers/player_state_providers.dart';
 import 'package:flumael/player/audio/services/queued_servers.dart';
 import 'package:flumael/player/room/room_controls.dart';
-import 'package:flumael/player/widgets/player/sheet_travel.dart';
+import 'package:flumael/player/widgets/player/track_travel.dart';
 import 'package:flumael/shared/providers/favorites_repository.dart';
 import 'package:flumael/shared/services/error_reporter.dart';
 import 'package:flumael/shared/widgets/dialogs/error_dialog.dart';
+import 'package:flumael/shared/widgets/flumael/app_message.dart';
 import 'package:flumael/shared/widgets/flumael/button_groups.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
 import 'package:flumael/shared/widgets/flumael/glyph_swap.dart';
 import 'package:flumael/shared/widgets/flumael/pressable.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
+import 'package:flumael/shared/widgets/library/favourite_words.dart';
 import 'package:flumael/theme/flumael_motion.dart';
 import 'package:flumael/theme/flumael_shape.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
@@ -244,6 +246,7 @@ class PlayRing extends StatelessWidget {
         dimension: FlumaelTokens.controlM,
         child: CircularProgressIndicator(
           strokeWidth: 2,
+          trackGap: 2,
           color: color,
           backgroundColor: color.withValues(alpha: 0.28),
           value: FlumaelMotion.reduced(context) ? 0.25 : null,
@@ -378,9 +381,7 @@ class PlayerTransport extends ConsumerWidget {
       ? _group()
       : SizedBox(
           height: height,
-          child: Center(
-            child: TravelStop(travel, TravelEnd.openPlay, child: _here()),
-          ),
+          child: Center(child: _play(_here())),
         );
 
   /// In the room the transport has, and never as tall as the largest: it is as
@@ -392,6 +393,10 @@ class PlayerTransport extends ConsumerWidget {
       playingCorner: low ? FlumaelShape.l : playingCorner,
     );
   }
+
+  /// Where Play comes to from the pill, and leaves from for the sheet.
+  Widget _play(Widget child) =>
+      TravelStop.open(travel, TravelEnd.fromPlay, child: child);
 
   Widget _group() => ReactiveButtonGroup(
     gap: gap,
@@ -406,10 +411,8 @@ class PlayerTransport extends ConsumerWidget {
         child: SkipButton(next: false, size: height, fill: true),
       ),
       ReactiveItem(
-        child: TravelStop(
-          travel,
-          TravelEnd.openPlay,
-          child: PlayButton.wide(size: height, playingCorner: playingCorner),
+        child: _play(
+          PlayButton.wide(size: height, playingCorner: playingCorner),
         ),
       ),
       ReactiveItem.fixed(
@@ -433,7 +436,14 @@ bool _canShuffleRepeat(WidgetRef ref) =>
 class ShuffleButton extends ConsumerWidget {
   final double size;
 
-  const ShuffleButton({super.key, this.size = FlumaelTokens.controlM});
+  /// Says what it does in a word too.
+  final bool worded;
+
+  const ShuffleButton({
+    super.key,
+    this.size = FlumaelTokens.controlM,
+    this.worded = false,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -448,6 +458,7 @@ class ShuffleButton extends ConsumerWidget {
       width: IconButtonWidth.fill,
       toggled: on,
       tooltip: on ? l10n.shuffleOn : l10n.shuffleOff,
+      word: worded ? l10n.commonShuffle : null,
       onTap: _canShuffleRepeat(ref)
           ? ref.read(playerControllerProvider.notifier).toggleShuffle
           : null,
@@ -458,10 +469,25 @@ class ShuffleButton extends ConsumerWidget {
 class RepeatButton extends ConsumerWidget {
   final double size;
 
-  const RepeatButton({super.key, this.size = FlumaelTokens.controlM});
+  /// Says how it repeats in a few words too.
+  final bool worded;
+
+  const RepeatButton({
+    super.key,
+    this.size = FlumaelTokens.controlM,
+    this.worded = false,
+  });
+
+  static String wordOf(AppLocalizations l10n, TrackRepeatMode mode) =>
+      switch (mode) {
+        TrackRepeatMode.off => l10n.menuBarRepeat,
+        TrackRepeatMode.all => l10n.playerRepeatAll,
+        TrackRepeatMode.one => l10n.playerRepeatOne,
+      };
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
     final mode = ref.watch(
       playerControllerProvider.select(
         (s) => s.value?.repeatMode ?? TrackRepeatMode.off,
@@ -473,7 +499,8 @@ class RepeatButton extends ConsumerWidget {
       style: FlumaelButtonStyle.soft,
       width: IconButtonWidth.fill,
       toggled: mode != TrackRepeatMode.off,
-      tooltip: mode.accessibilityLabel(AppLocalizations.of(context)),
+      tooltip: mode.accessibilityLabel(l10n),
+      word: worded ? wordOf(l10n, mode) : null,
       onTap: _canShuffleRepeat(ref)
           ? ref.read(playerControllerProvider.notifier).cycleRepeatMode
           : null,
@@ -528,8 +555,9 @@ class PlayingHeart extends ConsumerWidget {
       onTap: entity == null
           ? null
           : () async {
+              final messenger = ScaffoldMessenger.maybeOf(context);
               try {
-                await (elsewhere == null
+                final told = await (elsewhere == null
                     ? toggleFavorite(ref, entity)
                     : toggleFavoriteOf(
                         ref,
@@ -537,6 +565,12 @@ class PlayingHeart extends ConsumerWidget {
                         server: elsewhere,
                         service: service!,
                       ));
+                if (!told) {
+                  showAppMessage(
+                    messenger,
+                    favouriteWords(l10n, added: !favorite, told: false),
+                  );
+                }
               } catch (e, s) {
                 ErrorReporter.report(
                   e,

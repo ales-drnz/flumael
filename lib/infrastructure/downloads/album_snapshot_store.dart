@@ -320,6 +320,68 @@ class AlbumSnapshotStore {
     return true;
   }
 
+  /// Removes [albumId] of [serverId], in use or not.
+  Future<void> deleteOf(String serverId, String albumId) =>
+      _serialize(() async {
+        await _db.transaction(() async {
+          await _deleteTracks(serverId, albumId);
+          await (_db.delete(_db.albumSnapshots)..where(
+                (t) => t.serverId.equals(serverId) & t.albumId.equals(albumId),
+              ))
+              .go();
+        });
+        if (_loadedFor == serverId) _cache.remove(albumId);
+      });
+
+  /// The snapshots of [serverId], in use or not, that have any of [trackIds],
+  /// and which of them.
+  Future<List<SnapshotHolder>> holdersOf(
+    String serverId,
+    Iterable<String> trackIds,
+  ) async {
+    final wanted = trackIds.toSet();
+    final t = _db.albumSnapshotTracks;
+    final rows =
+        await (_db.selectOnly(t)
+              ..addColumns([t.albumId, t.trackId])
+              ..where(t.serverId.equals(serverId)))
+            .get();
+    final held = <String, Set<String>>{};
+    for (final r in rows) {
+      final String track = r.read(t.trackId)!;
+      final String album = r.read(t.albumId)!;
+      if (wanted.contains(track)) {
+        held.putIfAbsent(album, () => <String>{}).add(track);
+      }
+    }
+    if (held.isEmpty) return const [];
+    final heads =
+        await (_db.select(_db.albumSnapshots)
+              ..where((s) => s.serverId.equals(serverId))
+              ..orderBy([(s) => OrderingTerm.asc(s.savedAt)]))
+            .get();
+    return [
+      for (final h in heads)
+        if (held[h.albumId] case final tracks?)
+          (
+            id: h.albumId,
+            name: _nameIn(h.entityJson),
+            isPlaylist: h.kind == MediaItemType.playlist.name,
+            trackIds: tracks,
+          ),
+    ];
+  }
+
+  static String _nameIn(String entityJson) {
+    try {
+      return MediaEntity.fromJson(
+        jsonDecode(entityJson) as Map<String, dynamic>,
+      ).name;
+    } catch (_) {
+      return '';
+    }
+  }
+
   Future<void> _deleteTracks(String serverId, String albumId) =>
       (_db.delete(_db.albumSnapshotTracks)..where(
             (t) => t.serverId.equals(serverId) & t.albumId.equals(albumId),
@@ -340,6 +402,14 @@ class AlbumSnapshotStore {
     return [for (final s in _cache.values) ?s.parse()];
   }
 }
+
+/// A downloaded collection that has some songs another one has too.
+typedef SnapshotHolder = ({
+  String id,
+  String name,
+  bool isPlaylist,
+  Set<String> trackIds,
+});
 
 class _Snapshot {
   _Snapshot({

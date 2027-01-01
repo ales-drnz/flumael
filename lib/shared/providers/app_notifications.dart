@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flumael/shared/providers/permissions.dart';
 import 'package:flumael/shared/providers/shared_preferences_provider.dart';
 import 'package:flumael/shared/services/notifications/app_notification.dart';
 import 'package:flumael/shared/services/notifications/notification_backend.dart';
+import 'package:flumael/shared/services/permissions/permission_backend.dart';
 import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -19,10 +21,14 @@ class NotificationsState {
   final Map<NotificationGroup, bool> groups;
   final NotificationPermission permission;
 
+  /// The system was asked for it.
+  final bool asked;
+
   const NotificationsState({
     required this.enabled,
     required this.groups,
     this.permission = NotificationPermission.unknown,
+    this.asked = false,
   });
 
   bool isOn(NotificationGroup g) => groups[g] ?? true;
@@ -31,10 +37,12 @@ class NotificationsState {
     bool? enabled,
     Map<NotificationGroup, bool>? groups,
     NotificationPermission? permission,
+    bool? asked,
   }) => NotificationsState(
     enabled: enabled ?? this.enabled,
     groups: groups ?? this.groups,
     permission: permission ?? this.permission,
+    asked: asked ?? this.asked,
   );
 
   @override
@@ -42,13 +50,15 @@ class NotificationsState {
       other is NotificationsState &&
       other.enabled == enabled &&
       mapEquals(other.groups, groups) &&
-      other.permission == permission;
+      other.permission == permission &&
+      other.asked == asked;
 
   @override
   int get hashCode => Object.hash(
     enabled,
     Object.hashAllUnordered(groups.keys.where(isOn)),
     permission,
+    asked,
   );
 }
 
@@ -66,6 +76,9 @@ class AppNotifications extends _$AppNotifications {
 
   /// Whether the user was asked for the system's permission.
   static const String askedPrefKey = 'notify_asked';
+
+  /// Whether the system itself was asked: it shows its question only once.
+  static const String requestedPrefKey = 'notify_requested';
 
   final _responses = StreamController<NotificationResponse>.broadcast();
   bool _foreground = true;
@@ -85,6 +98,7 @@ class AppNotifications extends _$AppNotifications {
         for (final g in NotificationGroup.values)
           g: prefs.getBool(g.prefKey) ?? g.wasOn(prefs.getBool),
       },
+      asked: prefs.getBool(requestedPrefKey) ?? false,
     );
   }
 
@@ -142,9 +156,21 @@ class AppNotifications extends _$AppNotifications {
   }
 
   Future<void> requestPermission() async {
-    await ref.read(sharedPreferencesProvider).setBool(askedPrefKey, true);
+    final prefs = ref.read(sharedPreferencesProvider);
+    await prefs.setBool(askedPrefKey, true);
     final p = await ref.read(notificationBackendProvider).requestPermission();
-    state = state.copyWith(permission: p);
+    await prefs.setBool(requestedPrefKey, true);
+    state = state.copyWith(permission: p, asked: true);
+  }
+
+  /// The button of who wants them now: the system is asked while it still
+  /// shows its question, and after that its settings are opened.
+  Future<void> allow() async {
+    final backend = ref.read(permissionBackendProvider);
+    if (!state.asked || await backend.notificationsMayBeAsked()) {
+      return requestPermission();
+    }
+    await backend.openSettings(SystemSettingsPage.notifications);
   }
 
   /// Shows [n] if the main switch and its group's are on and Flumael is not

@@ -8,6 +8,7 @@ import 'package:flumael/infrastructure/domain/music_service.dart';
 import 'package:flumael/infrastructure/domain/request_scope.dart';
 import 'package:flumael/infrastructure/models/media_entity.dart';
 import 'package:flumael/infrastructure/null_music_service.dart';
+import 'package:flumael/infrastructure/servers/shared/database/local_music_database.dart';
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/shared/providers/track_selection.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_chips.dart';
@@ -16,8 +17,10 @@ import 'package:flumael/shared/widgets/library/cover_grid.dart';
 import 'package:flumael/shared/widgets/library/loading.dart';
 import 'package:flumael/shared/widgets/library/track_row.dart';
 import 'package:flumael/views/library/pages/artist_page.dart';
+import 'package:flumael/views/search/recent_searches.dart';
 import 'package:flumael/views/search/search_category_page.dart';
 import 'package:flumael/views/search/search_over.dart';
+import 'package:flumael/views/search/search_results_view.dart';
 import 'package:flumael/views/search/search_suggestions.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -86,12 +89,14 @@ Future<SearchRig> _pump(
   _Service service, {
   double width = 900,
   double textScale = 1,
+  String? own,
 }) async {
   final rig = await pumpSearch(
     tester,
     service: service,
     width: width,
     textScale: textScale,
+    own: own,
   );
   rig.search.open(seed: 'min');
   await tester.pumpAndSettle();
@@ -156,7 +161,7 @@ void main() {
     );
   });
 
-  testWidgets('songs found are picked in place of the kinds, and let go with '
+  testWidgets('songs found are picked, a few or all in sight, and let go with '
       'the next search', (tester) async {
     final service = _Service()..songCount = 6;
     final rig = await pumpSearch(tester, service: service);
@@ -167,16 +172,16 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
     expect(rig.plays, isEmpty);
-    expect(find.text(l10n.menuPlayLast), findsOneWidget);
-    expect(find.byType(FlumaelChip), findsNothing);
     expect(
       rig.container.read(trackSelectionProvider).tracks.single.name,
       'Minuetto 1',
     );
 
-    await tester.tap(find.byTooltip(l10n.librarySelectionClear));
+    final selection = rig.container.read(trackSelectionProvider.notifier);
+    await selection.pickAll();
+    expect(rig.container.read(trackSelectionProvider).length, 4);
+    selection.clear();
     await tester.pumpAndSettle();
-    expect(find.byType(FlumaelChip), findsWidgets);
     // From the page's line, as what is under them.
     expect(
       tester.getRect(find.byType(FlumaelChip).first).left,
@@ -217,12 +222,25 @@ void main() {
 
   testWidgets('nothing found is not a failure, and is heard', (tester) async {
     final handle = tester.ensureSemantics();
-    await _pump(tester, _Service()..empty = true);
+    final rig = await _pump(tester, _Service()..empty = true);
     expect(find.text(l10n.searchNoResultsMessage('min')), findsOneWidget);
     expect(find.text(l10n.searchFailedTitle), findsNothing);
     expect(find.text(l10n.commonTryAgain), findsNothing);
     expect(_live(l10n.searchNoResultsMessage('min')), findsOne);
     handle.dispose();
+
+    // The searches before this one are under it.
+    rig.container.read(recentSearchesProvider.notifier)
+      ..add('blue')
+      ..add('min');
+    await tester.pumpAndSettle();
+    final results = find.byType(SearchResultsView);
+    Finder there(String words) =>
+        find.descendant(of: results, matching: find.text(words));
+    expect(there('min'), findsNothing);
+    await tester.tap(there('blue'));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.searchNoResultsMessage('blue')), findsOneWidget);
   });
 
   testWidgets('typing on searches once, keeps the old results meanwhile and '
@@ -298,6 +316,23 @@ void main() {
     expect((rig.opened.single as ArtistPage).id, 'ar1');
   });
 
+  testWidgets('what is opened from the results is remembered in the place of '
+      'the words', (tester) async {
+    final rig = await _pump(tester, _Service(), own: 's');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(rig.container.read(recentSearchesProvider), ['min']);
+    await tester.tap(find.text('Min').first);
+    await tester.pumpAndSettle();
+    expect((rig.opened.single as ArtistPage).id, 'ar1');
+    expect(rig.container.read(recentSearchesProvider), isEmpty);
+    final db = rig.container.read(localMusicDatabaseProvider);
+    final found = await db.select(db.recentFound).get();
+    expect(found.single.itemId, 'ar1');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   testWidgets("the on-screen keyboard's search key only puts it away", (
     tester,
   ) async {
@@ -335,6 +370,19 @@ void main() {
     expect(ids, [for (var i = 0; i < 6; i++) 'so$i']);
     expect(at, 2);
     expect(rig.opened, isEmpty);
+  });
+
+  testWidgets('the best match is not said again under it, and all of a kind '
+      'are offered only where there may be more', (tester) async {
+    await _pump(tester, _Service()..songCount = 4);
+    // The artist is the best match: no shelf of artists, with only them in it.
+    expect(find.text('Min'), findsOneWidget);
+    expect(find.text('Minaccia'), findsOneWidget);
+    // The chips' own, and no other.
+    expect(find.text(l10n.commonAll), findsOneWidget);
+    await tester.tap(find.widgetWithText(FlumaelChip, l10n.commonArtists));
+    await tester.pumpAndSettle();
+    expect(find.text('Min'), findsOneWidget, reason: 'the filter has them all');
   });
 
   testWidgets('a chip shows one kind in place; "Show more" only when the '

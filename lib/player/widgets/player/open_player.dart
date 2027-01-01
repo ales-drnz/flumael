@@ -12,7 +12,7 @@ import 'package:flumael/player/widgets/player/player_pages.dart';
 import 'package:flumael/player/widgets/player/player_progress.dart';
 import 'package:flumael/player/widgets/player/player_track.dart';
 import 'package:flumael/player/widgets/player/player_volume.dart';
-import 'package:flumael/player/widgets/player/room_line.dart';
+import 'package:flumael/player/widgets/player/playing_choices.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_slider.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
@@ -346,7 +346,7 @@ class _Names extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Flexible(child: PlayingTitle(size: size, album: true, centred: true)),
-        const RoomLine(),
+        const UnderNames(),
       ],
     ),
   );

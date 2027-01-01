@@ -58,7 +58,7 @@ final class ServerPingProvider
   }
 }
 
-String _$serverPingHash() => r'8646a18697586d4c38d90c27e25d1fa822542395';
+String _$serverPingHash() => r'7c2bed8adcb4ed0405f5e6b6c29cdc3ddf0b1d91';
 
 final class ServerPingFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<bool>, MusicServer> {

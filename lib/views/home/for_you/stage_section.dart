@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flumael/infrastructure/for_you/for_you_feed.dart';
+import 'package:flumael/infrastructure/for_you/mix_art.dart';
 import 'package:flumael/infrastructure/for_you/mix_spec.dart';
 import 'package:flumael/infrastructure/models/media_entity_artwork_ref.dart';
 import 'package:flumael/infrastructure/music_service_controller/providers/music_service_provider.dart';
@@ -56,7 +57,14 @@ class StageSection extends ConsumerWidget {
     final loading = homeSectionLoading(ref, HomeSection.forYou);
     final first = ref.watch(forYouFirstBuildProvider);
     final mixes = ref.watch(forYouCardsProvider);
-    final covers = stageCovers(mixes, ref.watch(ownServerIdProvider));
+    final server = ref.watch(ownServerIdProvider);
+    final covers = [
+      for (final id in stageCoverIds(mixes))
+        if (id != null && server != null)
+          ArtworkRef(serverId: server, itemId: id)
+        else
+          null,
+    ];
     final inset = PageInset.of(context);
     return Semantics(
       container: true,
@@ -124,20 +132,6 @@ class StageSection extends ConsumerWidget {
       ),
     );
   }
-}
-
-/// A cover for each mix, never the same twice where one of its others will do.
-List<ArtworkRef?> stageCovers(List<ForYouMixResult> mixes, String? serverId) {
-  final taken = <String>{};
-  return [
-    for (final mix in mixes)
-      if (mix.coverAlbumIds.where((id) => !taken.contains(id)).firstOrNull ??
-              mix.coverAlbumIds.firstOrNull
-          case final id? when serverId != null && (taken.add(id) || true))
-        ArtworkRef(serverId: serverId, itemId: id)
-      else
-        null,
-  ];
 }
 
 /// Why a mix is here, over its name.

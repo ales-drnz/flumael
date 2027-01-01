@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flumael/infrastructure/music_service_controller/music_service_controller.dart';
 import 'package:flumael/infrastructure/music_service_controller/providers/music_service_provider.dart';
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/player/room/room_library.dart';
@@ -26,7 +27,10 @@ import 'package:flumael/views/home/providers/home_taste.dart';
 import 'package:flumael/views/home/room_home_sections.dart';
 import 'package:flumael/views/home/shortcuts_section.dart';
 import 'package:flumael/views/home/stage_and_shortcuts.dart';
+import 'package:flumael/views/library/widgets/nothing_chosen.dart';
+import 'package:flumael/views/settings/pages/servers/server_actions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Home: the sections the user enabled, in the order they chose
@@ -142,6 +146,10 @@ class _HomeSections extends ConsumerWidget {
                 onAction: () => _refresh(ref, isAuthenticated),
               ),
             )
+          else if (visible.isEmpty)
+            SliverPageMessage(
+              child: _nothing(context, ref, l10n, sections: sections),
+            )
           else
             SliverList.list(
               children: [
@@ -166,6 +174,46 @@ class _HomeSections extends ConsumerWidget {
             ),
         ],
       ),
+    );
+  }
+
+  /// Nothing of [sections] has anything to show: the one thing that changes it.
+  PageMessage _nothing(
+    BuildContext context,
+    WidgetRef ref,
+    AppLocalizations l10n, {
+    required List<HomeSection> sections,
+  }) {
+    // Of what was added last alone it is known that there is no music at all.
+    if (!sections.contains(HomeSection.recentlyAdded)) {
+      return PageMessage(
+        icon: sections.isEmpty
+            ? AppIcons.visibility_off
+            : AppIcons.library_music,
+        title: sections.isEmpty
+            ? l10n.homeAllHiddenTitle
+            : l10n.homeNothingTitle,
+        actionLabel: l10n.homeChooseSections,
+        onAction: () => context.go('/settings/appearance/home_layout'),
+      );
+    }
+    if (ref.watch(collectingProvider)) return nothingChosen(context, ref);
+    final server = ref.watch(activeRoomLibraryProvider) != null
+        ? null
+        : ref.watch(musicServiceControllerProvider).value?.currentServer;
+    // Of files, the music is found by reading them again.
+    final files = server != null && isIndexedServer(server);
+    return PageMessage(
+      icon: AppIcons.library_music,
+      title: l10n.homeNoMusicTitle,
+      message: l10n.homeNoMusicMessage,
+      actionLabel: l10n.refresh,
+      onAction: files
+          ? () => reindexServer(context, ref, server)
+          : () => _refresh(ref, true),
+      second: server == null || files
+          ? null
+          : (l10n.homeChangeLibrary, () => chooseLibrary(context, ref, server)),
     );
   }
 

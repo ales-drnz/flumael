@@ -1,4 +1,5 @@
 import 'package:flumael/l10n/app_localizations.dart';
+import 'package:flumael/shared/utils/playback_labels.dart';
 import 'package:flumael/shared/widgets/flumael/fill_level.dart';
 import 'package:flumael/shared/widgets/flumael/pressable.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
@@ -166,7 +167,8 @@ class _EqBandsState extends State<EqBands> {
     widget.onChangeEnd(next);
   }
 
-  String _db(double g) => '${g > 0 ? '+' : ''}${g.toStringAsFixed(1)} dB';
+  String _db(double g) =>
+      '${decimalLabel(AppLocalizations.of(context).localeName, g, signed: true)} dB';
 
   @override
   Widget build(BuildContext context) {
@@ -239,6 +241,8 @@ class _EqBandsState extends State<EqBands> {
                       size: _size,
                       painter: _BandsPainter(
                         gains: gains,
+                        figure: (g) =>
+                            decimalLabel(l10n.localeName, g, signed: true),
                         bands: widget.bands,
                         zones: [
                           l10n.settingsEqBass,
@@ -313,6 +317,7 @@ class _Gain extends Intent {
 
 class _BandsPainter extends CustomPainter {
   final List<double> gains;
+  final String Function(double gain) figure;
   final List<String> bands;
 
   /// The names of the three parts, and the last band of the first two.
@@ -326,6 +331,7 @@ class _BandsPainter extends CustomPainter {
 
   _BandsPainter({
     required this.gains,
+    required this.figure,
     required this.bands,
     required this.zones,
     required this.active,
@@ -375,9 +381,7 @@ class _BandsPainter extends CustomPainter {
       }
       _text(
         canvas,
-        i == active
-            ? '${gains[i] > 0 ? '+' : ''}${gains[i].toStringAsFixed(1)}'
-            : bands[i],
+        i == active ? figure(gains[i]) : bands[i],
         Offset(c.dx, h + 5),
         i == active
             ? FlumaelTokens.labelM(color: ink)

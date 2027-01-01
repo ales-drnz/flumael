@@ -116,6 +116,13 @@ Future<void> serveRanged(
   await res.close().catchError((_) {});
 }
 
+Future<void> _answerEmpty(HttpResponse res, int status) async {
+  res
+    ..statusCode = status
+    ..contentLength = 0;
+  await res.close().catchError((_) {});
+}
+
 /// A file on the host's disk: a download, or a local-folder library.
 class FileRoomAudio implements RoomAudio {
   FileRoomAudio(this.path);
@@ -124,9 +131,29 @@ class FileRoomAudio implements RoomAudio {
   @override
   Future<void> serve(HttpRequest request) async {
     final file = File(path);
+    final int total;
+    try {
+      // Opened, not only measured: a file may tell its length and not its bytes.
+      final open = await file.open();
+      try {
+        total = await open.length();
+      } finally {
+        await open.close();
+      }
+    } on FileSystemException catch (e) {
+      // Without the path, which has the song's name in it.
+      final code = e.osError?.errorCode;
+      ErrorReporter.reportOnce(
+        RoomFileFailure(code),
+        null,
+        source: 'room',
+        key: 'file $code',
+      );
+      return _answerEmpty(request.response, HttpStatus.notFound);
+    }
     await serveRanged(
       request,
-      total: await file.length(),
+      total: total,
       contentType: audioContentType(_extension(path)),
       open: file.openRead,
     );
@@ -240,13 +267,6 @@ class HttpRoomAudio implements RoomAudio {
     await res.close().catchError((_) {});
   }
 
-  static Future<void> _answerEmpty(HttpResponse res, int status) async {
-    res
-      ..statusCode = status
-      ..contentLength = 0;
-    await res.close().catchError((_) {});
-  }
-
   /// Once per kind of failure. The URL is never part of the report: it
   /// carries the host's server token.
   static void _reportRelay(String what) => ErrorReporter.reportOnce(
@@ -255,6 +275,17 @@ class HttpRoomAudio implements RoomAudio {
     source: 'room',
     key: 'relay $what',
   );
+}
+
+/// A file of the host the room could not be given.
+class RoomFileFailure implements Exception {
+  const RoomFileFailure(this.code);
+
+  /// The system's error.
+  final int? code;
+
+  @override
+  String toString() => 'RoomFileFailure: a file does not open (error $code)';
 }
 
 /// A Plex or Jellyfin answer the room's audio proxy could not relay.

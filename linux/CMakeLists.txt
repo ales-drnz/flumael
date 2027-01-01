@@ -8,8 +8,7 @@ set(BINARY_NAME "flumael")
 # The unique GTK application identifier for this application. See:
 # https://wiki.gnome.org/HowDoI/ChooseApplicationID
 # The same reverse-DNS id as Android (`-` is `_`: Android and D-Bus names
-# forbid hyphens). Data written under an older id is moved on first launch by
-# lib/shared/services/app_id_migration.dart, which lists the old ids.
+# forbid hyphens). It names the folder of the app's data: never change it.
 set(APPLICATION_ID "io.github.ales_drnz.flumael")
 # flutter_secure_storage_linux labels its libsecret items with APPLICATION_ID,
 # fixed at compile time. Building the plugins with the id the keyring was

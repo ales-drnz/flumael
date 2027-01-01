@@ -22,6 +22,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 PlayEvent _event({
   required String trackId,
+  String? title,
   String? artistId = 'artist-1',
   String? artistName = 'Verdena',
   String? albumId = 'album-1',
@@ -34,6 +35,7 @@ PlayEvent _event({
   bool skipped = false,
 }) => PlayEvent(
   trackId: trackId,
+  title: title,
   artistId: artistId,
   artistName: artistName,
   albumId: albumId,
@@ -59,6 +61,39 @@ void main() {
 
   tearDown(() => db.close());
 
+  test('the last listens: the named ones, newest first, skips left out, and '
+      'again with each new one', () async {
+    DateTime at(int minute) => DateTime(2026, 12, 22, 15, minute);
+    await store.record(_event(trackId: 'a', title: 'A', at: at(1)));
+    await store.record(_event(trackId: 'private', at: at(2)));
+    await store.record(
+      _event(
+        trackId: 'skip',
+        title: 'Skip',
+        at: at(3),
+        completed: false,
+        skipped: true,
+      ),
+    );
+    await store.record(_event(trackId: 'b', title: 'B', at: at(4)));
+    activeServer = 'server-b';
+    await store.record(_event(trackId: 'other', title: 'Other', at: at(5)));
+    activeServer = 'server-a';
+
+    final seen = <List<String>>[];
+    final sub = store
+        .watchListens(limit: 2)
+        .listen((l) => seen.add([for (final e in l) e.title!]));
+    await pumpEventQueue();
+    await store.record(_event(trackId: 'c', title: 'C', at: at(6)));
+    await pumpEventQueue();
+    await sub.cancel();
+    expect(seen, [
+      ['B', 'A'],
+      ['C', 'B'],
+    ]);
+  });
+
   group('write path', () {
     test('records an event and reads it back with fields intact', () async {
       await store.record(
@@ -74,6 +109,28 @@ void main() {
       expect(e.genres, ['Rock', 'Alternative']);
       expect(e.productionYear, 2004);
       expect(e.completed, isTrue);
+    });
+
+    test('a listen that went on keeps its row, on its server alone', () async {
+      final at = DateTime(2026, 3, 1, 22, 10, 5, 300);
+      PlayEvent heard(int ms) => PlayEvent(
+        trackId: 'track-1',
+        title: 'Song',
+        startedAt: at,
+        playedMs: ms,
+        skipped: ms < 30000,
+      );
+      expect(await store.revise(heard(1)), isFalse);
+      await store.record(heard(20000));
+      await store.record(_event(trackId: 'track-2'));
+      activeServer = 'other';
+      expect(await store.revise(heard(90000)), isFalse);
+      activeServer = 'server-a';
+      expect(await store.revise(heard(90000)), isTrue);
+      final events = await store.recentEvents();
+      expect(events, hasLength(2));
+      final row = events.firstWhere((e) => e.trackId == 'track-1');
+      expect((row.playedMs, row.skipped), (90000, false));
     });
 
     test('refuses to write with no active server', () async {
@@ -158,17 +215,48 @@ void main() {
   group('retention', () {
     test('prune drops events past the retention horizon', () async {
       final now = DateTime.now();
+      // The first write prunes by itself.
+      await store.record(_event(trackId: 'fresh', at: now));
+      await pumpEventQueue();
       await store.record(
         _event(
           trackId: 'ancient',
           at: now.subtract(PlayEventStore.retention + const Duration(days: 5)),
         ),
       );
-      await store.record(_event(trackId: 'fresh', at: now));
+      expect(await store.countEvents(), 2);
 
       await store.prune();
 
       expect((await store.recentEvents()).map((e) => e.trackId), ['fresh']);
+    });
+
+    test('every launch and every server prunes with its first write', () async {
+      final old = DateTime.now().subtract(
+        PlayEventStore.retention + const Duration(days: 5),
+      );
+      await store.record(_event(trackId: 'first'));
+      await pumpEventQueue();
+      await store.record(_event(trackId: 'old', at: old));
+      activeServer = 'server-b';
+      store.reset();
+      await store.record(_event(trackId: 'first'));
+      await pumpEventQueue();
+      await store.record(_event(trackId: 'old', at: old));
+      await pumpEventQueue();
+      expect(await store.countEvents(), 2, reason: 'not on every write');
+
+      store = PlayEventStore(db, () => activeServer);
+      for (final server in ['server-a', 'server-b']) {
+        activeServer = server;
+        store.reset();
+        await store.record(_event(trackId: 'next'));
+        await pumpEventQueue();
+        expect((await store.recentEvents()).map((e) => e.trackId), [
+          'next',
+          'first',
+        ]);
+      }
     });
 
     test('prune trims to the newest maxEventsPerServer rows', () async {

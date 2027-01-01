@@ -81,6 +81,7 @@ class _Harness {
         this.heard.add(heard.inSeconds);
         return writes;
       },
+      onPause: (t, heard, _) => pauses.add('${t.itemId} ${heard.inSeconds}'),
       now: () => now,
       progressInterval: const Duration(milliseconds: 40),
     );
@@ -93,6 +94,7 @@ class _Harness {
   final intent = StreamController<bool>.broadcast(sync: true);
   final ended = StreamController<bool>.broadcast(sync: true);
   final listens = <String>[];
+  final pauses = <String>[];
 
   /// What writing a listen takes, null for no time.
   Future<void>? writes;
@@ -336,6 +338,66 @@ void main() {
       expect(h.heard.last, closeTo(30, 1));
     },
   );
+
+  test('what the track before still says is not the next one\'s', () async {
+    final h = _Harness();
+    h.current.add(_track('a'));
+    h.play();
+    h.hear(0, 238);
+    // Another is chosen, and the player goes on with `a` until it opens.
+    h.current.add(_track('b'));
+    h.hear(238, 240);
+    h.at(0);
+    h.hear(0, 30);
+    await h.reporter.close();
+    expect(h.server.calls, [
+      'start a 240',
+      'stop a 238',
+      'start b 240',
+      'stop b 30',
+    ]);
+    expect(h.heard, [238, 30]);
+  });
+
+  test('a track that never opens was not heard', () async {
+    final h = _Harness();
+    h.current.add(_track('a'));
+    h.play();
+    h.hear(0, 200);
+    h.current.add(_track('b'));
+    h.at(201);
+    await h.reporter.close();
+    expect(h.listens, ['a 200', 'b 0']);
+  });
+
+  test('one that starts further on is heard at once, from there', () async {
+    final h = _Harness();
+    h.current.add(_track('a'));
+    h.play();
+    h.hear(0, 60);
+    // The player goes to 0 as it opens, then to where it was asked for.
+    h.current.add(_track('b'));
+    h
+      ..at(0)
+      ..at(120)
+      ..hear(120, 130);
+    await h.reporter.close();
+    expect(h.listens, ['a 60', 'b 130']);
+    expect(h.heard.last, 10);
+  });
+
+  test('a pause is told with what was heard until then', () async {
+    final h = _Harness();
+    h.current.add(_track('a'));
+    h.play();
+    h.hear(0, 60);
+    h.pause();
+    h.play();
+    h.hear(60, 90);
+    await h.reporter.close();
+    expect(h.pauses, ['a 60']);
+    expect(h.heard, [90]);
+  });
 
   test('a lap needs a length, and a short one has short edges', () {
     const s = Duration(seconds: 1);

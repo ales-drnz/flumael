@@ -118,13 +118,20 @@ class DetailArtist extends StatelessWidget {
 class DetailGenres extends ConsumerStatefulWidget {
   final List<String> names;
 
-  const DetailGenres(this.names, {super.key});
+  /// The figures they go on from, in the middle of the page; null where they
+  /// have a line of their own.
+  final String? after;
+
+  const DetailGenres(this.names, {super.key, this.after});
 
   @override
   ConsumerState<DetailGenres> createState() => _DetailGenresState();
 }
 
 class _DetailGenresState extends ConsumerState<DetailGenres> {
+  /// The font's, after a comma.
+  static const double _space = 4;
+
   bool _busy = false;
 
   Future<void> _open(String name) async {
@@ -152,11 +159,31 @@ class _DetailGenresState extends ConsumerState<DetailGenres> {
       color: FlumaelTokens.of(context).inkMuted,
       height: 20 / 14,
     );
+    final names = widget.names.take(3).toList();
+    Widget link(String name) =>
+        TextLink(name, style: style, onTap: () => _open(name));
+    final after = widget.after;
+    if (after == null) {
+      return Wrap(
+        spacing: FlumaelTokens.controlGap,
+        children: [for (final name in names) link(name)],
+      );
+    }
     return Wrap(
-      spacing: FlumaelTokens.controlGap,
+      alignment: WrapAlignment.center,
+      spacing: _space,
       children: [
-        for (final name in widget.names.take(3))
-          TextLink(name, style: style, onTap: () => _open(name)),
+        if (after.isNotEmpty)
+          Text('$after,', textAlign: TextAlign.center, style: style),
+        for (final (i, name) in names.indexed)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: link(name)),
+              if (i < names.length - 1)
+                ExcludeSemantics(child: Text(',', style: style)),
+            ],
+          ),
       ],
     );
   }

@@ -63,7 +63,14 @@ class FriendJoinAsk {
 @immutable
 class FriendsState {
   final bool loaded;
+
+  /// Friends can reach this device: it has a link to give.
+  final bool reachable;
   final FriendsSettings settings;
+
+  /// Some of what plays was heard in a private session: nobody is told of it,
+  /// not even once the session is over.
+  final bool privateListen;
   final FriendData data;
 
   /// Friends connected right now, with what they say they are doing.
@@ -76,7 +83,9 @@ class FriendsState {
 
   const FriendsState({
     this.loaded = false,
+    this.reachable = false,
     this.settings = const FriendsSettings(),
+    this.privateListen = false,
     this.data = const FriendData(),
     this.online = const {},
     this.nearby = const [],
@@ -86,9 +95,14 @@ class FriendsState {
 
   List<Friend> get friends => data.friends;
 
+  /// Whether what plays is kept from everyone.
+  bool get hidesPlaying => settings.privateSession || privateListen;
+
   FriendsState copyWith({
     bool? loaded,
+    bool? reachable,
     FriendsSettings? settings,
+    bool? privateListen,
     FriendData? data,
     Map<String, FriendStatus>? online,
     List<NearbyPerson>? nearby,
@@ -96,7 +110,9 @@ class FriendsState {
     bool? discoveryAvailable,
   }) => FriendsState(
     loaded: loaded ?? this.loaded,
+    reachable: reachable ?? this.reachable,
     settings: settings ?? this.settings,
+    privateListen: privateListen ?? this.privateListen,
     data: data ?? this.data,
     online: online ?? this.online,
     nearby: nearby ?? this.nearby,

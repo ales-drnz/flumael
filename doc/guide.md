@@ -47,13 +47,13 @@ Home shows the music you go back to most, what friends are playing and what was 
 
 <picture><img src="../imgs/figures/player.webp" width="100%" alt="The open player, with its lyrics and its queue"></picture>
 
-The player takes the colour of the cover that is playing, and the rest of the app a lighter tint of it. You can turn off either in the settings, under Appearance. On a phone, swipe the player up to open it and down to close it. On a computer, lyrics, queue and room open in its column, or over the whole window.
+The player takes the colour of the cover that is playing, and the rest of the app a lighter tint of it. You can turn off either in the settings, under Appearance, or under Look and language on a phone. On a phone, swipe the player up to open it and down to close it. On a computer, lyrics, queue and room open in its column, or over the whole window.
 
 - **Lyrics** come from the server, the tags of the file or an `.lrc` file next to it. If they include timings, they scroll with the song.
 - **Queue**: drag a song to move it, or save the queue as a playlist. It comes back, paused, the next time you open the app.
-- **Info** shows the audio format, and whether the server is converting it.
+- **Info** shows the audio format, and whether the server is converting it. When the sound changes on its way to the speakers, the question mark says how and why.
 
-Albums play without gaps between songs. ReplayGain, a ten-band equaliser and the effects are in the settings, under Playback. Each way of listening, such as headphones or small speakers, keeps its own sound settings.
+Albums play without gaps between songs. ReplayGain, a ten-band equaliser and the effects are in the settings, under Playback, or under Sound on a phone. Each way of listening, such as headphones or small speakers, keeps its own sound settings.
 
 On Android and iOS, the home screen widget shows the current song in the colour of its cover, with Play and Next. When the app is closed it shows the last song, and Play resumes it without opening the app. On iOS the buttons need iOS 17, and the widget stays empty in an `.ipa` you sign yourself.
 
@@ -76,9 +76,19 @@ Friends are off until you turn them on. Devices then find each other on your net
 
 In a **room** everybody hears the same song at the same time. The music comes from the host's library, so guests do not need a server. The host decides who can add songs, change the queue or control the player. The room's settings list the devices that can join without asking. [SECURITY.md](../SECURITY.md) says what these features protect and what they do not.
 
-Discord can show what you are playing. This is off by default: turn it on in the settings, under Sharing. On a computer or an Android device the Discord app is enough. On an iPhone or iPad, link your Discord account. A linked account also shows what you play while Discord is closed. The Linux build for Arm does not have this setting, because Discord does not support it.
+Discord can show what you are playing. This is off by default: turn it on in the settings, under Sharing. Discord is only for people aged 16 or over, and the app may ask for the month and year of your birth before it turns on. On Windows, Linux and Android the Discord app is enough. On a Mac, an iPhone or an iPad, link your Discord account. A linked account also shows what you play while Discord is closed. The Linux build for Arm does not have this setting, because Discord does not support it.
 
 ---
+
+### Sharing rules
+
+They apply to Friends and to rooms, and the app asks you to accept them once.
+
+- Nothing sexual, violent, hateful or illegal in names and pictures.
+- Don't use someone else's name or picture.
+- Don't harass or threaten anyone.
+
+You can block friends, anyone who sends you a request and anyone in your room: their device can't send you requests or join your rooms. The people you blocked are in the settings, under Sharing.
 
 ## <picture><img src="../imgs/figures/title_dns.svg" width="28" align="absmiddle" alt=""></picture> Sources
 
@@ -88,7 +98,7 @@ Discord can show what you are playing. This is off by default: turn it on in the
 | Samba | A share on your network, read and indexed on the device. Its M3U files are playlists, and **Export playlist** in a playlist's menu writes one |
 | Folder | The music already on the device, with the same playlists |
 
-Add as many as you like and switch between them in the settings under Server. Passwords and tokens are kept in the keychain of the system. On Linux this is the keyring of your desktop.
+Add as many as you like. In the settings, under Server, each music library is a tile: press one to listen from it. Passwords and tokens are kept in the keychain of the system. On Linux this is the keyring of your desktop.
 
 ---
 
@@ -100,7 +110,7 @@ Download a song, an album or a playlist from its menu. You can download as much 
 - **Mobile data**: large downloads wait for Wi-Fi, unless you confirm them. Automatic saving never uses mobile data.
 - **In the background**: on Android 14, iOS 26 and later, downloads continue while you use other apps, and the system shows their progress. On older versions they continue when you open Flumael again.
 - **Playlists**: a downloaded playlist is **kept up to date**. Songs added to it are downloaded, and songs taken out are removed from the device, unless you downloaded them separately. This happens only on Wi-Fi and when there is enough space. You can turn it off in the menu of the playlist.
-- **Quality** is in the settings, under Playback.
+- **Quality** is in the settings, under Playback, or under Quality and lyrics on a phone.
 
 ---
 

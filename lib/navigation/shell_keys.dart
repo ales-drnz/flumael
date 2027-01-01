@@ -1,3 +1,4 @@
+import 'package:flumael/navigation/widgets/shell_section.dart';
 import 'package:flumael/views/search/global_search.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show kBackMouseButton;
@@ -124,6 +125,18 @@ enum ShellKeyAction {
 
   /// F5, Ctrl/⌘+R: reads the page on screen again.
   refresh,
+
+  /// Ctrl/⌘+A: picks every song of the list on screen.
+  selectAll,
+
+  /// Ctrl/⌘+comma.
+  settings,
+
+  /// Ctrl/⌘+1 to 4.
+  home,
+  library,
+  downloads,
+  friends,
 }
 
 /// How far Shift+← / Shift+→ move the playhead.
@@ -193,6 +206,10 @@ ShellKeyAction shellKeyAction(
       !keys.isAltPressed) {
     return ShellKeyAction.openSearch;
   }
+  final place = _placeKey(event, keys);
+  if (place != ShellKeyAction.none) {
+    return isFocusInPopup() ? ShellKeyAction.none : place;
+  }
   if (event.logicalKey == LogicalKeyboardKey.slash &&
       (keys.isControlPressed || keys.isMetaPressed) &&
       !keys.isAltPressed &&
@@ -207,8 +224,8 @@ ShellKeyAction shellKeyAction(
   return ShellKeyAction.startSearch;
 }
 
-/// The keys for the window's parts and its page: none of them writes, so a
-/// field leaves them alone.
+/// The keys for the window's parts and its page. None of them writes, so they
+/// answer in a field too, but for the one that picks: there it is the text's.
 ShellKeyAction _windowKey(KeyEvent event, HardwareKeyboard keys) {
   final mac = defaultTargetPlatform == TargetPlatform.macOS;
   final main = mac ? keys.isMetaPressed : keys.isControlPressed;
@@ -223,6 +240,32 @@ ShellKeyAction _windowKey(KeyEvent event, HardwareKeyboard keys) {
       ShellKeyAction.refresh,
     LogicalKeyboardKey.keyR when main && !keys.isShiftPressed =>
       ShellKeyAction.refresh,
+    LogicalKeyboardKey.keyA
+        when main && !keys.isShiftPressed && !isEditingText() =>
+      ShellKeyAction.selectAll,
+    _ => ShellKeyAction.none,
+  };
+}
+
+/// The keys for a place of the app, from anywhere in it: a field and the open
+/// player let them through.
+ShellKeyAction _placeKey(KeyEvent event, HardwareKeyboard keys) {
+  final mac = defaultTargetPlatform == TargetPlatform.macOS;
+  final (main, other) = mac
+      ? (keys.isMetaPressed, keys.isControlPressed)
+      : (keys.isControlPressed, keys.isMetaPressed);
+  if (!main || other || keys.isAltPressed) return ShellKeyAction.none;
+  final key = event.logicalKey;
+  if (!keys.isShiftPressed) {
+    if (key == LogicalKeyboardKey.keyF) return ShellKeyAction.openSearch;
+    if (key == LogicalKeyboardKey.comma) return ShellKeyAction.settings;
+  }
+  // By their place: some keyboards write a figure with Shift.
+  return switch (event.physicalKey) {
+    PhysicalKeyboardKey.digit1 => ShellKeyAction.home,
+    PhysicalKeyboardKey.digit2 => ShellKeyAction.library,
+    PhysicalKeyboardKey.digit3 => ShellKeyAction.downloads,
+    PhysicalKeyboardKey.digit4 => ShellKeyAction.friends,
     _ => ShellKeyAction.none,
   };
 }
@@ -298,6 +341,11 @@ class ShellKeys extends StatelessWidget {
 
   /// F5: the page on screen is read again.
   final VoidCallback? onRefresh;
+
+  /// Ctrl+A: returns whether there is a list to pick from.
+  final bool Function()? onSelectAll;
+  final VoidCallback? onSettings;
+  final ValueChanged<ShellSection>? onSection;
   final Widget child;
 
   const ShellKeys({
@@ -314,8 +362,16 @@ class ShellKeys extends StatelessWidget {
     this.onShortcuts,
     this.onPane,
     this.onRefresh,
+    this.onSelectAll,
+    this.onSettings,
+    this.onSection,
     required this.child,
   });
+
+  KeyEventResult _go(ShellSection section) {
+    onSection?.call(section);
+    return onSection == null ? KeyEventResult.ignored : KeyEventResult.handled;
+  }
 
   KeyEventResult _onKey(FocusNode _, KeyEvent event) {
     switch (shellKeyAction(
@@ -366,6 +422,21 @@ class ShellKeys extends StatelessWidget {
       case ShellKeyAction.refresh:
         if (onRefresh == null) return KeyEventResult.ignored;
         onRefresh!();
+      case ShellKeyAction.selectAll:
+        return onSelectAll?.call() ?? false
+            ? KeyEventResult.handled
+            : KeyEventResult.ignored;
+      case ShellKeyAction.settings:
+        if (onSettings == null) return KeyEventResult.ignored;
+        onSettings!();
+      case ShellKeyAction.home:
+        return _go(ShellSection.home);
+      case ShellKeyAction.library:
+        return _go(ShellSection.library);
+      case ShellKeyAction.downloads:
+        return _go(ShellSection.downloads);
+      case ShellKeyAction.friends:
+        return _go(ShellSection.friends);
     }
     return KeyEventResult.handled;
   }

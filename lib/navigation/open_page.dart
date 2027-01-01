@@ -86,10 +86,21 @@ Widget? detailPageFor(MediaEntity entity) => switch (entity.type) {
   _ => null,
 };
 
+/// Hears of each item whose page is opened from inside it.
+class OpenedScope extends InheritedWidget {
+  final ValueChanged<MediaEntity> onOpen;
+
+  const OpenedScope({super.key, required this.onOpen, required super.child});
+
+  @override
+  bool updateShouldNotify(OpenedScope old) => false;
+}
+
 /// Opens [entity]'s detail page in the current section.
 void openEntity(BuildContext context, MediaEntity entity) {
   final page = detailPageFor(entity);
   if (page == null) return;
+  context.getInheritedWidgetOfExactType<OpenedScope>()?.onOpen(entity);
   openPage(context, page, from: coverOf(context, entity));
 }
 

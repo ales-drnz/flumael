@@ -7,6 +7,7 @@ import 'package:flumael/shared/widgets/library/cover_card.dart';
 import 'package:flumael/shared/widgets/library/cover_morph.dart';
 import 'package:flumael/shared/widgets/library/entity_row.dart';
 import 'package:flumael/views/library/library_list.dart';
+import 'package:flumael/views/library/providers/library_filters.dart';
 import 'package:flumael/views/library/providers/library_sort_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,8 +33,16 @@ class _Albums extends NullMusicService {
     bool isFavorite = false,
     PlayedFilter played = PlayedFilter.any,
   }) async => [
-    for (var i = startIndex; i < 40; i++)
-      MediaEntity(id: 'a$i', name: 'Album $i', type: MediaItemType.album),
+    for (
+      var i = startIndex;
+      i < 40;
+      i += played == PlayedFilter.unplayed ? 2 : 1
+    )
+      MediaEntity(
+        id: 'a${descending ? 39 - i : i}',
+        name: 'Album $i',
+        type: MediaItemType.album,
+      ),
   ];
 }
 
@@ -93,4 +102,56 @@ void main() {
       },
     );
   }
+
+  testWidgets('on a filter the covers go to their new places, on an order that '
+      'changes them all the list only fades', (tester) async {
+    await pumpLibrary(
+      tester,
+      const LibraryList(category: LibrarySortCategory.albums),
+      service: _Albums(),
+      size: const Size(390, 800),
+    );
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(LibraryList)),
+    );
+    // Its cover in the list, and not the one on its way over it.
+    Rect at(String id) => tester.getRect(
+      find.byWidgetPredicate((w) => w is MorphCover && w.id == id),
+    );
+    final flying = find.descendant(
+      of: find.byType(CoverMorph),
+      matching: find.byType(Flow),
+    );
+    int flights() => flying.evaluate().isEmpty
+        ? 0
+        : tester.widget<Flow>(flying).children.length;
+
+    final from = at('a2');
+    container
+        .read(libraryFiltersProvider(LibrarySortCategory.albums).notifier)
+        .set(const {LibraryFilter.unplayed});
+    await tester.pump();
+    // The old count stays until the new one is known.
+    for (final _ in [1, 2]) {
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(find.textContaining(RegExp(r'^\d+ albums$')), findsOneWidget);
+    }
+    expect(at('a2').left, isNot(from.left));
+    expect(flights(), greaterThan(1));
+    await settle(tester);
+    expect(flights(), 0);
+
+    await container
+        .read(
+          librarySortControllerProvider(LibrarySortCategory.albums).notifier,
+        )
+        .setSortOrder(LibrarySortOrder.descending);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(at('a39').top, lessThan(400));
+    expect(flights(), 0);
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+  });
 }

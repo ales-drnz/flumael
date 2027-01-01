@@ -12,6 +12,7 @@ import 'package:flumael/infrastructure/servers/shared/database/local_music_datab
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/navigation/app_navigation.dart';
 import 'package:flumael/navigation/back_follow.dart';
+import 'package:flumael/navigation/open_page.dart';
 import 'package:flumael/navigation/pane_size.dart';
 import 'package:flumael/navigation/router.dart' show branchNavigatorKeys;
 import 'package:flumael/navigation/shell_keys.dart';
@@ -25,13 +26,14 @@ import 'package:flumael/player/providers/player_view_requests.dart';
 import 'package:flumael/player/providers/replaced_queue.dart';
 import 'package:flumael/player/widgets/player/cover_flight.dart';
 import 'package:flumael/player/widgets/player/open_player.dart';
+import 'package:flumael/player/widgets/player/phone_player.dart';
 import 'package:flumael/player/widgets/player/player_column.dart';
 import 'package:flumael/player/widgets/player/player_controls.dart';
 import 'package:flumael/player/widgets/player/player_queue.dart';
 import 'package:flumael/player/widgets/player/player_rail.dart';
 import 'package:flumael/player/widgets/player/player_strip.dart';
 import 'package:flumael/player/widgets/player/player_track.dart';
-import 'package:flumael/player/widgets/player/sheet_travel.dart';
+import 'package:flumael/player/widgets/player/track_travel.dart';
 import 'package:flumael/shared/providers/app_notifications.dart'
     show notificationBackendProvider;
 import 'package:flumael/shared/widgets/app_menu/app_menu.dart';
@@ -1273,6 +1275,122 @@ void main() {
     }
   });
 
+  group('a page opened from the open player', () {
+    Future<void> openFrom(WidgetTester tester, String name) async {
+      openPage(
+        tester.element(find.byType(PhonePlayer)),
+        Center(child: Text(name)),
+      );
+      await tester.pumpAndSettle();
+      _expectClosed(tester);
+      expect(find.text(name), findsOneWidget);
+    }
+
+    PlayerView view(WidgetTester tester) =>
+        tester.widget<PhonePlayer>(find.byType(PhonePlayer)).view;
+
+    for (final on in [PlayerView.cover, PlayerView.queue]) {
+      testWidgets('gives it back on ${on.name}, once', (tester) async {
+        await _pump(tester);
+        requestPlayerView(on);
+        await tester.pumpAndSettle();
+        await openFrom(tester, 'artist');
+        // One further from there is on the way back too.
+        openPage(
+          tester.element(find.text('artist')),
+          const Center(child: Text('album')),
+        );
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        _expectClosed(tester);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(_field(tester), Offset.zero & tester.view.physicalSize);
+        expect(view(tester), on);
+        expect(find.text('artist', skipOffstage: false), findsNothing);
+        if (on != PlayerView.cover) {
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+        }
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        _expectClosed(tester);
+        await unmount(tester);
+      });
+    }
+
+    testWidgets(
+      'does not once one went elsewhere, or opened the player again',
+      (tester) async {
+        await _pump(tester);
+        requestPlayerView(PlayerView.cover);
+        await tester.pumpAndSettle();
+        await openFrom(tester, 'artist');
+        await tester.tap(find.byTooltip('Library'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Home'));
+        await tester.pumpAndSettle();
+        expect(find.text('artist'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        _expectClosed(tester);
+
+        requestPlayerView(PlayerView.cover);
+        await tester.pumpAndSettle();
+        await openFrom(tester, 'album');
+        await tester.tap(find.text('Song 1'));
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        _expectClosed(tester);
+        expect(find.text('album'), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        _expectClosed(tester);
+        await unmount(tester);
+      },
+    );
+  });
+
+  group('the name and Play', () {
+    for (final view in [PlayerView.cover, PlayerView.queue]) {
+      testWidgets('go from the pill to ${view.name} and are never in two '
+          'places', (tester) async {
+        await _pump(tester);
+        // Drawn by the travel alone while it is on its way.
+        void one() {
+          final travel = tester
+              .widget<TravellingTrack>(find.byType(TravellingTrack))
+              .travel;
+          expect(travel, isA<PlayerTravel>());
+          expect(travel.travelling, isTrue);
+          final box = tester.renderObject<RenderBox>(
+            find.byType(TravellingTrack),
+          );
+          expect(box.size.isEmpty, isFalse);
+        }
+
+        requestPlayerView(view);
+        await tester.pump();
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          one();
+        }
+        // Turned round on its way.
+        await tester.binding.handlePopRoute();
+        if (view != PlayerView.cover) await tester.binding.handlePopRoute();
+        for (var i = 0; i < 3; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await tester.pumpAndSettle();
+        _expectClosed(tester);
+        expect(find.byType(TravellingTrack), findsNothing);
+        await unmount(tester);
+      });
+    }
+  });
+
   group("Android's back gesture", () {
     final android = TargetPlatformVariant.only(TargetPlatform.android);
 
@@ -1411,7 +1529,7 @@ void main() {
         double rise() => tester
             .widget<TravellingTrack>(find.byType(TravellingTrack))
             .travel
-            .rise
+            .way
             .value;
         await start(tester);
         await swipe(tester);

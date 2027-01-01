@@ -12,6 +12,7 @@ import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_text_field.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
 import 'package:flumael/shared/widgets/people/fingerprint.dart';
+import 'package:flumael/shared/widgets/people/invite.dart';
 import 'package:flumael/shared/widgets/people/room_widgets.dart';
 import 'package:flumael/shared/widgets/states/page_message.dart';
 import 'package:flumael/theme/app_theme.dart';
@@ -215,16 +216,15 @@ void main() {
     Finder button(String label) => find.widgetWithText(FlumaelButton, label);
     final box = tester.getRect(find.byType(FlumaelTextField));
     final send = tester.getRect(button(l10n.friendsAddAsk));
-    final copy = tester.getRect(button(l10n.friendsCopyMyLink));
     expect(send.top, box.top);
     expect(send.height, box.height);
     expect(send.right, box.right);
-    expect((copy.left, copy.right), (box.left, box.right));
-    expect(copy.height, box.height);
-    // The one primary button of the sheet.
+    // My link comes first, and copying it is the second way on a phone.
+    expect(tester.getRect(find.byType(InviteCard)).bottom, lessThan(box.top));
     FlumaelButtonStyle style(String label) =>
         tester.widget<FlumaelButton>(button(label)).style;
     expect(style(l10n.friendsAddAsk), FlumaelButtonStyle.primary);
+    expect(style(l10n.friendsShare), FlumaelButtonStyle.primary);
     expect(style(l10n.friendsCopyMyLink), FlumaelButtonStyle.soft);
   });
 

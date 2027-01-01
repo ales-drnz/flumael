@@ -361,6 +361,7 @@ mixin FlumaelRouteTransitionMixin<T> on PageRoute<T> {
         controller!,
         navigator: navigator!,
         tracking: () => _tracking,
+        alone: _leavesAlone,
         under: search?.holdsCover ?? false,
       );
       if (journey.outside) {
@@ -377,6 +378,13 @@ mixin FlumaelRouteTransitionMixin<T> on PageRoute<T> {
           ? CoverJourney.closeDuration
           : FlumaelPageMotion.popDuration;
     }
+  }
+
+  /// The list under the page no longer has its cover in sight: it goes as any
+  /// other page, from the start.
+  void _leavesAlone() {
+    final c = controller!..reverseDuration = FlumaelPageMotion.popDuration;
+    if (!_tracking && c.status == AnimationStatus.reverse) c.reverse();
   }
 
   @override

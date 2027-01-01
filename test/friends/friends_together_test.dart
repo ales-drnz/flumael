@@ -367,13 +367,36 @@ void main() {
         guest: _meInFilips(),
         scroll: false,
       );
-      expect(find.text('With you'), findsNWidgets(2));
-      expect(find.text('Join'), findsNothing);
+      expect(find.text('With you'), findsOneWidget);
+      expect(find.byTooltip('Join'), findsNothing);
       // Under who is listening; Giulia under the others.
       final others = tester.getTopLeft(find.text('Others')).dy;
-      expect(tester.getTopLeft(find.text('Filip')).dy, lessThan(others));
-      expect(tester.getTopLeft(find.text('Matteo')).dy, lessThan(others));
+      final mine = tester.getTopLeft(find.text('Filip, Matteo')).dy;
+      expect(mine, lessThan(others));
       expect(tester.getTopLeft(find.text('Giulia')).dy, greaterThan(others));
+    });
+
+    testWidgets('friends in one room are one card, which joins the host and '
+        'opens whichever is chosen', (tester) async {
+      await _pump(
+        tester,
+        const FriendsScreen(),
+        state: _filipsRoom(),
+        scroll: false,
+      );
+      expect(find.text('Sans.'), findsOneWidget);
+      expect(find.text('$_roomName, 3 people'), findsOneWidget);
+      expect(find.byTooltip('Join'), findsOneWidget);
+      await tester.tap(find.text('Filip, Matteo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Matteo'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<FriendProfilePage>(find.byType(FriendProfilePage))
+            .friendId,
+        _matteo.id,
+      );
     });
 
     testWidgets('with room: the list, and the first one beside it', (

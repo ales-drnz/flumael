@@ -11,11 +11,11 @@ import 'package:flumael/infrastructure/music_service_controller/providers/music_
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/navigation/open_page.dart';
 import 'package:flumael/player/audio/providers/player_controller_provider.dart';
+import 'package:flumael/shared/providers/track_selection.dart';
 import 'package:flumael/shared/utils/format_bytes.dart';
 import 'package:flumael/shared/widgets/dialogs/remove_download.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
 import 'package:flumael/shared/widgets/flumael/height_follow.dart';
-import 'package:flumael/shared/widgets/flumael/meter_bar.dart';
 import 'package:flumael/shared/widgets/flumael/on_edge.dart';
 import 'package:flumael/shared/widgets/flumael/page_parts.dart';
 import 'package:flumael/shared/widgets/flumael/page_scroll.dart';
@@ -37,7 +37,6 @@ import 'package:flumael/views/library/providers/downloads_providers.dart';
 import 'package:flumael/views/library/providers/library_sort_provider.dart';
 import 'package:flumael/views/library/utils/picks_tracks.dart';
 import 'package:flumael/views/library/widgets/list_controls.dart';
-import 'package:flumael/views/library/widgets/selection_actions.dart';
 import 'package:flumael/views/settings/pages/storage/providers/storage_picker_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -85,11 +84,30 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage>
     ], sort);
   }
 
+  @override
+  bool get onDevice => true;
+
+  @override
+  Future<Iterable<(int, MediaEntity)>> everySong() async =>
+      _facet != DownloadsFacet.songs
+      ? const []
+      : _found(
+          ref.read(downloadedTracksProvider),
+          ref.read(librarySortControllerProvider(_sort)),
+        ).indexed;
+
+  @override
+  PickRemoval get removal => (
+    label: AppLocalizations.of(context).menuRemoveDownload,
+    icon: AppIcons.delete,
+    run: (tracks) => unawaited(_remove(tracks)),
+  );
+
   /// Takes the picked songs off this device, once it is sure.
   Future<void> _remove(List<MediaEntity> picked) async {
     final downloads = ref.read(downloadServiceProvider.notifier);
     if (await confirmRemoveDownload(context, ref, count: picked.length)) {
-      await downloads.deleteAlbum(picked);
+      await downloads.deleteTracks(picked);
     }
   }
 
@@ -222,14 +240,6 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage>
                   sort: _sort,
                   // Songs are always rows.
                   views: !isSongs,
-                  selection: isSongs && watchPicking()
-                      ? SelectionActions(
-                          here: true,
-                          onRemove: _remove,
-                          removeLabel: l10n.menuRemoveDownload,
-                          removeIcon: AppIcons.delete,
-                        )
-                      : null,
                 ),
                 if (isSongs)
                   SliverRows(
@@ -421,7 +431,15 @@ class _OnTheirWay extends ConsumerWidget {
         DownloadWait.room => l10n.downloadsWaitSpace,
       },
     );
-    final bar = MeterBar(parts: [(far.percent / 100, t.primary)]);
+    final bar = ExcludeSemantics(
+      // Its figures are written beside it.
+      child: LinearProgressIndicator(
+        value: far.percent / 100,
+        color: t.primary,
+        backgroundColor: t.secondaryContainer,
+        stopIndicatorColor: t.primary,
+      ),
+    );
     return HeightFollow(
       child: Padding(
         padding: const EdgeInsets.only(top: FlumaelTokens.itemGap),

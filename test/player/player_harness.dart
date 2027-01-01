@@ -15,6 +15,7 @@ import 'package:flumael/player/audio/models/playback_snapshot.dart';
 import 'package:flumael/player/audio/providers/player_controller_provider.dart';
 import 'package:flumael/player/audio/providers/player_state_providers.dart';
 import 'package:flumael/player/audio/providers/player_volume_provider.dart';
+import 'package:flumael/player/models/queue_source.dart';
 import 'package:flumael/player/providers/network_wait_provider.dart';
 import 'package:flumael/player/providers/replaced_queue.dart';
 import 'package:flumael/shared/providers/cover_color_provider.dart';
@@ -24,6 +25,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mpv_audio_kit/mpv_audio_kit.dart'
+    show
+        EndFileError,
+        MpvEndFileReason,
+        Player,
+        PlayerError,
+        PlayerState,
+        PlayerStream;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/fake_music_service.dart';
@@ -38,6 +47,52 @@ const buffering = PlaybackSnapshot(
   playWhenReady: true,
   processing: PlaybackProcessing.buffering,
 );
+
+/// An engine that only says how a song started.
+class FakeEngine implements Player, PlayerStream {
+  final _sound = StreamController<void>.broadcast();
+  final _errors = StreamController<PlayerError>.broadcast();
+
+  /// What was playing when it was asked, told first to who listens.
+  bool wasPlaying = false;
+
+  @override
+  PlayerStream get stream => this;
+  @override
+  PlayerState state = const PlayerState();
+  @override
+  Stream<void> get seekCompleted => _sound.stream;
+  @override
+  Stream<bool> get playing => Stream.value(wasPlaying);
+  @override
+  Stream<PlayerError> get error => _errors.stream;
+
+  /// What it makes of what it is given.
+  late void Function() answer = begin;
+
+  void begin() => _sound.add(null);
+
+  /// A file that is not there, with [more] after it or not.
+  void fail({bool more = false}) {
+    _intent(true);
+    _errors.add(
+      const EndFileError(
+        reason: MpvEndFileReason.error,
+        code: -13,
+        message: 'loading failed',
+      ),
+    );
+    // As the player does: the error first.
+    if (!more) _intent(false);
+  }
+
+  void _intent(bool on) => state = state.copyWith(
+    playback: state.playback.copyWith(playWhenReady: on),
+  );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class FakePlayer extends PlayerController {
   FakePlayer(this.initial);
@@ -64,6 +119,22 @@ class FakePlayer extends PlayerController {
   @override
   Future<void> clearUpcoming() async => calls.add('clear');
   @override
+  Future<void> playAllNext(
+    List<MediaEntity> tracks, {
+    bool own = false,
+    String? after,
+  }) async => calls.add(
+    'next ${tracks.map((t) => t.id).join(',')}${after == null ? '' : ' after $after'}',
+  );
+  @override
+  Future<void> addAllToQueue(
+    List<MediaEntity> tracks, {
+    bool own = false,
+  }) async => calls.add('last ${tracks.map((t) => t.id).join(',')}');
+  @override
+  Future<void> removeAdded(List<String> itemIds, {String? after}) async =>
+      calls.add('take back ${itemIds.join(',')} after $after');
+  @override
   bool canRestoreQueue() => !_guest;
   bool _guest = false;
   void beGuest() => _guest = true;
@@ -79,6 +150,14 @@ class FakePlayer extends PlayerController {
   Future<void> putBackQueue(ReplacedQueue queue) async => calls.add('put back');
   @override
   Future<void> reloadDetails() async => calls.add('reload');
+  @override
+  Future<void> playAlbum(
+    List<MediaEntity> tracks, {
+    int? initialIndex,
+    bool own = false,
+    QueueSource? from,
+    int? ask,
+  }) async => calls.add('album ${tracks.map((t) => t.id).join(',')}');
   @override
   void skipToQueueItem(int index) => calls.add('skip $index');
   @override
@@ -241,11 +320,15 @@ Future<PlayerHarness> playerContainer(
   Duration position = const Duration(seconds: 50),
   PlayerLibrary? library,
   String? server,
+
+  /// In the place of the plain ones.
+  FakePlayer? player,
+  PlaybackService? playback,
   List<Override> overrides = const [],
 }) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
-  final player = FakePlayer(snapshot);
+  final asked = player ?? FakePlayer(snapshot);
   final track = Live<PlayableTrack?>(current);
   final at = Live(position);
   final preparing = Live(false);
@@ -255,8 +338,8 @@ Future<PlayerHarness> playerContainer(
   final container = ProviderContainer(
     overrides: [
       sharedPreferencesProvider.overrideWithValue(prefs),
-      playbackServiceProvider.overrideWithValue(_Playback()),
-      playerControllerProvider.overrideWith(() => player),
+      playbackServiceProvider.overrideWithValue(playback ?? _Playback()),
+      playerControllerProvider.overrideWith(() => asked),
       currentTrackProvider.overrideWith((ref) => track.stream),
       playerQueueProvider.overrideWith((ref) => Stream.value(entries)),
       playerPositionProvider.overrideWith((ref) => at.stream),
@@ -275,7 +358,7 @@ Future<PlayerHarness> playerContainer(
     ],
   );
   addTearDown(container.dispose);
-  return PlayerHarness._(player, track, at, preparing, network, container);
+  return PlayerHarness._(asked, track, at, preparing, network, container);
 }
 
 void setWindow(WidgetTester tester, Size size, {double textScale = 1}) {
@@ -299,6 +382,8 @@ Future<PlayerHarness> pumpPlayer(
   Size size = const Size(390, 844),
   double textScale = 1,
   bool reduceMotion = false,
+  FakePlayer? player,
+  PlaybackService? playback,
   Locale locale = const Locale('en'),
   List<Override> overrides = const [],
 }) async {
@@ -312,6 +397,8 @@ Future<PlayerHarness> pumpPlayer(
     position: position,
     library: library,
     server: server,
+    player: player,
+    playback: playback,
   );
   await tester.pumpWidget(
     UncontrolledProviderScope(

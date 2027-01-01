@@ -63,6 +63,9 @@ void main() {
           'Download',
           'Go to album',
           'Go to artist',
+          'Stop the music',
+          'How you are listening',
+          'Speed',
         ],
       );
     }

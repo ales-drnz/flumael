@@ -44,7 +44,7 @@ final class MusicServiceControllerProvider
 }
 
 String _$musicServiceControllerHash() =>
-    r'4ddca4caeb13908f23625d48b3149ee07ad24f08';
+    r'afd82855ee8b77a977516f9cfb14304687ac89bc';
 
 /// The central controller for managing the music service state
 /// (e.g. configured servers, connections, active service).

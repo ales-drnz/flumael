@@ -19,6 +19,7 @@ import 'package:flumael/shared/widgets/flumael/page_parts.dart';
 import 'package:flumael/shared/widgets/flumael/touch_room.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
 import 'package:flumael/shared/widgets/image/common_image.dart';
+import 'package:flumael/shared/widgets/library/cover_card.dart';
 import 'package:flumael/shared/widgets/library/entity_row.dart';
 import 'package:flumael/shared/widgets/library/music_visualizer.dart';
 import 'package:flumael/shared/widgets/library/row_swipe.dart';
@@ -57,12 +58,19 @@ class TrackRow extends ConsumerWidget {
   /// says the album under the name, where the artist would be.
   final bool ofArtist;
 
+  /// When it was heard, in the place of its length.
+  final String? when;
+
   /// Something about the track that is not the track: a friend's listen.
   final Widget? mark;
 
   /// Whether a tick says it is on this device: not where everything is. A
   /// download on its way shows all the same.
   final bool downloaded;
+
+  /// Whether a heart after its name says it is a favourite: not where all of
+  /// them are.
+  final bool heart;
 
   /// Owned by a list whose rows move, so the focus moves with them.
   final FocusNode? focusNode;
@@ -90,8 +98,10 @@ class TrackRow extends ConsumerWidget {
     this.rank,
     this.omitArtist,
     this.ofArtist = false,
+    this.when,
     this.mark,
     this.downloaded = true,
+    this.heart = true,
     this.focusNode,
     this.excludeAlbumId,
     this.playlistId,
@@ -168,14 +178,17 @@ class TrackRow extends ConsumerWidget {
         : readableOn(t.ground, cover);
     final numbered = number != null;
     final tall = tallOf(context);
-    final length = switch (track.durationTicks) {
-      final ticks? when rank == null => formatDuration(
-        Duration(microseconds: ticks ~/ 10),
-      ),
-      _ => null,
-    };
+    final length =
+        when ??
+        switch (track.durationTicks) {
+          final ticks? when rank == null => formatDuration(
+            Duration(microseconds: ticks ~/ 10),
+          ),
+          _ => null,
+        };
     final menu = numbered ? 36.0 : EntityRow.coverSize;
 
+    final loved = heart ? EntityMarks(entity: track, color: color) : null;
     RowWords words({required bool album}) {
       final line = album
           ? albumLine(track)
@@ -184,6 +197,7 @@ class TrackRow extends ConsumerWidget {
         track.name,
         subtitle: line,
         whole: tall ? length : null,
+        after: loved,
         color: color,
         tall: tall,
       );
@@ -241,7 +255,7 @@ class TrackRow extends ConsumerWidget {
               plays: !host,
               words: ofArtist
                   ? words(album: false)
-                  : RowWords(track.name, color: color),
+                  : RowWords(track.name, color: color, after: loved),
             ),
           )
         else if (albumLeft == null)
@@ -634,6 +648,7 @@ class _OnDevice extends ConsumerWidget {
                       ? 0.7
                       : null,
                   strokeWidth: 2,
+                  trackGap: 2,
                   color: t.primary,
                   backgroundColor: t.secondaryContainer,
                 ),

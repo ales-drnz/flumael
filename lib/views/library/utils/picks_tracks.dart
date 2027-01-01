@@ -7,11 +7,22 @@ import 'package:material_ui/material_ui.dart';
 
 /// A page whose songs can be picked. The choice is one for the whole app: what
 /// was picked elsewhere is let go as the page opens, and its own as it goes
-/// out of sight.
-mixin PicksTracks<W extends ConsumerStatefulWidget> on ConsumerState<W> {
+/// out of sight. What they can do is in the bar at the window's foot
+/// (`SelectionBar`), which asks the page.
+mixin PicksTracks<W extends ConsumerStatefulWidget> on ConsumerState<W>
+    implements PickedList {
   late final TrackSelectionController picks = ref.read(
     trackSelectionProvider.notifier,
   );
+
+  /// Whether this one lists songs: a page may be one of several kinds.
+  bool get listsSongs => true;
+
+  @override
+  PickRemoval? get removal => null;
+
+  @override
+  bool get onDevice => false;
 
   /// Whether the page can be seen: only then is what is picked its own.
   bool _inSight = true;
@@ -28,24 +39,28 @@ mixin PicksTracks<W extends ConsumerStatefulWidget> on ConsumerState<W> {
   @override
   void initState() {
     super.initState();
-    _letGo();
+    if (listsSongs) _letGo();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _inSight = TickerMode.valuesOf(context).enabled;
-    if (!_inSight) _letGo();
+    if (!listsSongs) return;
+    if (_inSight) {
+      picks.show(this);
+    } else {
+      picks.hide(this);
+      _letGo();
+    }
   }
 
   @override
   void dispose() {
-    _letGo();
+    if (listsSongs) {
+      picks.hide(this);
+      _letGo();
+    }
     super.dispose();
   }
-
-  /// Whether something is picked here.
-  bool watchPicking() =>
-      TickerMode.valuesOf(context).enabled &&
-      ref.watch(trackSelectionProvider.select((s) => !s.isEmpty));
 }

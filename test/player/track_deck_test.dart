@@ -132,6 +132,54 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('the names go with the cover, and two are never seen at once', (
+    tester,
+  ) async {
+    await _pump(tester);
+    double seen(String title) {
+      final name = find.descendant(
+        of: find.byType(PlayingTitle),
+        matching: find.text(title),
+      );
+      if (name.evaluate().isEmpty) return 0;
+      return tester
+          .widgetList<Opacity>(
+            find.ancestor(of: name, matching: find.byType(Opacity)),
+          )
+          .fold(1, (all, o) => all * o.opacity);
+    }
+
+    double x(String title) => tester
+        .getTopLeft(
+          find.descendant(
+            of: find.byType(PlayingTitle),
+            matching: find.text(title),
+          ),
+        )
+        .dx;
+
+    final rest = x('Song 2');
+    final g = await tester.startGesture(
+      tester.getCenter(find.byType(TrackDeck)),
+    );
+    await g.moveBy(const Offset(-20, 0));
+    var least = 1.0;
+    for (var i = 0; i < 17; i++) {
+      await g.moveBy(const Offset(-20, 0));
+      await tester.pump();
+      final (old, next) = (seen('Song 2'), seen('Song 3'));
+      expect(old == 0 || next == 0, isTrue, reason: 'at step $i');
+      least = old + next < least ? old + next : least;
+      expect(x('Song 2'), lessThan(rest));
+      expect(x('Song 3'), greaterThan(rest));
+    }
+    expect(least, lessThan(0.1));
+    expect(seen('Song 3'), greaterThan(0.5));
+    await g.up();
+    await tester.pump(const Duration(seconds: 2));
+    await unmount(tester);
+  });
+
   testWidgets("a new track's line starts empty, not where the last one was", (
     tester,
   ) async {

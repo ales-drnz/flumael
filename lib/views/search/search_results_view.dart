@@ -39,9 +39,11 @@ import 'package:flumael/theme/flumael_motion.dart';
 import 'package:flumael/theme/flumael_shape.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
 import 'package:flumael/views/library/utils/picks_tracks.dart';
-import 'package:flumael/views/library/widgets/selection_actions.dart';
 import 'package:flumael/views/search/found_song.dart';
+import 'package:flumael/views/search/recent_found.dart';
+import 'package:flumael/views/search/recent_searches.dart';
 import 'package:flumael/views/search/search_category_page.dart';
+import 'package:flumael/views/search/search_suggestions.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -303,6 +305,28 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView>
 
   List<MediaEntity> _of(String key) => _results[key] ?? const [];
 
+  /// How many songs are shown among all the results.
+  static const int _firstSongs = 4;
+
+  /// The first songs that are not the [best] match, which is above them, each
+  /// with its place among all that were found.
+  List<(int, MediaEntity)> _besideMatch(MediaEntity? best) => [
+    for (final (i, s) in _of('songs').indexed)
+      if (!identical(s, best)) (i, s),
+  ].take(_firstSongs).toList();
+
+  /// Those in sight as a list: the first few among all the results.
+  @override
+  Future<Iterable<(int, MediaEntity)>> everySong() async =>
+      switch (_shownKind) {
+        _Filter.songs => _of('songs').indexed,
+        _Filter.all => _besideMatch(_bestMatch()),
+        _ => const [],
+      };
+
+  /// A kind that vanished with the new query falls back to all of them.
+  _Filter get _shownKind => _of(_filter.name).isEmpty ? _Filter.all : _filter;
+
   /// Tells a screen reader how many results arrived: the focus stays in the
   /// field while the user types, so results rising below it say nothing by
   /// themselves. "No results" and a failure announce themselves (a live region,
@@ -322,9 +346,11 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView>
   /// songs list, not a queue of one.
   void _open(MediaEntity e) {
     if (e.type != MediaItemType.song) {
+      rememberFound(ref, e, widget.query);
       openEntity(context, e);
       return;
     }
+    rememberFound(ref, e, widget.query);
     final songs = _of('songs');
     final at = songs.indexWhere((s) => s.id == e.id);
     final player = ref.read(playerControllerProvider.notifier);
@@ -381,29 +407,49 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView>
         : _shown.isEmpty && _error == null
         ? _Stage.nothing
         : _Stage.message;
-    return AnimatedSwitcher(
-      // Another library's results go at once.
-      key: ValueKey(ref.watch(currentServerIdProvider)),
-      duration: FlumaelMotion.swap(context, FlumaelMotion.swapIn),
-      reverseDuration: FlumaelMotion.swap(context, FlumaelMotion.state),
-      switchInCurve: FlumaelMotion.fadeCurve,
-      layoutBuilder: (child, old) =>
-          Stack(fit: StackFit.expand, children: [...old, ?child]),
-      child: KeyedSubtree(
-        key: ValueKey(stage),
-        child: switch (stage) {
-          _Stage.nothing => const SizedBox.shrink(),
-          _Stage.shapes => _ResultShapes(top: widget.top),
-          // In the place of their shapes they do not move.
-          _Stage.results => _Rise(
-            from: _late ? 0 : 8,
-            child: _content(context),
-          ),
-          _Stage.message => _content(context),
-        },
+    return OpenedScope(
+      onOpen: (item) => rememberFound(ref, item, widget.query),
+      child: AnimatedSwitcher(
+        // Another library's results go at once.
+        key: ValueKey(ref.watch(currentServerIdProvider)),
+        duration: FlumaelMotion.swap(context, FlumaelMotion.swapIn),
+        reverseDuration: FlumaelMotion.swap(context, FlumaelMotion.state),
+        switchInCurve: FlumaelMotion.fadeCurve,
+        layoutBuilder: (child, old) =>
+            Stack(fit: StackFit.expand, children: [...old, ?child]),
+        child: KeyedSubtree(
+          key: ValueKey(stage),
+          child: switch (stage) {
+            _Stage.nothing => const SizedBox.shrink(),
+            _Stage.shapes => _ResultShapes(top: widget.top),
+            // In the place of their shapes they do not move.
+            _Stage.results => _Rise(
+              from: _late ? 0 : 8,
+              child: _content(context),
+            ),
+            _Stage.message => _content(context),
+          },
+        ),
       ),
     );
   }
+
+  /// What is said in the place of the results, in the middle of what a
+  /// phone's dock and its keyboard leave.
+  Widget _middle(BuildContext context, Widget child) => Padding(
+    padding: EdgeInsets.only(
+      bottom:
+          MediaQuery.paddingOf(context).bottom +
+          MediaQuery.viewInsetsOf(context).bottom,
+    ),
+    child: Center(
+      child: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: EdgeInsets.only(top: widget.top),
+        child: child,
+      ),
+    ),
+  );
 
   Widget _content(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -412,25 +458,41 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView>
     // reader would not otherwise hear it.
     final error = _error;
     if (error != null && _failedQuery == widget.query) {
-      return Semantics(
-        liveRegion: true,
-        child: PageMessage(
-          icon: AppIcons.error,
-          title: l10n.searchFailedTitle,
-          message: l10n.searchFailedMessage,
-          // A connection failure gets the "no connection" wording; anything
-          // else keeps ours rather than a raw exception.
-          error: isNetworkFailure(error) ? error : null,
-          onAction: () => _search(widget.query),
+      return _middle(
+        context,
+        Semantics(
+          liveRegion: true,
+          child: PageMessage(
+            icon: AppIcons.error,
+            title: l10n.searchFailedTitle,
+            message: l10n.searchFailedMessage,
+            // A connection failure gets the "no connection" wording; anything
+            // else keeps ours rather than a raw exception.
+            error: isNetworkFailure(error) ? error : null,
+            onAction: () => _search(widget.query),
+          ),
         ),
       );
     }
     if (_results.values.every((l) => l.isEmpty)) {
-      return Semantics(
-        liveRegion: true,
-        child: PageMessage(
-          icon: AppIcons.search_off,
-          title: l10n.searchNoResultsMessage(_shown),
+      final before = [
+        for (final q in ref.watch(recentSearchesProvider))
+          if (q.toLowerCase() != _shown.toLowerCase()) q,
+      ];
+      return _middle(
+        context,
+        Column(
+          children: [
+            Semantics(
+              liveRegion: true,
+              child: PageMessage(
+                icon: AppIcons.search_off,
+                title: l10n.searchNoResultsMessage(_shown),
+                message: l10n.searchNoResultsHint,
+              ),
+            ),
+            if (before.isNotEmpty) RecentLine(before),
+          ],
         ),
       );
     }
@@ -442,8 +504,7 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView>
       (_Filter.playlists, l10n.commonPlaylists, _of('playlists')),
       (_Filter.genres, l10n.commonGenres, _of('genres')),
     ].where((k) => k.$3.isNotEmpty).toList();
-    // A kind that vanished with the new query falls back to all of them.
-    final filter = kinds.any((k) => k.$1 == _filter) ? _filter : _Filter.all;
+    final filter = _shownKind;
 
     return AnimatedOpacity(
       // A newer search is running: keep these, a little dimmed.
@@ -463,43 +524,19 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView>
               child: TouchRoom(
                 above: 0,
                 under: 8,
-                child: AnimatedSwitcher(
-                  duration: FlumaelMotion.swap(context, FlumaelMotion.swapIn),
-                  // On the page's line, where their shapes were.
-                  layoutBuilder: (child, old) => Stack(
-                    alignment: AlignmentDirectional.centerStart,
-                    children: [...old, ?child],
-                  ),
-                  child: watchPicking()
-                      // What the picked songs can do, in the place of the kinds.
-                      ? Padding(
-                          key: const ValueKey('picked'),
-                          padding: EdgeInsets.symmetric(
-                            horizontal: PageInset.of(context),
-                          ),
-                          child: const SelectionActions(),
-                        )
-                      : SingleChildScrollView(
-                          key: const ValueKey('kinds'),
-                          scrollDirection: Axis.horizontal,
-                          padding: EdgeInsets.symmetric(
-                            horizontal: PageInset.of(context),
-                          ),
-                          child: Row(
-                            spacing: FlumaelTokens.inlineGap,
-                            children: [
-                              for (final (f, label) in [
-                                (_Filter.all, l10n.commonAll),
-                                for (final (f, label, _) in kinds) (f, label),
-                              ])
-                                FlumaelChip(
-                                  label: label,
-                                  selected: f == filter,
-                                  onTap: () => _show(f),
-                                ),
-                            ],
-                          ),
-                        ),
+                // On the page's line, where their shapes were.
+                child: ChipLine(
+                  children: [
+                    for (final (f, label) in [
+                      (_Filter.all, l10n.commonAll),
+                      for (final (f, label, _) in kinds) (f, label),
+                    ])
+                      FlumaelChip(
+                        label: label,
+                        selected: f == filter,
+                        onTap: () => _show(f),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -524,16 +561,16 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView>
     );
   }
 
-  Widget _songs(List<MediaEntity> shown) => PageInset(
+  Widget _songs(List<(int, MediaEntity)> shown) => PageInset(
     inset: 0,
     child: Column(
       children: [
-        for (final (i, s) in shown.indexed)
+        for (final (at, (i, s)) in shown.indexed)
           FoundSong(
             key: ValueKey(s.id),
             songs: _of('songs'),
             index: i,
-            place: RowPlace.of(i, shown.length),
+            place: RowPlace.of(at, shown.length),
             onPlay: () => _open(s),
           ),
       ],
@@ -546,7 +583,7 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView>
     final items = _of(type);
     return [
       switch (filter) {
-        _Filter.songs => PageSliver(child: _songs(items)),
+        _Filter.songs => PageSliver(child: _songs(items.indexed.toList())),
         _Filter.genres => SliverGenreTiles(genres: items),
         _ => SliverEntities(
           items: items,
@@ -570,11 +607,15 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView>
     ];
   }
 
-  /// The best match and the first songs, then a row of each other kind.
+  /// The best match and the first songs, then a row of each other kind: what is
+  /// the best match is not said again.
   List<Widget> _all(AppLocalizations l10n) {
-    final songs = _of('songs');
     final genres = _of('genres');
     final best = _bestMatch();
+    final songs = _besideMatch(best);
+    final moreSongs =
+        _of('songs').length >
+        songs.length + (_of('songs').contains(best) ? 1 : 0);
 
     // [tall], beside the songs, it is as tall as they are.
     Widget? match({bool tall = false}) {
@@ -583,6 +624,7 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView>
         entity: best,
         tall: tall,
         onOpen: () => _open(best),
+        onPlay: () => rememberFound(ref, best, widget.query),
       );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -594,7 +636,7 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView>
       );
     }
 
-    // The first four, but a tap plays every song found from there.
+    // The first few, but a tap plays every song found from there.
     final Widget? found = songs.isEmpty
         ? null
         : Column(
@@ -602,11 +644,11 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView>
             children: [
               SectionHeader(
                 l10n.commonSongs,
-                action: songs.length > 4 ? l10n.commonAll : null,
-                onAction: songs.length > 4 ? () => _show(_Filter.songs) : null,
+                action: moreSongs ? l10n.commonAll : null,
+                onAction: moreSongs ? () => _show(_Filter.songs) : null,
               ),
               const SizedBox(height: FlumaelTokens.titleGap),
-              _songs(songs.take(4).toList()),
+              _songs(songs),
             ],
           );
 
@@ -629,13 +671,19 @@ class _SearchResultsViewState extends ConsumerState<SearchResultsView>
         (_Filter.albums, l10n.commonAlbums),
         (_Filter.playlists, l10n.commonPlaylists),
       ])
-        if (_of(f.name) case final items when items.isNotEmpty)
-          _shelf(
-            label,
-            items,
-            action: l10n.commonAll,
-            onAction: () => _show(f),
-          ),
+        if (_of(f.name) case final all)
+          if ([
+                for (final e in all)
+                  if (!identical(e, best)) e,
+              ]
+              case final items when items.isNotEmpty)
+            // A full answer may have been cut short.
+            _shelf(
+              label,
+              items,
+              action: all.length >= _pageHint ? l10n.commonAll : null,
+              onAction: all.length >= _pageHint ? () => _show(f) : null,
+            ),
       if (genres.isNotEmpty)
         SliverLayoutBuilder(
           builder: (context, c) {
@@ -791,7 +839,7 @@ class _ResultShapes extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(inset, top, inset, 0),
+            padding: EdgeInsets.fromLTRB(inset, top + 4, inset, 4),
             child: Wrap(
               spacing: FlumaelTokens.inlineGap,
               clipBehavior: Clip.hardEdge,
@@ -799,8 +847,8 @@ class _ResultShapes extends StatelessWidget {
                 for (final width in const [62.0, 73.0, 75.0, 67.0])
                   LoadingBlock(
                     width: width,
-                    height: FlumaelTokens.controlM,
-                    radius: FlumaelTokens.controlM / 2,
+                    height: FlumaelTokens.controlS,
+                    radius: FlumaelShape.m,
                   ),
               ],
             ),
@@ -902,10 +950,14 @@ class _BestMatch extends ConsumerWidget {
   final bool tall;
   final VoidCallback onOpen;
 
+  /// It is played, without its page.
+  final VoidCallback onPlay;
+
   const _BestMatch({
     required this.entity,
     required this.tall,
     required this.onOpen,
+    required this.onPlay,
   });
 
   static const double _cover = 96;
@@ -929,17 +981,20 @@ class _BestMatch extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final circle = entity.type == MediaItemType.artist;
-    void play() => entity.type == MediaItemType.song
-        ? onOpen()
-        : unawaited(
-            EntityMenuHandler.handleAction(
-              context: context,
-              ref: ref,
-              entity: entity,
-              action: 'play',
-              isFavorite: entity.isFavorite ?? false,
-            ),
-          );
+    void play() {
+      if (entity.type == MediaItemType.song) return onOpen();
+      onPlay();
+      unawaited(
+        EntityMenuHandler.handleAction(
+          context: context,
+          ref: ref,
+          entity: entity,
+          action: 'play',
+          isFavorite: entity.isFavorite ?? false,
+        ),
+      );
+    }
+
     return AppMenuRegion(
       contextMenuBuilder: (context) =>
           EntityMenu.buildItems(context: context, ref: ref, entity: entity),

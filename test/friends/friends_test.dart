@@ -140,6 +140,15 @@ void main() {
       ],
       myHistory: const [FriendPlay(title: 'Mine', atMs: 9)],
       ended: const ['who was a friend'],
+      blocked: const [
+        BlockedPerson(
+          id: 'them',
+          name: 'Ada',
+          color: 2,
+          device: 'Pixel',
+          atMs: 7,
+        ),
+      ],
     );
     await store.save(data);
     final back = await store.load();
@@ -152,6 +161,8 @@ void main() {
     expect(back.friends.single.history.single.title, 'Undertow');
     expect(back.myHistory.single.title, 'Mine');
     expect(back.ended, ['who was a friend']);
+    expect(back.blocked, data.blocked);
+    expect(back.isBlocked('them'), isTrue);
   });
 
   test('two nodes prove their keys to each other', () async {

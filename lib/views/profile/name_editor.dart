@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/player/room/room_settings.dart';
+import 'package:flumael/shared/widgets/flumael/field_decoration.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
 import 'package:flumael/shared/widgets/flumael/pressable.dart';
 import 'package:flumael/shared/widgets/icons/app_icons.dart';
@@ -40,7 +41,7 @@ class _NameEditorState extends ConsumerState<NameEditor> {
   }
 
   void _start() {
-    final name = ref.read(roomSettingsControllerProvider).shownName;
+    final name = ref.read(roomSettingsControllerProvider).displayName;
     _text.value = TextEditingValue(
       text: name,
       selection: TextSelection(baseOffset: 0, extentOffset: name.length),
@@ -82,7 +83,7 @@ class _NameEditorState extends ConsumerState<NameEditor> {
   Widget _title(BuildContext context) {
     final t = FlumaelTokens.of(context);
     final name = ref.watch(
-      roomSettingsControllerProvider.select((s) => s.shownName),
+      roomSettingsControllerProvider.select((s) => s.displayName),
     );
     return Semantics(
       header: true,
@@ -116,10 +117,10 @@ class _NameEditorState extends ConsumerState<NameEditor> {
           maxWidth: 480,
         ),
         // With the line round it, the tick is 4 from every side.
-        padding: const EdgeInsets.only(left: 16, right: 2),
+        padding: const EdgeInsetsDirectional.only(end: 2),
         decoration: BoxDecoration(
           color: t.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(FlumaelTokens.controlL / 2),
+          borderRadius: BorderRadius.circular(FlumaelTokens.radiusControl),
           border: Border.all(color: t.primary, width: 2),
         ),
         child: Row(
@@ -140,7 +141,12 @@ class _NameEditorState extends ConsumerState<NameEditor> {
                     onTapOutside: (_) => _keep(),
                     cursorColor: t.primary,
                     style: TitleRole.headline.style(context),
-                    decoration: const InputDecoration.collapsed(hintText: ''),
+                    decoration: boxedField(
+                      context,
+                      style: TitleRole.headline.style(context),
+                      height: FlumaelTokens.controlL - 2 * 2,
+                      start: 16,
+                    ),
                   ),
                 ),
               ),

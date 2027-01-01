@@ -9,10 +9,9 @@ import UserNotifications
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    let audioSession = AVAudioSession.sharedInstance()
+    // Active only once something plays: before, it would stop the car's radio.
     do {
-      try audioSession.setCategory(.playback, mode: .default)
-      try audioSession.setActive(true)
+      try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
     } catch {
       print("Audio session error: \(error)")
     }
@@ -42,6 +41,10 @@ import UserNotifications
     BackupExclusionManager.register(with: messenger)
     DeviceSpace.register(with: messenger)
     HomeWidget.register(with: messenger)
+    CarPlayLibrary.register(with: messenger)
+    AgeRange.register(with: messenger)
+    ShareText.register(with: messenger)
+    Permissions.register(with: messenger)
     BackgroundDownloads.register(with: messenger)
     if let registrar = registry.registrar(forPlugin: "AirPlay") {
       AirPlay.register(with: registrar)

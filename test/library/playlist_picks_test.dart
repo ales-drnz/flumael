@@ -5,11 +5,12 @@ import 'package:flumael/infrastructure/models/media_entity.dart';
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/shared/providers/track_selection.dart';
 import 'package:flumael/shared/widgets/flumael/search_pill.dart';
+import 'package:flumael/shared/widgets/icons/app_icons.dart';
 import 'package:flumael/shared/widgets/library/track_row.dart';
 import 'package:flumael/views/library/pages/album_page.dart';
 import 'package:flumael/views/library/pages/playlist_page.dart';
 import 'package:flumael/views/library/widgets/reorderable_track_list.dart';
-import 'package:flumael/views/library/widgets/selection_actions.dart';
+import 'package:flumael/views/library/widgets/selection_bar.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -137,7 +138,7 @@ void main() {
 
   Future<void> act(WidgetTester tester, String label) async {
     final words = find.descendant(
-      of: find.byType(SelectionActions),
+      of: find.byType(SelectionBar),
       matching: find.text(label),
     );
     await tester.tap(words.evaluate().isEmpty ? find.byTooltip(label) : words);
@@ -159,7 +160,7 @@ void main() {
     await act(tester, l10n.menuRemoveFromPlaylist);
     expect(server.order, ['s0', 's2', 's4', 's6', 's7']);
     expect(find.text('Song 3'), findsNothing);
-    expect(find.byType(SelectionActions), findsNothing);
+    expect(find.byTooltip('Clear selection'), findsNothing);
     expect(find.text(l10n.playlistRemoved(3, 'Song 1')), findsOneWidget);
 
     await tester.tap(find.text(l10n.commonUndo));
@@ -235,7 +236,7 @@ void main() {
     await tester.tap(find.text('Song 0'));
     await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
     await tester.pumpAndSettle();
-    expect(find.byType(SelectionActions), findsOneWidget);
+    expect(find.byTooltip('Clear selection'), findsOneWidget);
     expect(find.text('Remove from playlist'), findsNothing);
 
     await tester.tap(find.byTooltip(l10n.menuMoreOptionsFor(_list.name)).first);
@@ -325,23 +326,31 @@ void main() {
     expect(rig.plays.single.$1, ['s2', 's3', 's4']);
   });
 
-  testWidgets('on a phone it all fits, and the last song can still be read', (
-    tester,
-  ) async {
-    await pump(tester, _Server(30), size: const Size(360, 640));
-    await tester.drag(find.byType(CustomScrollView), const Offset(0, -9000));
-    await settle(tester);
-    await tester.tap(find.byTooltip('More options for Song 29'));
-    await settle(tester);
-    await tester.tap(find.text(l10n.librarySelect));
-    await settle(tester);
-    await tester.drag(find.byType(CustomScrollView), const Offset(0, -9000));
-    await settle(tester);
-    expect(tester.takeException(), isNull);
-    expect(
-      tester.getRect(find.byType(TrackRow).last).bottom,
-      lessThan(tester.getRect(find.byType(SelectionActions)).top),
-    );
+  testWidgets('a long playlist is looked at and played in another order, and '
+      'stays as it is', (tester) async {
+    final server = _Server(60);
+    final rig = await pump(tester, server);
+    Future<void> order(String label) async {
+      await tester.tap(find.byIcon(AppIcons.sort));
+      await settle(tester);
+      await tester.tap(find.text(label).last);
+      await settle(tester);
+    }
+
+    String first() =>
+        tester.widget<TrackRow>(find.byType(TrackRow).first).track.id;
+    await order(l10n.songOrderAddedLast);
+    expect(first(), 's59');
+    // Not while it is in another order.
+    expect(find.byType(ReorderableTrackList), findsNothing);
+    await press(tester, 58);
+    expect(rig.plays.single.$1, server.order.reversed);
+    expect(rig.plays.single.$2, 1);
+    await order(l10n.songOrderTitle);
+    expect(first(), 's0');
+    await order(l10n.songOrderOwn);
+    expect(find.byType(ReorderableTrackList), findsOneWidget);
+    expect(server.order.first, 's0');
   });
 
   group('the field', () {
@@ -366,6 +375,16 @@ void main() {
       await press(tester, 7, ctrl);
       await press(tester, 72, shift);
       expect(picked(tester), ['s7', 's70', 's71', 's72']);
+      // All of the list is what is shown of it.
+      final all = ProviderScope.containerOf(
+        tester.element(find.byType(TrackRow).first),
+      ).read(trackSelectionProvider.notifier);
+      await all.pickAll();
+      expect(picked(tester), ['s7', for (var i = 70; i < 80; i++) 's$i']);
+      await press(tester, 7, shift);
+      all.clear();
+      await press(tester, 7, ctrl);
+      await press(tester, 72, shift);
       await act(tester, l10n.menuRemoveFromPlaylist);
       expect(server.tracks, hasLength(76));
       expect(find.byType(TrackRow), findsNWidgets(7));

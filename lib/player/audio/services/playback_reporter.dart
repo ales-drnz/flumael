@@ -7,6 +7,7 @@ import 'package:flumael/player/audio/models/playable_track.dart';
 import 'package:flumael/player/audio/models/playback_snapshot.dart';
 import 'package:flumael/player/audio/providers/player_state_providers.dart';
 import 'package:flumael/player/audio/providers/player_volume_provider.dart';
+import 'package:flumael/player/audio/services/queue_persistence.dart';
 import 'package:flumael/player/friends/friends_controller.dart';
 import 'package:flumael/player/providers/play_event_providers.dart';
 import 'package:flumael/player/room/room_settings.dart';
@@ -83,6 +84,9 @@ class LapWatch {
 /// Far more than passes between the two words of the player.
 const Duration _lapSure = Duration(seconds: 1);
 
+/// The longest the player goes on with a file once another is asked for.
+const Duration _leaving = Duration(seconds: 10);
+
 /// How much of a track was heard: how far the playhead went by playing. What a
 /// seek jumps over is not heard, and what it goes back over is heard again.
 class HeardTime {
@@ -144,6 +148,8 @@ class HeardTime {
 ///   other track comes to close. Played again, it is another one.
 /// - **What was heard** ([HeardTime]) is the log's alone: a server goes by the
 ///   position.
+/// - **A pause** is told to the log as well ([onPause]): the system may close a
+///   paused app without a word.
 class PlaybackReporter {
   PlaybackReporter({
     required Stream<PlayableTrack?> current,
@@ -162,12 +168,20 @@ class PlaybackReporter {
       DateTime start,
     )?
     onListen,
+    FutureOr<void> Function(
+      PlayableTrack track,
+      Duration heard,
+      DateTime start,
+    )?
+    onPause,
     PlayableTrack? initial,
     DateTime Function() now = DateTime.now,
     this.progressInterval = const Duration(seconds: 12),
   }) : _serviceFor = serviceFor,
        _volume = volume,
        _onListen = onListen,
+       _onPause = onPause,
+       _now = now,
        _heard = HeardTime(now),
        _isAudible = isAudible,
        _isIntendedPlaying = isIntendedPlaying {
@@ -185,6 +199,8 @@ class PlaybackReporter {
   final int Function() _volume;
   final FutureOr<void> Function(PlayableTrack, Duration, Duration, DateTime)?
   _onListen;
+  final FutureOr<void> Function(PlayableTrack, Duration, DateTime)? _onPause;
+  final DateTime Function() _now;
   final bool Function() _isAudible;
   final bool Function() _isIntendedPlaying;
   final List<StreamSubscription<Object?>> _subs = [];
@@ -195,6 +211,13 @@ class PlaybackReporter {
   bool _paused = false;
   final _laps = LapWatch();
   final HeardTime _heard;
+
+  /// Where the player was last, whatever it played.
+  Duration _playhead = Duration.zero;
+
+  /// Where the track before was left, and when, until the player is heard to
+  /// have left it too.
+  ({Duration at, DateTime since})? _before;
   Timer? _progress;
 
   /// What is being written of the plays that are over.
@@ -225,6 +248,8 @@ class PlaybackReporter {
     }
     _finish();
     _track = item;
+    // Near a start it is the next file's already.
+    _before = _playhead > _lapEdge ? (at: _playhead, since: _now()) : null;
     _startedAt = null;
     _started = false;
     _paused = false;
@@ -233,7 +258,12 @@ class PlaybackReporter {
   }
 
   void _onPosition(Duration p) {
-    // Before the start, mpv may still be reporting the previous file.
+    _playhead = p;
+    // The player may still be in the file before, further on than it was.
+    if (_before case final before?) {
+      if (p >= before.at && _now().difference(before.since) < _leaving) return;
+      _before = null;
+    }
     final track = _track;
     if (track == null || !_started) return;
     final lap = _laps.add(p, track.duration);
@@ -250,7 +280,11 @@ class PlaybackReporter {
     if (!_started || _track == null) return;
     if (playing == !_paused) return;
     _paused = !playing;
-    if (playing) _heard.resume();
+    if (playing) {
+      _heard.resume();
+    } else {
+      _write(_onPause?.call(_track!, _heard.heard, _startedAt!));
+    }
     _reportProgress();
     _syncTimer();
   }
@@ -318,13 +352,15 @@ class PlaybackReporter {
     );
     // A request on its way ends with the app.
     if (_closed && stopped != null) _writing.add(stopped);
-    if (_onListen?.call(track, position, _heard.heard, start)
-        case final Future<void> written) {
-      _writing.add(written);
-      unawaited(written.whenComplete(() => _writing.remove(written)));
-    }
+    _write(_onListen?.call(track, position, _heard.heard, start));
     _started = false;
     _startedOn = null;
+  }
+
+  void _write(FutureOr<void> written) {
+    if (written is! Future<void>) return;
+    _writing.add(written);
+    unawaited(written.whenComplete(() => _writing.remove(written)));
   }
 
   /// Closes the play under way and waits until it is told and written: there
@@ -371,7 +407,25 @@ const Duration _lastAnswer = Duration(milliseconds: 300);
 final playbackReporterProvider = Provider<PlaybackReporter>((ref) {
   final service = ref.read(playbackServiceProvider);
 
-  /// Writes one row to the device-local listening log.
+  /// The listen written last, and the row it goes on with.
+  ({DateTime start, Future<PlayEvent?> from})? listen;
+
+  /// The listen of [track] the launch before left half way, as the queue put
+  /// back says: written then, it ends now.
+  Future<PlayEvent?> leftHalfWay(PlayableTrack track) async {
+    final left = ref.read(queuePersistenceProvider).takeLeft();
+    if (left == null ||
+        left.id != track.id ||
+        left.position < minimumMeaningfulPlay ||
+        isNewLap(left.position, Duration.zero, track.duration)) {
+      return null;
+    }
+    final last = await ref.read(playEventStoreProvider).recentEvents(limit: 1);
+    return last.firstOrNull?.trackId == track.itemId ? last.first : null;
+  }
+
+  /// Writes one row to the device-local listening log, at a pause and at the
+  /// end: the same one for one listen.
   ///
   /// Runs for every backend, which is the whole point: Plex and Jellyfin keep
   /// their own play counts but in incompatible shapes and with no notion of a
@@ -380,55 +434,65 @@ final playbackReporterProvider = Provider<PlaybackReporter>((ref) {
   ///
   /// Best-effort by design — a listen that fails to record must never surface
   /// as an error to someone who was only trying to play a song.
-  Future<void> logPlayEvent(
+  Future<void> writeListen(
     PlayableTrack track,
     Duration heard,
     DateTime start,
   ) async {
-    if (heard < minimumMeaningfulPlay) return;
-    // Someone else's room: their queue, not this listener's taste — unless
-    // the user asked for it to count (off by default).
-    if (track.room != null &&
-        !ref.read(roomSettingsControllerProvider).countListens) {
-      return;
-    }
-    // Queued before a server switch: the log is per server, and the ids
-    // are the previous one's.
-    if (track.room == null &&
-        !track.isFromOwnServer(ref.read(ownServerIdProvider))) {
-      return;
-    }
-
-    final entity = track.track;
-    final durationMs = track.duration?.inMilliseconds;
-    final playedMs = heard.inMilliseconds;
-    final ratio = (durationMs != null && durationMs > 0)
-        ? (playedMs / durationMs).clamp(0.0, 1.0)
-        : null;
-
     try {
+      // Someone else's room: their queue, not this listener's taste — unless
+      // the user asked for it to count (off by default).
+      if (track.room != null &&
+          !ref.read(roomSettingsControllerProvider).countListens) {
+        return;
+      }
+      // Queued before a server switch: the log is per server, and the ids
+      // are the previous one's.
+      if (track.room == null &&
+          !track.isFromOwnServer(ref.read(ownServerIdProvider))) {
+        return;
+      }
+
+      final again = listen?.start == start;
+      if (!again) listen = (start: start, from: leftHalfWay(track));
+      final from = await listen!.from;
+      final all = heard + Duration(milliseconds: from?.playedMs ?? 0);
+      if (all < minimumMeaningfulPlay) return;
+
+      final entity = track.track;
+      final durationMs = track.duration?.inMilliseconds;
+      final playedMs = all.inMilliseconds;
+      final ratio = (durationMs != null && durationMs > 0)
+          ? (playedMs / durationMs).clamp(0.0, 1.0)
+          : null;
+
       final store = ref.read(playEventStoreProvider);
       // A room track's ids are the host's and mean nothing on this server:
       // only the names (artist, genres) carry over.
       final foreign = track.room != null;
-      final crossedRevision = await store.record(
-        PlayEvent(
-          trackId: foreign ? 'room:${entity.id}' : entity.id,
-          albumId: foreign ? null : entity.albumId,
-          artistId: foreign ? null : entity.artistId,
-          artistName: entity.artist,
-          genres: entity.genres,
-          productionYear: entity.productionYear,
-          startedAt: start,
-          playedMs: playedMs,
-          durationMs: durationMs,
-          completed: ratio != null && ratio >= _completionThreshold,
-          skipped:
-              ratio != null &&
-              ratio < _skipRatioThreshold &&
-              heard < _skipAbsoluteCeiling,
-        ),
+      final event = PlayEvent(
+        trackId: foreign ? 'room:${entity.id}' : entity.id,
+        title:
+            foreign ||
+                ref.read(friendsControllerProvider).settings.privateSession
+            ? null
+            : entity.name,
+        albumId: foreign ? null : entity.albumId,
+        artistId: foreign ? null : entity.artistId,
+        artistName: entity.artist,
+        genres: entity.genres,
+        productionYear: entity.productionYear,
+        startedAt: from?.startedAt ?? start,
+        playedMs: playedMs,
+        durationMs: durationMs,
+        completed: ratio != null && ratio >= _completionThreshold,
+        skipped:
+            ratio != null &&
+            ratio < _skipRatioThreshold &&
+            all < _skipAbsoluteCeiling,
       );
+      if ((again || from != null) && await store.revise(event)) return;
+      final crossedRevision = await store.record(event);
       // The store deliberately doesn't reach into Riverpod itself; it reports
       // whether this write crossed a revision boundary and the owner decides.
       if (crossedRevision) {
@@ -438,6 +502,14 @@ final playbackReporterProvider = Provider<PlaybackReporter>((ref) {
       ErrorReporter.report(e, s, source: 'player', context: 'play event');
     }
   }
+
+  // One at a time: the end of the queue is a pause too.
+  var writing = Future<void>.value();
+  Future<void> logPlayEvent(
+    PlayableTrack track,
+    Duration heard,
+    DateTime start,
+  ) => writing = writing.then((_) => writeListen(track, heard, start));
 
   final unsent = ref.read(unsentPlaysProvider);
 
@@ -492,6 +564,7 @@ final playbackReporterProvider = Provider<PlaybackReporter>((ref) {
       logPlayEvent(track, heard, start),
       keepIfUnheard(track, position, start, leaving: reporter.closing),
     ]),
+    onPause: logPlayEvent,
   );
 
   ref.onDispose(reporter.dispose);

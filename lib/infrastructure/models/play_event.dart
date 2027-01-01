@@ -1,3 +1,4 @@
+import 'package:flumael/infrastructure/models/media_entity.dart';
 import 'package:flutter/foundation.dart';
 
 /// One recorded listen, in the shape the recommendation engine consumes.
@@ -13,6 +14,9 @@ import 'package:flutter/foundation.dart';
 @immutable
 class PlayEvent {
   final String trackId;
+
+  /// Null for what the listener is not to be shown again.
+  final String? title;
   final String? albumId;
   final String? artistId;
   final String? artistName;
@@ -33,6 +37,7 @@ class PlayEvent {
   const PlayEvent({
     required this.trackId,
     required this.startedAt,
+    this.title,
     this.albumId,
     this.artistId,
     this.artistName,
@@ -59,6 +64,21 @@ class PlayEvent {
     if (skipped) return 0;
     return playedRatio ?? 0;
   }
+
+  /// What the log knows of the song, to show it before the server says more.
+  MediaEntity get song => MediaEntity(
+    id: trackId,
+    name: title ?? '',
+    type: MediaItemType.song,
+    artist: artistName,
+    artistId: artistId,
+    albumId: albumId,
+    productionYear: productionYear,
+    durationTicks: switch (durationMs) {
+      final ms? => ms * 10000,
+      null => null,
+    },
+  );
 
   @override
   String toString() =>

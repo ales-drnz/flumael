@@ -21,6 +21,7 @@ import 'package:flumael/navigation/open_page.dart';
 import 'package:flumael/navigation/router.dart'
     show BranchObserver, branchNavigatorKeys;
 import 'package:flumael/navigation/transitions/flumael_page_route.dart';
+import 'package:flumael/navigation/widgets/player_frame.dart';
 import 'package:flumael/navigation/widgets/sidebar.dart';
 import 'package:flumael/navigation/widgets/sidebar_pins.dart';
 import 'package:flumael/navigation/widgets/sidebar_rail.dart';
@@ -35,6 +36,7 @@ import 'package:flumael/shared/widgets/flumael/dock_pill.dart';
 import 'package:flumael/shared/widgets/flumael/dock_place.dart';
 import 'package:flumael/shared/widgets/flumael/dock_ride.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
+import 'package:flumael/shared/widgets/flumael/page_scroll.dart';
 import 'package:flumael/shared/widgets/flumael/pressable.dart';
 import 'package:flumael/shared/widgets/image/common_image.dart';
 import 'package:flumael/shared/widgets/image/cover_source.dart';
@@ -48,6 +50,8 @@ import 'package:flumael/views/friends/friend_widgets.dart';
 import 'package:flumael/views/library/pages/album_page.dart';
 import 'package:flumael/views/library/pages/favourite_songs_page.dart';
 import 'package:flumael/views/library/pages/playlist_page.dart';
+import 'package:flumael/views/library/utils/picks_tracks.dart';
+import 'package:flumael/views/library/widgets/selection_bar.dart';
 import 'package:flumael/views/search/global_search.dart';
 import 'package:flumael/views/search/search_field.dart';
 import 'package:flumael/views/search/search_over.dart';
@@ -307,6 +311,25 @@ List<String> _pages(WidgetTester tester) => [
     p.id,
 ];
 
+/// A page of three songs, and a field.
+class _Songs extends ConsumerStatefulWidget {
+  const _Songs();
+
+  @override
+  ConsumerState<_Songs> createState() => _SongsState();
+}
+
+class _SongsState extends ConsumerState<_Songs> with PicksTracks {
+  @override
+  Future<Iterable<(int, MediaEntity)>> everySong() async => [
+    for (var i = 0; i < 3; i++) (i, _song.copyWith(id: '$i')),
+  ];
+
+  @override
+  Widget build(BuildContext context) =>
+      const Align(child: SizedBox(width: 200, child: TextField()));
+}
+
 void main() {
   testWidgets('one playlist takes the place of the other, and back goes home', (
     tester,
@@ -366,6 +389,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('album'), findsOneWidget);
     expect(_marked(tester), ['Albums']);
+    await unmount(tester);
+  });
+
+  testWidgets('the section one is in goes back to its first page, as it was '
+      'left, and then to its top', (tester) async {
+    await _pump(
+      tester,
+      page: const PageScroll(
+        slivers: [SliverToBoxAdapter(child: SizedBox(height: 4000))],
+      ),
+    );
+    for (final (row, branch) in [('Home', 0), ('Library', 1), ('Songs', 1)]) {
+      await tester.tap(_row(row));
+      await tester.pumpAndSettle();
+      final position = tester
+          .state<ScrollableState>(
+            find.descendant(
+              of: find.byType(PageScroll),
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position;
+      position.jumpTo(900);
+      branchNavigatorKeys[branch].currentState!.push(
+        FlumaelPageRoute<void>.page(const Center(child: Text('album'))),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(_row(row));
+      await tester.pumpAndSettle();
+      expect(find.text('album'), findsNothing);
+      expect(position.pixels, 900, reason: row);
+      await tester.tap(_row(row));
+      await tester.pumpAndSettle();
+      expect(position.pixels, 0, reason: row);
+    }
     await unmount(tester);
   });
 
@@ -757,6 +815,63 @@ void main() {
       await drop(tester, library);
       expect(library.added, isEmpty);
     });
+  });
+
+  testWidgets('what the picked songs can do is at the foot of the page, and on '
+      'a phone in the place of the dock', (tester) async {
+    final h = await _pump(tester, page: const _Songs());
+    List<String> picked() => [
+      for (final t in h.container.read(trackSelectionProvider).tracks) t.id,
+    ];
+    final bar = find.descendant(
+      of: find.byType(SelectionBar),
+      matching: find.byTooltip('Clear selection'),
+    );
+    Future<void> all() async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+    }
+
+    double room() =>
+        MediaQuery.paddingOf(tester.element(find.byType(_Songs))).bottom;
+
+    expect(bar, findsNothing);
+    expect(room(), 0);
+    await all();
+    expect(picked(), ['0', '1', '2']);
+    final page = tester.getRect(find.byType(_Songs));
+    expect(page.bottom - tester.getRect(bar).bottom, 16 + DockPill.ring);
+    expect(room(), SelectionBar.room);
+
+    // In a field it is the text's.
+    h.container.read(trackSelectionProvider.notifier).clear();
+    await tester.tap(find.byType(TextField).first);
+    await all();
+    expect(picked(), isEmpty);
+    FocusManager.instance.primaryFocus!.unfocus();
+
+    setWindow(tester, const Size(390, 844));
+    await tester.pumpAndSettle();
+    final sections = tester.getRect(find.byType(PhoneDock));
+    h.container.read(trackSelectionProvider.notifier).toggle(_song, 0);
+    await tester.pumpAndSettle();
+    expect(find.text('1 song'), findsOneWidget);
+    expect(tester.getRect(bar).top, sections.top + DockPill.ring);
+    expect(tester.getRect(bar).left, sections.left + DockPill.ring);
+    await tester.tapAt(sections.center + const Offset(-60, 0));
+    await tester.pumpAndSettle();
+    expect(find.byType(_Songs), findsOneWidget);
+    h.container.read(trackSelectionProvider.notifier).toggle(_song, 0);
+    h.container.read(trackSelectionProvider.notifier).toggle(_song, 0);
+
+    // The system's back lets them go, and does not leave the app.
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pumpAndSettle();
+    expect(picked(), isEmpty);
+    expect(bar, findsNothing);
+    await unmount(tester);
   });
 
   testWidgets('back lets go of what is picked before it goes back', (

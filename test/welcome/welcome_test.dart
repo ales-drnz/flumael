@@ -13,6 +13,7 @@ import 'package:flumael/infrastructure/domain/music_library.dart';
 import 'package:flumael/infrastructure/domain/music_server.dart';
 import 'package:flumael/infrastructure/for_you/taste_answers.dart';
 import 'package:flumael/infrastructure/models/media_entity.dart';
+import 'package:flumael/infrastructure/servers/local/folder_bookmarks.dart';
 import 'package:flumael/infrastructure/servers/samba/samba_path.dart';
 import 'package:flumael/infrastructure/servers/shared/indexing/indexing_state.dart';
 import 'package:flumael/shared/providers/shared_preferences_provider.dart';
@@ -53,6 +54,10 @@ class _Picker extends FilePickerPlatform {
 }
 
 void main() {
+  // Folders through the plugin, also where the tests run on a Mac.
+  setUp(() => FolderBookmarks.debugIsNeeded = false);
+  tearDown(() => FolderBookmarks.debugIsNeeded = null);
+
   setUpAll(loadRealFonts);
 
   group('who sees it', () {

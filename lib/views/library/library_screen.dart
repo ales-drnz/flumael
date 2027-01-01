@@ -1,12 +1,15 @@
+import 'package:flumael/infrastructure/music_service_controller/providers/music_service_provider.dart';
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/player/room/room_library.dart';
 import 'package:flumael/shared/widgets/flumael/section_tabs.dart';
+import 'package:flumael/views/home/no_server_view.dart';
 import 'package:flumael/views/library/library_list.dart';
 import 'package:flumael/views/library/providers/library_filters.dart';
 import 'package:flumael/views/library/providers/library_place.dart';
 import 'package:flumael/views/library/providers/library_sort_provider.dart';
 import 'package:flumael/views/library/widgets/list_controls.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A place in the Library, as a link carries it:
@@ -108,11 +111,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       ref
           .read(libraryTabProvider.notifier)
           .show(tab, filters: {?LibraryFilter.fromId(link.filter)});
+      // Back to the section's plain place, so the same link asks again.
+      GoRouter.maybeOf(context)?.go('/library');
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    if (!ref.watch(isAuthenticatedProvider)) return const NoServerPage();
     final l10n = AppLocalizations.of(context);
     // Room mode: the host's library — its playlists only if it shares them.
     final playlists = ref.watch(

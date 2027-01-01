@@ -15,7 +15,6 @@ import 'package:flumael/views/library/utils/detail_tracks.dart';
 import 'package:flumael/views/library/utils/library_playback_utils.dart';
 import 'package:flumael/views/library/utils/picks_tracks.dart';
 import 'package:flumael/views/library/widgets/list_controls.dart';
-import 'package:flumael/views/library/widgets/selection_actions.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -73,6 +72,9 @@ class _ArtistTracksPageState extends ConsumerState<ArtistTracksPage>
   }
 
   @override
+  Future<Iterable<(int, MediaEntity)>> everySong() async => tracks!.indexed;
+
+  @override
   String get tracksSource => 'artist-detail';
 
   @override
@@ -110,7 +112,6 @@ class _ArtistTracksPageState extends ConsumerState<ArtistTracksPage>
             enabled: all.isNotEmpty,
             count: all.isEmpty ? null : l10n.songCount(all.length),
             figure: '${all.length}',
-            selection: watchPicking() ? const SelectionActions() : null,
           ),
           SliverRows(
             itemCount: all.length,
@@ -121,7 +122,6 @@ class _ArtistTracksPageState extends ConsumerState<ArtistTracksPage>
                 bool chosen = false,
                 VoidCallback? onSelect,
               }) => TrackRow(
-                key: host ? key : null,
                 track: all[i],
                 place: place,
                 omitArtist: widget.artist.name,
@@ -132,7 +132,11 @@ class _ArtistTracksPageState extends ConsumerState<ArtistTracksPage>
               );
               void play() => player.playAlbum(all, initialIndex: i);
               return host
-                  ? row(onTap: play)
+                  ? HostTrackDrag(
+                      key: key,
+                      track: all[i],
+                      child: row(onTap: play),
+                    )
                   : SelectableTrackRow(
                       key: key,
                       track: all[i],

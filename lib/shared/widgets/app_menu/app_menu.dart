@@ -1,8 +1,13 @@
+import 'dart:math' as math;
+
 import 'package:flumael/shared/utils/breakpoints.dart';
 import 'package:flumael/shared/widgets/app_menu/menu_items.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
+import 'package:flumael/shared/widgets/flumael/height_follow.dart';
 import 'package:flumael/shared/widgets/flumael/panel_arrival.dart';
+import 'package:flumael/shared/widgets/flumael/section_change.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 export 'package:flumael/shared/widgets/app_menu/menu_items.dart';
@@ -25,12 +30,13 @@ abstract final class AppMenu {
     shape: WidgetStatePropertyAll(RoundedRectangleBorder()),
   );
 
-  static final List<_ClosesOnBackState> _open = [];
+  static final List<MenuCardState> _open = [];
 
   /// Whether a menu is open, wherever it stands: what goes back is it.
   static bool get isOpen => _open.isNotEmpty;
 
-  /// Closes the last one opened; false if there is none.
+  /// Closes the last one opened, or the submenu it has turned to; false if
+  /// there is none.
   static bool closeOpen() {
     if (_open.isEmpty) return false;
     _open.last.close();
@@ -50,7 +56,6 @@ abstract final class AppMenu {
     bool focusFirst = false,
     Offset? from,
   }) {
-    final t = FlumaelTokens.of(context);
     return [
       _FocusFirstFromKeyboard(
         enabled: focusFirst,
@@ -61,28 +66,7 @@ abstract final class AppMenu {
           padding: const EdgeInsets.all(edgeMargin),
           child: PanelArrival(
             from: from,
-            child: _ClosesOnBack(
-              child: Container(
-                constraints: const BoxConstraints(
-                  minWidth: minWidth,
-                  maxWidth: maxWidth,
-                ),
-                padding: const EdgeInsets.all(FlumaelTokens.menuInset),
-                decoration: BoxDecoration(
-                  color: t.raised,
-                  borderRadius: BorderRadius.circular(FlumaelTokens.radiusMenu),
-                  boxShadow: FlumaelTokens.floating,
-                ),
-                child: IntrinsicWidth(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: FlumaelTokens.segmentGap,
-                    children: MenuItemPlace.group(children),
-                  ),
-                ),
-              ),
-            ),
+            child: MenuCard(children: children),
           ),
         ),
       ),
@@ -231,19 +215,86 @@ class MenuButton extends StatelessWidget {
   );
 }
 
-/// The system's way back closes the menu it stands in, and not the page under
-/// it. It is there only while the menu is open.
-class _ClosesOnBack extends StatefulWidget {
-  final Widget child;
+/// The card a menu's items stand in. Where a submenu has no room beside it, as
+/// on a phone, the same card turns to it ([MenuCardState.turn]), with the way
+/// back in its first row.
+///
+/// The system's way back leaves the submenu, then closes the menu, and not the
+/// page under it. It is there only while the menu is open.
+class MenuCard extends StatefulWidget {
+  final List<Widget> children;
 
-  const _ClosesOnBack({required this.child});
+  const MenuCard({super.key, required this.children});
 
   @override
-  State<_ClosesOnBack> createState() => _ClosesOnBackState();
+  State<MenuCard> createState() => MenuCardState();
 }
 
-class _ClosesOnBackState extends State<_ClosesOnBack> {
-  void close() => MenuController.maybeOf(context)?.close();
+class MenuCardState extends State<MenuCard> {
+  /// What it has turned to.
+  ({String label, WidgetBuilder builder})? _inner;
+
+  /// It keeps its width, or the rows would move aside.
+  double _width = AppMenu.minWidth;
+
+  final FocusNode _rows = FocusNode(
+    canRequestFocus: false,
+    skipTraversal: true,
+  );
+
+  /// The place among the rows of the one that opened [_inner].
+  int _from = 0;
+
+  static MenuCardState of(BuildContext context) =>
+      context.findAncestorStateOfType<MenuCardState>()!;
+
+  bool get turned => _inner != null;
+
+  /// Whether the widest of menus has room at one of its sides.
+  bool get hasRoomBeside {
+    final box = context.findRenderObject()! as RenderBox;
+    final left = box.localToGlobal(Offset.zero).dx;
+    final right = MediaQuery.sizeOf(context).width - left - box.size.width;
+    return math.max(left, right) >=
+        AppMenu.maxWidth + FlumaelTokens.segmentGap + AppMenu.edgeMargin;
+  }
+
+  void turn(String label, WidgetBuilder builder) {
+    _from = _rows.traversalDescendants.toList().indexWhere((n) => n.hasFocus);
+    _width = context.size!.width;
+    // After the way back.
+    _turn((label: label, builder: builder), 1);
+  }
+
+  void _back() => _turn(null, _from);
+
+  void close() {
+    turned ? _back() : MenuController.maybeOf(context)?.close();
+  }
+
+  /// The keyboard goes with it, if it was here, to the row at [focus].
+  void _turn(({String label, WidgetBuilder builder})? inner, int focus) {
+    final focused = _rows.hasFocus;
+    setState(() => _inner = inner);
+    if (!focused) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final rows = _rows.traversalDescendants.toList();
+      (rows.elementAtOrNull(math.max(0, focus)) ?? rows.firstOrNull)
+          ?.requestFocus();
+    });
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (!turned ||
+        event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.arrowLeft &&
+            event.logicalKey != LogicalKeyboardKey.escape) {
+      return KeyEventResult.ignored;
+    }
+    _back();
+    return KeyEventResult.handled;
+  }
 
   @override
   void initState() {
@@ -254,17 +305,61 @@ class _ClosesOnBackState extends State<_ClosesOnBack> {
   @override
   void dispose() {
     AppMenu._open.remove(this);
+    _rows.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: false,
-    onPopInvokedWithResult: (popped, _) {
-      if (!popped) close();
-    },
-    child: widget.child,
-  );
+  Widget build(BuildContext context) {
+    final t = FlumaelTokens.of(context);
+    final inner = _inner;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) close();
+      },
+      child: Container(
+        constraints: BoxConstraints(
+          minWidth: inner == null ? AppMenu.minWidth : _width,
+          maxWidth: AppMenu.maxWidth,
+        ),
+        // The rows that leave end at the card, already on its way.
+        clipBehavior: Clip.antiAlias,
+        padding: const EdgeInsets.all(FlumaelTokens.menuInset),
+        decoration: BoxDecoration(
+          color: t.raised,
+          borderRadius: BorderRadius.circular(FlumaelTokens.radiusMenu),
+          boxShadow: FlumaelTokens.floating,
+        ),
+        child: HeightFollow(
+          child: SectionChange(
+            of: turned,
+            place: turned ? 1 : 0,
+            child: Focus(
+              focusNode: _rows,
+              onKeyEvent: _onKey,
+              child: IntrinsicWidth(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: FlumaelTokens.segmentGap,
+                  children: MenuItemPlace.group([
+                    if (inner == null)
+                      ...widget.children
+                    else ...[
+                      AppMenuItem.back(label: inner.label, onPressed: _back),
+                      const AppMenuDivider(),
+                      Builder(builder: inner.builder),
+                    ],
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Moves the focus to a menu's first row when the menu was opened from the

@@ -288,15 +288,119 @@ void main() {
       expect(first.left - second.right, FlumaelTokens.segmentGap);
     });
 
-    testWidgets('and over it only where neither side has room', (tester) async {
-      final (first, second) = await open(
-        tester,
-        window: 620,
-        page: 620,
-        at: 200,
+    /// On a phone: a menu with one submenu, under its button.
+    Future<void> openNarrow(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Align(
+            alignment: Alignment.topRight,
+            child: MenuButton(
+              icon: AppIcons.more_horiz,
+              menuBuilder: (_) => [
+                AppMenuItem(label: 'Play', onPressed: () {}),
+                AppMenuItem.choice(
+                  icon: AppIcons.speed,
+                  label: 'Speed',
+                  submenu: (_) => AppMenuItem(label: 'Fast', onPressed: () {}),
+                ),
+              ],
+            ),
+          ),
+        ),
       );
-      expect(second.overlaps(first), isTrue);
-      expect(second.right, lessThanOrEqualTo(620 - AppMenu.edgeMargin));
+    }
+
+    /// The row that has the keyboard.
+    String? focused() {
+      final at = FocusManager.instance.primaryFocus?.context;
+      String? label;
+      at?.visitAncestorElements((e) {
+        if (e.widget case AppMenuItem(label: final l)) label = l;
+        return label == null;
+      });
+      return label;
+    }
+
+    testWidgets('has no room beside on a phone: the card turns to it, and back '
+        'closes it before the menu', (tester) async {
+      await openNarrow(tester);
+      await tester.tap(find.byType(MenuButton));
+      await tester.pumpAndSettle();
+      final before = panelRect(tester);
+      await tester.tap(find.text('Speed'));
+      await tester.pumpAndSettle();
+      expect(find.text('Play'), findsNothing);
+      expect(find.text('Fast'), findsOneWidget);
+      final after = panelRect(tester);
+      expect(after.width, before.width);
+      expect(after.topRight, before.topRight);
+      // Its words are under those of the way back.
+      expect(
+        tester.getTopLeft(find.text('Fast')).dx,
+        tester.getTopLeft(find.text('Speed')).dx,
+      );
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Play'), findsOneWidget);
+      await tester.tap(find.text('Speed'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Speed'));
+      await tester.pumpAndSettle();
+      expect(find.text('Play'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Speed'), findsNothing);
+    });
+
+    testWidgets('a choice in it closes the menu', (tester) async {
+      await openNarrow(tester);
+      await tester.tap(find.byType(MenuButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Speed'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Fast'));
+      await tester.pumpAndSettle();
+      expect(find.text('Fast'), findsNothing);
+      expect(find.text('Play'), findsNothing);
+    });
+
+    testWidgets('turned to from the keyboard has the focus in it, and gives it '
+        'back', (tester) async {
+      await openNarrow(tester);
+      Focus.of(
+        tester.element(
+          find.descendant(
+            of: find.byType(MenuButton),
+            matching: find.byIcon(AppIcons.more_horiz),
+          ),
+        ),
+      ).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(focused(), 'Play');
+      for (final back in [
+        LogicalKeyboardKey.arrowLeft,
+        LogicalKeyboardKey.escape,
+      ]) {
+        while (focused() != 'Speed') {
+          await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+          await tester.pump();
+        }
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pumpAndSettle();
+        expect(focused(), 'Fast');
+        await tester.sendKeyEvent(back);
+        await tester.pumpAndSettle();
+        expect(focused(), 'Speed');
+        expect(find.text('Play'), findsOneWidget);
+      }
     });
   });
 

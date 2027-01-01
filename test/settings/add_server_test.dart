@@ -12,12 +12,16 @@ import 'package:flumael/infrastructure/domain/music_library.dart';
 import 'package:flumael/infrastructure/domain/music_server.dart';
 import 'package:flumael/infrastructure/music_service_controller/music_service_controller.dart';
 import 'package:flumael/infrastructure/music_service_controller/providers/server_ping_provider.dart';
+import 'package:flumael/infrastructure/servers/local/folder_bookmarks.dart';
 import 'package:flumael/infrastructure/servers/nearby_servers.dart';
 import 'package:flumael/infrastructure/servers/samba/samba_folders.dart';
 import 'package:flumael/infrastructure/servers/samba/samba_path.dart';
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/navigation/open_page.dart';
+import 'package:flumael/shared/providers/permissions.dart';
 import 'package:flumael/shared/providers/shared_preferences_provider.dart';
+import 'package:flumael/shared/services/network_service.dart';
+import 'package:flumael/shared/services/permissions/permission_backend.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_text_field.dart';
 import 'package:flumael/theme/app_theme.dart';
 import 'package:flumael/views/settings/pages/servers/add_server_page.dart';
@@ -26,6 +30,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/fake_permissions.dart';
 import '../welcome/welcome_fakes.dart'
     show SetupLibrary, SetupPlexServer, SetupServers;
 import 'server_fakes.dart';
@@ -101,6 +106,7 @@ void main() {
     List<NearbyServer> nearby = const [],
     SambaFolders? folders,
     Size size = const Size(900, 1200),
+    FakePermissions? permissions,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -113,6 +119,10 @@ void main() {
       ProviderScope(
         overrides: [
           sharedPreferencesProvider.overrideWithValue(prefs),
+          permissionBackendProvider.overrideWithValue(
+            permissions ?? FakePermissions(),
+          ),
+          deviceNetworkProvider.overrideWithValue(const WifiOnly()),
           musicServiceControllerProvider.overrideWith(() => controller),
           serverPingProvider.overrideWith((ref, _) async => answers),
           nearbyServersProvider.overrideWith((ref, _) => Stream.value(nearby)),
@@ -172,6 +182,67 @@ void main() {
     await tester.tap(find.text(l10n.commonConnect));
     await tester.pumpAndSettle();
   }
+
+  const network = {SystemPermission.localNetwork};
+
+  testWidgets('a server at home: the system is asked before it', (
+    tester,
+  ) async {
+    final permissions = FakePermissions(has: network);
+    final c = FakeServers(const []);
+    await open(tester, 'jellyfin', c, permissions: permissions);
+    // The servers near here are looked for too.
+    expect(find.text(l10n.permissionNetworkSearchTitle), findsOneWidget);
+    expect(permissions.asked, isEmpty);
+    await tester.tap(find.text(l10n.settingsAddContinue));
+    await tester.pump();
+    expect(permissions.asked, [true]);
+    permissions.say(PermissionAnswer.blocked);
+    await tester.pumpAndSettle();
+    // Refused, the address can still be typed.
+    expect(find.text(l10n.permissionNetworkOff), findsOneWidget);
+
+    permissions.answer = PermissionAnswer.blocked;
+    await tester.enterText(
+      field(l10n.settingsServerAddressField),
+      '192.168.1.9',
+    );
+    await goOn(tester);
+    expect(find.text(l10n.permissionNetworkRefusedTitle), findsOneWidget);
+    await tester.tap(find.text(l10n.permissionOtherAddress));
+    await tester.pumpAndSettle();
+    expect(field(l10n.settingsServerAddressField), findsOneWidget);
+
+    await goOn(tester);
+    permissions.answer = PermissionAnswer.granted;
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(field(l10n.settingsServersUsernameField), findsOneWidget);
+    expect(c.logins, isEmpty);
+  });
+
+  testWidgets('a share: nothing is read of it before the answer', (
+    tester,
+  ) async {
+    final permissions = FakePermissions(
+      has: network,
+      answer: PermissionAnswer.granted,
+    );
+    final folders = _Folders();
+    await open(
+      tester,
+      'samba',
+      FakeServers(const []),
+      folders: folders,
+      permissions: permissions,
+    );
+    expect(find.text(l10n.permissionNetworkSearchTitle), findsOneWidget);
+    expect(folders.asked, isEmpty);
+    await goOn(tester);
+    await tester.enterText(field(l10n.settingsServerAddressField), 'nas.local');
+    await goOn(tester);
+    expect(folders.asked, ['']);
+  });
 
   testWidgets('a refused sign-in is under the password, until it is typed', (
     tester,
@@ -327,7 +398,12 @@ void main() {
   });
 
   group('a folder of this device', () {
-    tearDown(() => FilePickerPlatform.instance = _Picker(null));
+    // Through the plugin, also where the tests run on a Mac.
+    setUp(() => FolderBookmarks.debugIsNeeded = false);
+    tearDown(() {
+      FolderBookmarks.debugIsNeeded = null;
+      FilePickerPlatform.instance = _Picker(null);
+    });
 
     testWidgets('is one page, and a duplicate is told', (tester) async {
       final c = FakeServers(const [

@@ -4,9 +4,11 @@ import 'package:flumael/infrastructure/domain/lyrics.dart';
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/navigation/back_follow.dart';
 import 'package:flumael/navigation/player_drag.dart';
+import 'package:flumael/player/audio/models/track_repeat_mode.dart';
 import 'package:flumael/player/audio/providers/air_play_provider.dart';
 import 'package:flumael/player/audio/providers/player_controller_provider.dart';
 import 'package:flumael/player/audio/providers/player_state_providers.dart';
+import 'package:flumael/player/providers/lyric_shift_provider.dart';
 import 'package:flumael/player/providers/player_view_requests.dart';
 import 'package:flumael/player/room/room_controls.dart';
 import 'package:flumael/player/widgets/player/air_play_button.dart';
@@ -16,9 +18,10 @@ import 'package:flumael/player/widgets/player/player_pages.dart';
 import 'package:flumael/player/widgets/player/player_progress.dart';
 import 'package:flumael/player/widgets/player/player_track.dart';
 import 'package:flumael/player/widgets/player/player_volume.dart';
-import 'package:flumael/player/widgets/player/room_line.dart';
-import 'package:flumael/player/widgets/player/sheet_travel.dart';
+import 'package:flumael/player/widgets/player/playing_choices.dart';
 import 'package:flumael/player/widgets/player/track_deck.dart';
+import 'package:flumael/player/widgets/player/track_fade.dart';
+import 'package:flumael/player/widgets/player/track_travel.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
 import 'package:flumael/shared/widgets/flumael/on_edge.dart';
 import 'package:flumael/shared/widgets/flumael/pressable.dart';
@@ -77,9 +80,12 @@ class _PhonePlayerState extends State<PhonePlayer>
 
   /// The one column the names and the controls stand in: a phone's whole
   /// width; on a wider window about as wide as the cover can be over them.
-  static const double _maxColumn = 480;
+  static const double _maxColumn = 640;
   static const double _minColumn = 340;
   static const double _under = 440;
+
+  /// From this wide the column is a tablet's, with the names of one.
+  static const double _large = 560;
 
   /// A window shorter than this has the smaller transport.
   static const double _tall = 720;
@@ -125,6 +131,7 @@ class _PhonePlayerState extends State<PhonePlayer>
 
   @override
   void dispose() {
+    if (_fromPill?.sheet == _travel) _fromPill?.sheet = null;
     if (widget.back?.sheet == _follow) widget.back?.sheet = null;
     _follow.dispose();
     _rise.dispose();
@@ -200,10 +207,24 @@ class _PhonePlayerState extends State<PhonePlayer>
   /// The name and Play, which go from under the cover to the header.
   late final SheetTravel _travel = SheetTravel(_rise);
 
+  /// The same from the pill, which waits while the sheet moves.
+  PlayerTravel? _fromPill;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _fromPill = PlayerTravel.maybeOf(context)?..sheet = _travel;
+  }
+
+  /// Where the covers are, for the name under them, and for the one that flies
+  /// here from the pill.
+  late final DeckSlide _slide =
+      CoverFlight.maybeOf(context)?.slide ?? DeckSlide();
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, c) {
-      _travel.toHeader = !_atCover;
+      _travel.toEnd = !_atCover;
       final window = c.biggest;
       final safe = MediaQuery.paddingOf(context);
       final edge = window.width <= _phone;
@@ -227,7 +248,12 @@ class _PhonePlayerState extends State<PhonePlayer>
         children: [
           LayoutId(
             id: _Part.cover,
-            child: _Cover(rise: _rise, edge: edge, swipes: _atCover),
+            child: _Cover(
+              rise: _rise,
+              edge: edge,
+              swipes: _atCover,
+              slide: _slide,
+            ),
           ),
           LayoutId(
             id: _Part.face,
@@ -236,7 +262,12 @@ class _PhonePlayerState extends State<PhonePlayer>
               child: FadeTransition(
                 opacity: _leaving,
                 child: _faced
-                    ? _Face(tall: window.height >= _tall, travel: _travel)
+                    ? _Face(
+                        tall: window.height >= _tall,
+                        large: layout.column >= _large,
+                        travel: _travel,
+                        slide: _slide,
+                      )
                     : const SizedBox.shrink(),
               ),
             ),
@@ -464,8 +495,14 @@ class _Cover extends StatefulWidget {
 
   /// Whether a finger moves it to the next track or the one before.
   final bool swipes;
+  final DeckSlide slide;
 
-  const _Cover({required this.rise, required this.edge, required this.swipes});
+  const _Cover({
+    required this.rise,
+    required this.edge,
+    required this.swipes,
+    required this.slide,
+  });
 
   @override
   State<_Cover> createState() => _CoverState();
@@ -477,7 +514,7 @@ class _CoverState extends State<_Cover> {
 
   Widget _deck(double side) => TrackDeck(
     swipes: widget.swipes,
-    gives: CoverFlight.maybeOf(context)?.slide,
+    gives: widget.slide,
     builder: (context, track, _) => ClipRect(
       // The whole square, whatever part of it shows.
       child: FittedBox(
@@ -606,9 +643,16 @@ class _Bar extends StatelessWidget {
 /// transport.
 class _Face extends StatelessWidget {
   final bool tall;
+  final bool large;
   final SheetTravel travel;
+  final DeckSlide slide;
 
-  const _Face({required this.tall, required this.travel});
+  const _Face({
+    required this.tall,
+    required this.large,
+    required this.travel,
+    required this.slide,
+  });
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -621,10 +665,14 @@ class _Face extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Expanded(
-              child: TravelStop(
+              child: TravelStop.open(
                 travel,
-                TravelEnd.openNames,
-                child: const PlayingTitle(size: 30),
+                TravelEnd.fromNames,
+                child: PlayingTitle(
+                  size: large ? 36 : 30,
+                  artistSize: large ? 19 : 16,
+                  slide: slide,
+                ),
               ),
             ),
             const SizedBox(width: FlumaelTokens.inlineGap),
@@ -635,7 +683,7 @@ class _Face extends StatelessWidget {
             ),
           ],
         ),
-        const RoomLine(),
+        const UnderNames(),
         const SizedBox(height: FlumaelTokens.controlGap),
         const PlayerProgress(),
         const SizedBox(height: FlumaelTokens.itemGap),
@@ -675,9 +723,9 @@ class _Header extends ConsumerWidget {
           child: Row(
             children: [
               Expanded(
-                child: TravelStop(
+                child: TravelStop.open(
                   travel,
-                  TravelEnd.headerNames,
+                  TravelEnd.toNames,
                   child: Pressable(
                     onTap: onTap,
                     child: Padding(
@@ -707,9 +755,9 @@ class _Header extends ConsumerWidget {
                 ),
               ),
               const SizedBox(width: FlumaelTokens.inlineGap),
-              TravelStop(
+              TravelStop.open(
                 travel,
-                TravelEnd.headerPlay,
+                TravelEnd.toPlay,
                 child: const PlayButton.round(),
               ),
               if (ref.watch(roomControlsProvider.select((c) => c.canControl)))
@@ -785,24 +833,52 @@ class _QueueOrder extends ConsumerWidget {
   const _QueueOrder();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) =>
-      !ref.watch(roomControlsProvider.select((c) => c.canControl))
-      ? const SizedBox.shrink()
-      : const Padding(
-          padding: EdgeInsets.fromLTRB(
-            _inset,
-            0,
-            _inset,
-            FlumaelTokens.controlGap,
-          ),
-          child: Row(
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(roomControlsProvider.select((c) => c.canControl))) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        _inset,
+        0,
+        _inset,
+        FlumaelTokens.controlGap,
+      ),
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final worded = _fits(
+            context,
+            (c.maxWidth - FlumaelTokens.inlineGap) / 2,
+          );
+          return Row(
             spacing: FlumaelTokens.inlineGap,
             children: [
-              Expanded(child: ShuffleButton()),
-              Expanded(child: RepeatButton()),
+              Expanded(child: ShuffleButton(worded: worded)),
+              Expanded(child: RepeatButton(worded: worded)),
             ],
-          ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// Whether either is wide and tall enough for all it may say: never one with
+  /// words beside one without, nor words that go as the mode changes.
+  static bool _fits(BuildContext context, double width) {
+    final l10n = AppLocalizations.of(context);
+    final style = ControlSize.m.label(Colors.transparent);
+    final line = MediaQuery.textScalerOf(
+      context,
+    ).scale(style.fontSize! * (style.height ?? 1.4));
+    return line <= FlumaelTokens.controlM - 8 &&
+        [
+          l10n.commonShuffle,
+          for (final mode in TrackRepeatMode.values)
+            RepeatButton.wordOf(l10n, mode),
+        ].every(
+          (word) => FlumaelButton.widthOf(context, word, icon: true) <= width,
         );
+  }
 }
 
 /// The playing track's lyrics, parsed once.
@@ -820,9 +896,10 @@ final _edgeProvider =
     ) {
       final lyrics = ref.watch(_lyricsProvider);
       if (lyrics.isSynced) {
+        final shift = ref.watch(lyricShiftProvider) ?? Duration.zero;
         final line = ref.watch(
           playerPositionProvider.select((p) {
-            final at = p.value ?? Duration.zero;
+            final at = (p.value ?? Duration.zero) - shift;
             String? sung;
             for (final l in lyrics.lines) {
               if (l.startTime > at) break;
@@ -898,9 +975,9 @@ class _Edge extends ConsumerWidget {
           child: MediaQuery.withClampedTextScaling(
             maxScaleFactor: 1.3,
             child: AnimatedSwitcher(
-              duration: FlumaelMotion.swap(context, FlumaelMotion.swapIn),
-              switchInCurve: FlumaelMotion.curve,
-              switchOutCurve: FlumaelMotion.curve.flipped,
+              duration: FlumaelMotion.swap(context, FlumaelMotion.section),
+              switchInCurve: TrackFade.wordsIn,
+              switchOutCurve: TrackFade.wordsOut,
               transitionBuilder: (child, animation) => AnimatedBuilder(
                 animation: animation,
                 builder: (context, child) => Transform.translate(

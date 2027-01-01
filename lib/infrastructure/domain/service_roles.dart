@@ -49,6 +49,13 @@ abstract interface class IndexedLibrary {
   Future<OriginalTrackFile> originalFile(String itemId);
 }
 
+/// A server with more than one library, of which one is played (`MusicLibrary`).
+abstract interface class SeveralLibraries {
+  /// Albums of the library [libraryId], the most played first, whichever is
+  /// played now.
+  Future<List<MediaEntity>> albumsIn(String libraryId, {int limit = 50});
+}
+
 /// A library that knows where its songs' files are, so a playlist of it can be
 /// written as a file (the indexed ones).
 abstract interface class TrackPaths {

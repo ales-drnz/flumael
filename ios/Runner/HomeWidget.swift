@@ -3,13 +3,15 @@ import ImageIO
 import UIKit
 import WidgetKit
 
-/// Between the app and its home screen widget
+/// Between the app and its home screen widgets
 /// (lib/player/audio/services/home_widget.dart).
 ///
 /// Registered by `AppDelegate`, like `BookmarkManager`.
 class HomeWidget {
-  /// Large enough for the medium widget on a dense screen.
-  private static let coverPixels = 480
+  /// Large enough for an iPad's largest widget; a list's covers are small.
+  private static let coverPixels = 720
+  private static let mixPixels = 480
+  private static let rowPixels = 160
 
   /// Files, one at a time and never on the main thread.
   private static let work = DispatchQueue(label: "flumael.home_widget")
@@ -33,6 +35,10 @@ class HomeWidget {
         result(nil)
       case "show":
         run(result) { try show(arguments as? [String: Any] ?? [:]) }
+      case "upNext":
+        run(result) { try show(next: arguments as? [[String: Any]] ?? []) }
+      case "mixes":
+        run(result) { try show(mixes: arguments as? [String: Any] ?? [:]) }
       case "rest":
         run(result) { try rest() }
       case "forget":
@@ -67,7 +73,8 @@ class HomeWidget {
         }
       }
     }
-    if !did { work.async { _ = try? rest() } }
+    // A mix that is gone says nothing of the song.
+    if !did && !action.hasPrefix("mix:") { work.async { _ = try? rest() } }
     return did
   }
 
@@ -90,7 +97,7 @@ class HomeWidget {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     // Left out, the one before stays; null, there is none.
     if let cover = told["cover"] {
-      try saveCover((cover as? FlutterStandardTypedData)?.data)
+      try saveCover(cover, to: NowPlaying.coverFile, pixels: coverPixels)
     }
     let song = NowPlaying(
       title: told["title"] as? String ?? "",
@@ -99,10 +106,50 @@ class HomeWidget {
       colours: (told["colours"] as? [NSNumber] ?? []).map { $0.uint32Value },
       playing: told["playing"] as? Bool ?? false,
       ready: true,
-      at: told["at"] as? Int
+      at: told["at"] as? Int,
+      favourite: told["favourite"] as? Bool
     )
     try song.save()
     draw()
+  }
+
+  private static func show(next told: [[String: Any]]) throws {
+    guard let folder = NowPlaying.folder else { return }
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    for (i, song) in told.enumerated() {
+      try saveCover(song["cover"], to: NowPlaying.nextCover(i), pixels: rowPixels)
+    }
+    try NowPlaying.save(
+      next: told.map {
+        NowPlaying.Next(
+          id: $0["id"] as? String ?? "",
+          title: $0["title"] as? String ?? "",
+          artist: $0["artist"] as? String ?? ""
+        )
+      })
+    draw()
+  }
+
+  private static func show(mixes told: [String: Any]) throws {
+    guard let folder = Mixes.folder else { return }
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let mixes = told["mixes"] as? [[String: Any]] ?? []
+    for (i, mix) in mixes.enumerated() {
+      try saveCover(mix["cover"], to: Mixes.coverFile(i), pixels: mixPixels)
+    }
+    try Mixes(
+      server: told["server"] as? String ?? "",
+      mixes: mixes.map {
+        Mixes.Mix(
+          id: $0["id"] as? String ?? "",
+          title: $0["title"] as? String ?? "",
+          artists: $0["artists"] as? String ?? "",
+          colours: ($0["colours"] as? [NSNumber] ?? []).map { $0.uint32Value }
+        )
+      }
+    ).save()
+    WidgetCenter.shared.reloadTimelines(ofKind: Mixes.kind)
+    if #available(iOS 18.0, *) { ControlCenter.shared.reloadAllControls() }
   }
 
   /// The song stays, and Play starts it again.
@@ -114,8 +161,14 @@ class HomeWidget {
     draw()
   }
 
-  /// Forgets the song, or only one of `server`'s.
+  /// Forgets the song and the mixes, or only those of `server`.
   private static func forget(server: String?) throws {
+    if let folder = Mixes.folder, FileManager.default.fileExists(atPath: folder.path),
+      server == nil || Mixes.read().map({ $0.server == server }) ?? true
+    {
+      try FileManager.default.removeItem(at: folder)
+      WidgetCenter.shared.reloadTimelines(ofKind: Mixes.kind)
+    }
     guard let folder = NowPlaying.folder,
       FileManager.default.fileExists(atPath: folder.path)
     else { return }
@@ -127,11 +180,16 @@ class HomeWidget {
 
   private static func draw() {
     WidgetCenter.shared.reloadTimelines(ofKind: NowPlaying.kind)
+    if #available(iOS 18.0, *) {
+      ControlCenter.shared.reloadAllControls()
+    }
   }
 
-  private static func saveCover(_ data: Data?) throws {
-    guard let file = NowPlaying.coverFile else { return }
-    guard let data = data, let small = reduced(data) else {
+  private static func saveCover(_ told: Any?, to file: URL?, pixels: Int) throws {
+    guard let file = file else { return }
+    guard let data = (told as? FlutterStandardTypedData)?.data,
+      let small = reduced(data, to: pixels)
+    else {
       if FileManager.default.fileExists(atPath: file.path) {
         try FileManager.default.removeItem(at: file)
       }
@@ -140,11 +198,11 @@ class HomeWidget {
     try small.write(to: file, options: .atomic)
   }
 
-  private static func reduced(_ data: Data) -> Data? {
+  private static func reduced(_ data: Data, to pixels: Int) -> Data? {
     let options: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true,
       kCGImageSourceCreateThumbnailWithTransform: true,
-      kCGImageSourceThumbnailMaxPixelSize: coverPixels,
+      kCGImageSourceThumbnailMaxPixelSize: pixels,
     ]
     guard let source = CGImageSourceCreateWithData(data as CFData, nil),
       let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)

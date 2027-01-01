@@ -10,12 +10,14 @@ import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/player/audio/core/playback_service.dart';
 import 'package:flumael/player/audio/models/playable_track.dart';
 import 'package:flumael/player/audio/models/playback_snapshot.dart';
+import 'package:flumael/player/friends/friends_controller.dart';
 import 'package:flumael/shared/providers/discord_presence.dart';
 import 'package:flumael/shared/services/discord/discord_account.dart';
 import 'package:flumael/shared/services/discord/discord_activity.dart';
 import 'package:flumael/shared/services/discord/discord_client.dart';
 import 'package:flumael/shared/services/discord/discord_presence_service.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -161,6 +163,31 @@ void main() {
   });
 
   tearDown(() => service.dispose());
+
+  test('a private session is private with no window too', () async {
+    final container = ProviderContainer(
+      overrides: [
+        discordPresenceServiceProvider.overrideWithValue(service),
+        discordSettingsControllerProvider.overrideWithBuild(
+          (_, _) => const DiscordSettings(
+            enabled: true,
+            roomNames: false,
+            age: DiscordAge.oldEnough,
+          ),
+        ),
+        friendsControllerProvider.overrideWithBuild(
+          (_, _) => const FriendsState(
+            settings: FriendsSettings(privateSession: true),
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    startDiscordPresence(container, player.source);
+    player.play(_track('Undertow'));
+    await _wait();
+    expect([for (final a in discord.shown) ?a?.details], isEmpty);
+  });
 
   test('off, Discord is not even looked for; switched on, it shows the track '
       'at once', () async {
@@ -344,6 +371,18 @@ void main() {
       expect(discord.revoked, ['refresh0']);
       expect(await const FlutterSecureStorage().readAll(), isEmpty);
       expect(prefs.getBool(DiscordAccount.linkedPrefKey), isNull);
+    });
+
+    test('it can be taken away with the presence off', () async {
+      service.attach(player.source, enabled: true);
+      await linked();
+      await service.disable();
+      discord.closed = false;
+      await service.unlink();
+      expect(discord.revoked, ['refresh0']);
+      expect(await const FlutterSecureStorage().readAll(), isEmpty);
+      expect(service.account.state.value, DiscordLink.none);
+      expect(discord.closed, isTrue);
     });
 
     test('its tokens stay out of a log', () {

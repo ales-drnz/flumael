@@ -1338,7 +1338,12 @@ class DownloadService extends _$DownloadService {
 
     void giveUp(MediaEntity track, DownloadProblem problem, String detail) {
       failures.add((track, problem, detail));
-      settle(track);
+      if (_snapshots.follows(batch.id)) {
+        // In the queue on disk until it is out of the playlist's list, below.
+        batch.pending.remove(track);
+      } else {
+        settle(track);
+      }
       _removeProgress(batch.keyOf(track.id));
     }
 
@@ -1471,6 +1476,17 @@ class DownloadService extends _$DownloadService {
       }
     }
     if (failures.isEmpty || gone()) return false;
+    if (_snapshots.follows(batch.id)) {
+      await _leaveOut(batch.id, {
+        for (final (track, _, _) in failures)
+          if (!_index.contains(track.id)) track.id,
+      });
+      for (final (track, _, _) in failures) {
+        settle(track);
+      }
+      // Nobody asked for it now, and the next look asks again.
+      if (batch.following || gone()) return false;
+    }
     _givenUp = (batch, [for (final (track, _, _) in failures) track]);
     final (track, problem, detail) = failures.first;
     _tell(problem, track.name, failures.length, detail);
@@ -1502,6 +1518,12 @@ class DownloadService extends _$DownloadService {
     if (_batches.any((b) => b.id == batch.id)) {
       // Its collection was asked for again meanwhile.
       return;
+    }
+    if (_snapshots.follows(batch.id)) {
+      // Back in the list it was left out of.
+      for (final track in tracks) {
+        unawaited(_snapshots.appendTrack(batch.id, track));
+      }
     }
     _batches.add(again);
     _showWaiting(again);
@@ -1568,10 +1590,16 @@ class DownloadService extends _$DownloadService {
         if (!_index.contains(t.id)) t.id,
     };
     cancelBatch(batch.id);
-    unawaited(_leaveOut(batch.id, left));
+    unawaited(_leaveOut(batch.id, left, noRoom: true));
   }
 
-  Future<void> _leaveOut(String id, Set<String> tracks) async {
+  /// Takes [tracks] out of what playlist [id] holds here: the next look finds
+  /// them new, where one it holds and that is not here was removed by the user.
+  Future<void> _leaveOut(
+    String id,
+    Set<String> tracks, {
+    bool noRoom = false,
+  }) async {
     try {
       final saved = await _snapshots.get(id);
       if (saved == null) return;
@@ -1579,13 +1607,14 @@ class DownloadService extends _$DownloadService {
         for (final t in saved.tracks)
           if (!tracks.contains(t.id)) t,
       ]);
+      if (!noRoom) return;
       await _setLeftOut(id, (_snapshots.leftOut[id] ?? 0) + tracks.length);
     } catch (e, s) {
       ErrorReporter.report(
         e,
         s,
         source: 'downloads',
-        context: 'leaving out of $id what has no room',
+        context: 'leaving out of $id what did not come',
       );
     }
   }
@@ -1679,7 +1708,8 @@ class DownloadService extends _$DownloadService {
       saved.album.name,
       collection: saved.album,
       all: [for (final t in list) t.id],
-    )..unattended = true;
+    );
+    batch.unattended = batch.following = true;
     _batches.add(batch);
     unawaited(_write(() => _save(batch, added)));
     _publishBatches();
@@ -1696,13 +1726,69 @@ class DownloadService extends _$DownloadService {
             other != id && _snapshots.trackIdsOf(other)!.contains(trackId),
       );
 
-  Future<void> deleteAlbum(List<MediaEntity> tracks) async {
-    // Another server chosen meanwhile may have the same ids.
-    final serverId = _requireServerId();
+  /// What goes if the downloads [trackIds] of collection [id] are taken off
+  /// this device. A song another download has stays, unless [id] was never
+  /// downloaded itself: then the others are why its songs are here, and they
+  /// lose them.
+  Future<DownloadRemoval> removalOf(
+    String id,
+    Iterable<String> trackIds, {
+    String? serverId,
+  }) async {
+    final server = serverId ?? _requireServerId();
+    final holders = await _snapshots.holdersOf(server, trackIds);
+    final others = [
+      for (final h in holders)
+        if (h.id != id) h,
+    ];
+    final stays = others.length < holders.length
+        ? {for (final h in others) ...h.trackIds}
+        : const <String>{};
+    return DownloadRemoval(
+      serverId: server,
+      id: id,
+      going: [
+        for (final t in trackIds)
+          if (!stays.contains(t)) t,
+      ],
+      staying: stays,
+      others: others,
+    );
+  }
+
+  /// Does what [removalOf] said.
+  Future<void> remove(DownloadRemoval removal) async {
+    final serverId = removal.serverId;
+    if (removal.staying.isNotEmpty) {
+      // Why they are here from now on.
+      final ofAlbums = {
+        for (final h in removal.others)
+          if (!h.isPlaylist) ...h.trackIds,
+      };
+      await _index.setForPlaylist(serverId, ofAlbums, forPlaylist: false);
+      await _index.setForPlaylist(
+        serverId,
+        removal.staying.difference(ofAlbums),
+        forPlaylist: true,
+      );
+    }
+    // Before its songs: what is left of it is of the others.
+    if (!_index.isPurged(serverId)) {
+      await _snapshots.deleteOf(serverId, removal.id);
+    }
+    await _deleteTracks(serverId, removal.going);
+    _notifyChange();
+  }
+
+  /// Takes songs off this device wherever they are: those that were picked.
+  Future<void> deleteTracks(List<MediaEntity> tracks) =>
+      _deleteTracks(_requireServerId(), [for (final t in tracks) t.id]);
+
+  Future<void> _deleteTracks(String serverId, List<String> tracks) async {
     (Object, StackTrace)? held;
-    for (final track in tracks) {
+    for (final id in tracks) {
       try {
-        await deleteTrackForServer(serverId, track.id);
+        await deleteTrackForServer(serverId, id);
       } on FileSystemException catch (e, s) {
         // Held by the system: the others go all the same.
         held ??= (e, s);
@@ -2323,6 +2409,8 @@ class DownloadService extends _$DownloadService {
       service: service,
       onProgress: (p) => _setProgress(key, p),
       isCanceled: () => _isCanceled(key),
+      // A file sent as it is comes with its length.
+      expected: targetBitrate == null ? null : _expectedBytes(track),
     );
     if (file == null) return;
 
@@ -2495,6 +2583,28 @@ typedef _AutoSaved = ({
 });
 
 /// One album / playlist download in [DownloadService]'s queue.
+/// What taking a collection off this device does ([DownloadService.removalOf]).
+class DownloadRemoval {
+  const DownloadRemoval({
+    required this.serverId,
+    required this.id,
+    required this.going,
+    required this.staying,
+    required this.others,
+  });
+
+  final String serverId;
+  final String id;
+  final List<String> going;
+
+  /// The songs that stay, for [others].
+  final Set<String> staying;
+
+  /// The other downloads that have some of its songs. With nothing [staying]
+  /// they lose them.
+  final List<SnapshotHolder> others;
+}
+
 class _Batch {
   final String id;
 
@@ -2518,6 +2628,9 @@ class _Batch {
 
   /// Going on by itself, after a wait or a launch.
   bool unattended = false;
+
+  /// Begun by [DownloadService.followPlaylist], and not by the user.
+  bool following = false;
 
   /// The track downloading right now, so a stop can abort it.
   String? current;

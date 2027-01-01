@@ -4,5 +4,6 @@
     <color name="icon_ground">#FFFFFF</color>
     <color name="icon_note">#24282D</color>
     <color name="icon_ring">#BFBFBF</color>
+    <color name="icon_edge">#E3E3E3</color>
     <color name="launcher_ground">#FFFFFF</color>
 </resources>

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flumael/infrastructure/servers/shared/artwork/artwork_ref.dart';
+import 'package:flumael/shared/widgets/flumael/bent_way.dart';
 import 'package:flumael/shared/widgets/image/artwork_image.dart';
 import 'package:flumael/shared/widgets/image/common_image.dart';
 import 'package:flumael/shared/widgets/library/cover_grid.dart';
@@ -12,9 +13,10 @@ import 'package:flumael/theme/flumael_tokens.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// A list that turns from covers to rows and back: the list itself changes at
-/// once, and the covers on screen go from their old place to their new one
-/// over it. Only those: nothing in the list moves by itself, and nothing here
+/// A list that turns from covers to rows and back, or is narrowed or put in
+/// another order: the list itself changes at once, and the covers on screen go
+/// from their old place to their new one over it. Where few of them are in both
+/// it only fades. Only those move: nothing in the list moves by itself, and nothing here
 /// ticks but for that third of a second.
 class CoverMorph extends StatefulWidget {
   /// The scroll view, with [fade] over the list and [list] as that sliver's
@@ -39,7 +41,38 @@ class _Flight {
   double toRadius;
   final ArtworkRef? artwork;
 
-  _Flight(this.from, this.fromRadius, this.artwork) : toRadius = fromRadius;
+  /// The cover it lands on, if the list still has it: it may change again
+  /// under the flight.
+  final _MorphCoverState? Function() cover;
+
+  final BentWay _way = BentWay();
+
+  /// How much of the way was left as its cover went.
+  double? _gone;
+
+  _Flight(this.from, this.fromRadius, this.artwork, this.cover)
+    : toRadius = fromRadius;
+
+  /// Where it is with [v] of the way behind, and how much of it is seen.
+  (Rect, double) at(double v, RenderBox box) {
+    final left = 1 - v;
+    // What is over the list may still be opening.
+    final place = cover()?.rectIn(box);
+    if (place != null) {
+      to = place;
+      _gone = null;
+    } else if (to != null) {
+      _gone ??= left;
+    }
+    final end = to ?? from;
+    return (
+      _way.at(Rect.lerp(from, end, v)!, end: end, left: left),
+      switch (_gone) {
+        final gone? when gone > 0 => (left / gone).clamp(0.0, 1.0),
+        _ => 1,
+      },
+    );
+  }
 }
 
 class CoverMorphState extends State<CoverMorph>
@@ -71,7 +104,8 @@ class CoverMorphState extends State<CoverMorph>
   /// The last of the words come as the covers have landed.
   static final double _total = _arrives + 0.06;
 
-  /// Under reduce motion the one list fades into the other, where they are.
+  /// The one list only fades into the other, where they are: under reduce
+  /// motion, or with little in both.
   bool _still = false;
 
   late final AnimationController _run = AnimationController(
@@ -107,6 +141,8 @@ class CoverMorphState extends State<CoverMorph>
     final sliver = _list.currentContext?.findRenderObject();
     final paper = _paper.currentContext?.findRenderObject();
     if (box is! RenderBox || sliver is! RenderSliver) return;
+    // Not seen yet, as on a page still coming: there is nothing to go from.
+    if (paper is! _RenderPaper || paper.waits) return;
     final scroll = Scrollable.maybeOf(_list.currentContext!)?.position;
     if (scroll == null) return;
     _still = FlumaelMotion.reduced(context);
@@ -123,14 +159,17 @@ class CoverMorphState extends State<CoverMorph>
         first = (index: index, top: rect.top);
       }
       if (!_still) {
-        _flights[id] = _Flight(rect, cover.radiusOf(rect), cover.artwork);
+        _flights[id] = _Flight(
+          rect,
+          cover.radiusOf(rect),
+          cover.artwork,
+          () => _covers[id],
+        );
       }
     }
-    if (paper is RenderRepaintBoundary) {
-      _before = paper.toImageSync(
-        pixelRatio: MediaQuery.devicePixelRatioOf(context),
-      );
-    }
+    _before = paper.toImageSync(
+      pixelRatio: MediaQuery.devicePixelRatioOf(context),
+    );
     // Read past its start, the list keeps its first item on screen where it
     // is; at its start, the start.
     if (first != null && scroll.pixels > lead) {
@@ -164,6 +203,11 @@ class CoverMorphState extends State<CoverMorph>
   void _go(ScrollPosition scroll) {
     if (!mounted) return;
     final box = context.findRenderObject()! as RenderBox;
+    final screen = Offset.zero & box.size;
+    final before = _flights.length;
+    final after = _covers.values
+        .where((c) => c.rectIn(box)?.overlaps(screen) ?? false)
+        .length;
     _flights.removeWhere((id, flight) {
       final cover = _covers[id];
       final rect = cover?.rectIn(box);
@@ -173,6 +217,10 @@ class CoverMorphState extends State<CoverMorph>
         ..toRadius = cover!.radiusOf(rect);
       return false;
     });
+    if (_flights.length * 3 < math.min(before, after)) {
+      _flights.clear();
+      _still = true;
+    }
     _turn.value++;
     _at = scroll.pixels;
     _scroll = scroll..addListener(_scrolled);
@@ -224,10 +272,7 @@ class CoverMorphState extends State<CoverMorph>
       child: Stack(
         fit: StackFit.expand,
         children: [
-          RepaintBoundary(
-            key: _paper,
-            child: widget.builder(context, _fade, _list),
-          ),
+          _Paper(key: _paper, child: widget.builder(context, _fade, _list)),
           if (before != null)
             IgnorePointer(
               child: ClipRect(
@@ -251,7 +296,7 @@ class CoverMorphState extends State<CoverMorph>
                     Flow(
                       delegate: _FlightDelegate(_run, _path, _total, [
                         ..._flights.values,
-                      ]),
+                      ], () => this.context.findRenderObject()! as RenderBox),
                       children: [
                         for (final f in _flights.values)
                           _Flyer(_run, f, before),
@@ -264,6 +309,30 @@ class CoverMorphState extends State<CoverMorph>
         ],
       ),
     );
+  }
+}
+
+/// What the list is painted on, which knows whether it is as it was painted.
+class _Paper extends SingleChildRenderObjectWidget {
+  const _Paper({super.key, required super.child});
+
+  @override
+  _RenderPaper createRenderObject(BuildContext context) => _RenderPaper();
+}
+
+class _RenderPaper extends RenderRepaintBoundary {
+  bool waits = true;
+
+  @override
+  void markNeedsPaint() {
+    waits = true;
+    super.markNeedsPaint();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    super.paint(context, offset);
+    waits = false;
   }
 }
 
@@ -364,7 +433,10 @@ class _FlightDelegate extends FlowDelegate {
   final double arrives;
   final List<_Flight> flights;
 
-  _FlightDelegate(this.run, this.path, this.arrives, this.flights)
+  /// What the flights are told in.
+  final RenderBox Function() box;
+
+  _FlightDelegate(this.run, this.path, this.arrives, this.flights, this.box)
     : super(repaint: run);
 
   @override
@@ -377,10 +449,11 @@ class _FlightDelegate extends FlowDelegate {
     // The first of the list over the others.
     for (var i = context.childCount - 1; i >= 0; i--) {
       final f = flights[i];
-      final rect = Rect.lerp(f.from, f.to ?? f.from, v)!;
+      final (rect, opacity) = f.at(v, box());
       final scale = rect.width / _Flyer.sideOf(f);
       context.paintChild(
         i,
+        opacity: opacity,
         transform: Matrix4.diagonal3Values(scale, scale, 1)
           ..setTranslationRaw(rect.left, rect.top, 0),
       );
@@ -500,10 +573,12 @@ class _MorphCoverState extends State<MorphCover> {
     if (identical(_scope?._covers[id], this)) _scope!._covers.remove(id);
   }
 
+  /// Out of the list it is no place to go to, already in this frame. Moved
+  /// elsewhere in the tree, it hears of its scope again.
   @override
-  void dispose() {
+  void deactivate() {
     _leave(widget.id);
-    super.dispose();
+    super.deactivate();
   }
 
   @override

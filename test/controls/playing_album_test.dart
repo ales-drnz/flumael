@@ -4,14 +4,17 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flumael/infrastructure/models/media_entity.dart';
+import 'package:flumael/player/audio/models/playback_snapshot.dart';
 import 'package:flumael/player/audio/providers/spectrum_provider.dart';
 import 'package:flumael/shared/widgets/library/cover_card.dart';
 import 'package:flumael/shared/widgets/library/entity_row.dart';
 import 'package:flumael/shared/widgets/library/music_visualizer.dart';
 import 'package:flumael/theme/flumael_shape.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../helpers/recording_player.dart';
 import '../library/library_harness.dart';
 
 const _album = MediaEntity(id: 'al1', name: 'A', type: MediaItemType.album);
@@ -22,6 +25,20 @@ const _track = MediaEntity(
   type: MediaItemType.song,
   albumId: 'al1',
 );
+
+/// Plays, and is asked to stop.
+class _Playing extends RecordingPlayer {
+  _Playing(this._onPause);
+
+  final VoidCallback _onPause;
+
+  @override
+  Stream<PlaybackSnapshot> build() =>
+      Stream.value(const PlaybackSnapshot(playWhenReady: true));
+
+  @override
+  void pause() => _onPause();
+}
 
 final _bars = find.descendant(
   of: find.byType(MusicVisualizer),
@@ -98,6 +115,47 @@ void main() {
       expect(_bars, _at([0.55, 1, 0.75]));
     });
   }
+
+  testWidgets('under a mouse its cover has Pause in their place, and another '
+      'album Play; the keyboard and a reader find neither', (tester) async {
+    final album = _album.copyWith(name: 'Playing');
+    late final LibraryRig rig;
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(
+      () => FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.automatic,
+    );
+    for (final (entity, label) in [(album, 'Pause'), (_other, 'Play')]) {
+      var paused = 0;
+      final player = _Playing(() => paused++);
+      final r = await pumpLibrary(
+        tester,
+        Center(
+          child: SizedBox(width: 200, child: CoverCard(entity: entity)),
+        ),
+        playing: _track,
+        player: player,
+      );
+      if (label == 'Play') rig = r;
+      expect(find.byTooltip(label), findsNothing);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(find.byType(CoverCard)));
+      await settle(tester);
+      expect(find.byType(MusicVisualizer), findsNothing);
+      expect(find.byTooltip(label), findsOneWidget);
+      expect(find.bySemanticsLabel(label), findsNothing);
+      await tester.tap(find.byTooltip(label), kind: PointerDeviceKind.mouse);
+      await settle(tester);
+      if (label == 'Pause') expect(paused, 1);
+      await mouse.moveTo(Offset.zero);
+      await settle(tester);
+      expect(find.byTooltip(label), findsNothing);
+      await mouse.removePointer();
+    }
+    expect(rig.opened, isEmpty);
+  });
 
   testWidgets('another album has none', (tester) async {
     await pump(tester, const CoverCard(entity: _other));

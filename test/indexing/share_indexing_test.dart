@@ -13,6 +13,7 @@ import 'package:flumael/infrastructure/servers/shared/indexing/indexing_service.
 import 'package:flutter_test/flutter_test.dart';
 
 import '../helpers/memory_database.dart';
+import '../helpers/tagged_mp3.dart';
 
 const _server = 'share';
 const _dropped = Smb2Exception('gone', type: Smb2ErrorType.connection);
@@ -267,6 +268,29 @@ void main() {
     );
     expect(outcome!.failed, isTrue);
     expect(await db.select(db.localTracks).get(), hasLength(1));
+  });
+
+  test('a share that goes away while it is read is left at once', () async {
+    share.files['a/known.mp3'] = tagged;
+    await index();
+    final known = await track('a/known.mp3');
+    for (var i = 10; i < 60; i++) {
+      share.files['b/$i.mp3'] = Uint8List.fromList(
+        taggedMp3(title: 'Song $i', body: i),
+      );
+      if (i >= 30) share.drops['b/$i.mp3'] = 0;
+    }
+    final outcome = await index();
+    expect(outcome!.failed, isTrue);
+    expect(share.opened.length, lessThan(35));
+    final rows = await db.select(db.localTracks).get();
+    expect(rows, contains(known));
+    expect(rows, hasLength(21), reason: 'what was read, and no bare names');
+    expect(rows.where((t) => t.title.startsWith('Song')), hasLength(20));
+
+    share.drops.clear();
+    expect((await index())!.failed, isFalse);
+    expect(await db.select(db.localTracks).get(), hasLength(51));
   });
 
   test(

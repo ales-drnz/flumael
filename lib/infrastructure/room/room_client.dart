@@ -9,6 +9,7 @@ import 'package:flumael/infrastructure/room/room_protocol.dart';
 import 'package:flumael/infrastructure/room/room_sync.dart';
 import 'package:flumael/infrastructure/room/secure_channel.dart';
 import 'package:flumael/infrastructure/room/whole_messages.dart';
+import 'package:flutter/foundation.dart';
 
 /// Where a room lives: an address and a port. [host] may be a name
 /// (one the network resolves) or an IP.
@@ -21,6 +22,12 @@ class RoomAddress {
       host.contains(':') && !host.startsWith('[') ? '[$host]' : host;
 
   Uri get http => Uri.parse('http://$_hostForUri:$port');
+
+  /// [url] as the player takes it. A link-local address carries the name of an
+  /// interface after a `%`, which a [Uri] writes `%25`: FFmpeg reads that as
+  /// part of the name, and finds no way to the host.
+  static String forPlayer(Uri url) =>
+      url.toString().replaceFirst(url.host, url.host.replaceFirst('%25', '%'));
 
   /// Reads what a person typed or pasted: `192.168.1.5`, `pc:47321`,
   /// `[fd7a::1]:47321`, or an invite link
@@ -75,7 +82,10 @@ class RoomAddress {
     }
   }
 
-  /// The addresses in a link's [parts]: a device has a few, never dozens.
+  /// How many addresses of a link are read: a device has a few, never dozens.
+  static const int mostInLink = 16;
+
+  /// The addresses in a link's [parts].
   static List<RoomAddress> ofLink(Map<String, String> parts, int defaultPort) {
     final said = int.tryParse(parts['p'] ?? '') ?? defaultPort;
     final port = said > 0 && said <= 65535 ? said : defaultPort;
@@ -85,7 +95,7 @@ class RoomAddress {
               .split(',')
               .map((h) => h.trim())
               .where((h) => h.isNotEmpty)
-              .take(16))
+              .take(mostInLink))
         RoomAddress(h, port),
     ];
   }
@@ -102,6 +112,13 @@ class RoomAddress {
     if (hostId != null) q['i'] = hostId;
     return Uri(scheme: 'flumael', host: 'join', queryParameters: q).toString();
   }
+
+  /// What sort of address it is, for the log.
+  String get kind => switch (InternetAddress.tryParse(host)) {
+    null => 'a name',
+    final a when a.isLinkLocal => 'link-local ${a.type.name}',
+    final a => a.type.name,
+  };
 
   @override
   bool operator ==(Object other) =>
@@ -270,6 +287,14 @@ class RoomClient {
 
   final Stopwatch _local = Stopwatch()..start();
   Timer? _pinger;
+
+  @visibleForTesting
+  static Duration pingEvery = const Duration(seconds: 2);
+
+  /// The pings since the host last said anything. Counted, not timed: a device
+  /// that slept has a host that was not asked.
+  int _unanswered = 0;
+  static const _mostUnanswered = 5;
   int _nextRequest = 1;
   final Map<int, Completer<Object?>> _requests = {};
 
@@ -299,7 +324,7 @@ class RoomClient {
       ws = await connectWebSocket(
         address.http.replace(path: '/ws'),
         timeout: connectTimeout,
-        maxFrameLength: roomMaxFrameLength,
+        maxFrameLength: roomMaxHostFrameLength,
       );
     } catch (_) {
       return const RoomUnreachable();
@@ -321,6 +346,7 @@ class RoomClient {
         version: roomProtocolVersion,
         expectedPeerId: hostId,
         timeout: const Duration(seconds: 6),
+        maxFrameLength: roomMaxHostFrameLength,
       );
     } on SecureChannelFailed catch (e) {
       await ws.close().catchError((_) {});
@@ -418,12 +444,19 @@ class RoomClient {
       _finish(null);
     }());
     _ping();
-    _pinger = Timer.periodic(const Duration(seconds: 2), (_) => _ping());
+    _pinger = Timer.periodic(pingEvery, (_) => _ping());
   }
 
-  void _ping() => _send('ping', {'c': localMs});
+  /// A host that vanished closes nothing, and the system may take minutes to
+  /// say so. While its music is paused its device may be asleep: it is waited for.
+  void _ping() {
+    if (_clock.playing && _unanswered >= _mostUnanswered) return _finish(null);
+    _unanswered++;
+    _send('ping', {'c': localMs});
+  }
 
   void _onFrame(String type, Map<String, dynamic> body) {
+    _unanswered = 0;
     switch (type) {
       case 'pong':
         final c = (body['c'] as num?)?.toInt();
@@ -488,6 +521,25 @@ class RoomClient {
   Uri streamUrl(RoomTrack track) => address.http.replace(
     pathSegments: ['stream', token, track.key, track.itemId],
   );
+
+  /// [streamUrl] as the player takes it.
+  String playerUrl(RoomTrack track) => RoomAddress.forPlayer(streamUrl(track));
+
+  /// The status the host answers for [track]'s audio, asked without its bytes;
+  /// null when it does not answer.
+  Future<int?> askAudio(RoomTrack track) async {
+    const timeout = Duration(seconds: 5);
+    final http = HttpClient()..connectionTimeout = timeout;
+    try {
+      final req = await http.openUrl('HEAD', streamUrl(track));
+      req.followRedirects = false;
+      return (await req.close().timeout(timeout)).statusCode;
+    } catch (_) {
+      return null; // Unreachable, or too slow: that is the answer.
+    } finally {
+      http.close(force: true);
+    }
+  }
 
   /// The cover of [itemId] (an album's, for a track with [albumId]).
   Uri artUrl(String itemId, {String? albumId}) => address.http.replace(

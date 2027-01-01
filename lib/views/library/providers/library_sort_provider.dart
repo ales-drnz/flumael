@@ -21,6 +21,13 @@ enum LibrarySortBy {
   final SortField field;
   final IconData icon;
   const LibrarySortBy(this.field, this.icon);
+
+  /// The way it starts from: names from A, all the rest from the most or the
+  /// latest.
+  LibrarySortOrder get start => switch (this) {
+    name || random => LibrarySortOrder.ascending,
+    _ => LibrarySortOrder.descending,
+  };
 }
 
 enum LibrarySortOrder {
@@ -168,9 +175,12 @@ class LibrarySortController extends _$LibrarySortController {
   }
 
   Future<void> setSortBy(LibrarySortBy sortBy) async {
-    state = state.copyWith(sortBy: sortBy);
+    // Chosen again, it keeps the way it goes.
+    final order = sortBy == state.sortBy ? state.sortOrder : sortBy.start;
+    state = state.copyWith(sortBy: sortBy, sortOrder: order);
     final prefs = ref.read(sharedPreferencesProvider);
     await prefs.setString(_sortByKey, sortBy.name);
+    await prefs.setString(_sortOrderKey, order.name);
   }
 
   Future<void> setSortOrder(LibrarySortOrder sortOrder) async {

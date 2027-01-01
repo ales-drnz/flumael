@@ -5,6 +5,7 @@ import 'package:flumael/infrastructure/models/media_entity_artwork_ref.dart';
 import 'package:flumael/infrastructure/music_service_controller/providers/music_service_provider.dart';
 import 'package:flumael/infrastructure/pins/pins_controller.dart';
 import 'package:flumael/navigation/open_page.dart';
+import 'package:flumael/player/room/room_controls.dart';
 import 'package:flumael/shared/widgets/image/common_image.dart';
 import 'package:flumael/shared/widgets/library/entity_row.dart';
 import 'package:flumael/shared/widgets/library/entity_words.dart';
@@ -15,15 +16,18 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// An album or a playlist on its way to the pinned ones.
+/// An album or a playlist on its way to the pinned ones, or to the queue.
 class DraggedItem {
   final MediaEntity item;
-  const DraggedItem(this.item);
+
+  /// It is of a room host's library: only the room's queue takes it.
+  final bool host;
+  const DraggedItem(this.item, {this.host = false});
 }
 
 /// The cover or the row of an album or a playlist, which the pointer drags to
-/// the pinned ones of the sidebar. A finger scrolls what is under it, and pins
-/// from the menu.
+/// the pinned ones of the sidebar or to the player. A finger scrolls what is
+/// under it, and has both in the menu.
 class PinDrag extends ConsumerWidget {
   final MediaEntity item;
 
@@ -40,16 +44,17 @@ class PinDrag extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final host = watchHostLibrary(context, ref) != null;
     if (!PinsController.canPin(item) ||
         !PageOpener.hasSidebar(context) ||
-        watchHostLibrary(context, ref) != null) {
+        host && !ref.watch(roomControlsProvider.select((c) => c.canAdd))) {
       return child;
     }
     return _PointerDraggable(
       affinity: affinity,
-      data: DraggedItem(item),
+      data: DraggedItem(item, host: host),
       dragAnchorStrategy: pointerDragAnchorStrategy,
-      // Over the sidebar too.
+      // Over the sidebar and the player too.
       rootOverlay: true,
       feedback: TokenScope(
         tokens: FlumaelTokens.of(context),

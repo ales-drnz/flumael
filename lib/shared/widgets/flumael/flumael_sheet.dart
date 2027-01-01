@@ -27,7 +27,8 @@ Future<T?> showFlumaelSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
   bool dragToDismiss = true,
-  double maxWidth = 460,
+  // Material's 560, and the room round it.
+  double maxWidth = 560 + 2 * FlumaelTokens.sheetPad,
 }) {
   if (!context.isPhoneWindow) {
     return showGeneralDialog<T>(
@@ -199,7 +200,7 @@ class _SheetCard extends StatelessWidget {
         : 0.0;
     // From the bottom it carries a handle, and a phone's own margins.
     final padding = bottomInset
-        ? EdgeInsets.fromLTRB(20, 16, 20, 20 + pad)
+        ? EdgeInsets.fromLTRB(24, 16, 24, 24 + pad)
         : const EdgeInsets.all(FlumaelTokens.sheetPad);
     return Material(
       type: MaterialType.transparency,
@@ -208,7 +209,7 @@ class _SheetCard extends StatelessWidget {
           maxHeight: MediaQuery.sizeOf(context).height * 0.86,
         ),
         decoration: BoxDecoration(
-          color: t.surfaceContainerLow,
+          color: bottomInset ? t.surfaceContainerLow : t.surfaceContainerHigh,
           borderRadius: radius,
         ),
         clipBehavior: Clip.antiAlias,
@@ -240,7 +241,9 @@ class _SheetCard extends StatelessWidget {
                   child: SingleChildScrollView(
                     padding: padding,
                     child: FillLevel(
-                      surface: FillSurface.sheet,
+                      surface: bottomInset
+                          ? FillSurface.sheet
+                          : FillSurface.dialog,
                       child: Builder(builder: builder),
                     ),
                   ),
@@ -284,7 +287,7 @@ class FlumaelSheetBody extends StatelessWidget {
           child: TitleText(title, role: TitleRole.headline),
         ),
         if (message != null) ...[
-          const SizedBox(height: FlumaelTokens.controlGap),
+          const SizedBox(height: FlumaelTokens.titleGap),
           Text(message!, style: FlumaelTokens.bodyL(color: t.inkMuted)),
         ],
         if (body != null) ...[
@@ -295,7 +298,7 @@ class FlumaelSheetBody extends StatelessWidget {
     );
     if (actions.isEmpty) return content;
     final actionRow = Padding(
-      padding: const EdgeInsets.only(top: FlumaelTokens.sectionGapDense),
+      padding: const EdgeInsets.only(top: FlumaelTokens.sheetPad),
       child: Wrap(
         alignment: WrapAlignment.end,
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -352,12 +355,13 @@ class SheetConsequences extends StatelessWidget {
 }
 
 /// Asks before something is destroyed. Resolves to `true` only when the
-/// destructive action was pressed.
+/// destructive action was pressed. [note] is a thing to know first, and why.
 Future<bool> showDestructiveConfirm(
   BuildContext context, {
   required String title,
   String? message,
   List<(String, String)> consequences = const [],
+  (String, String)? note,
   String? footnote,
   required String confirmLabel,
 }) async {
@@ -369,13 +373,22 @@ Future<bool> showDestructiveConfirm(
       return FlumaelSheetBody(
         title: title,
         message: message,
-        body: consequences.isEmpty && footnote == null
+        body: consequences.isEmpty && footnote == null && note == null
             ? null
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (consequences.isNotEmpty)
                     SheetConsequences(items: consequences),
+                  if (note case (final what, final why))
+                    RowGroup(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: SettingWords(title: what, description: why),
+                        ),
+                      ],
+                    ),
                   if (footnote != null) ...[
                     const SizedBox(height: FlumaelTokens.controlGap),
                     Text(

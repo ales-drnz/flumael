@@ -6,6 +6,7 @@ import 'package:flumael/infrastructure/models/media_entity.dart';
 import 'package:flumael/infrastructure/music_service_controller/providers/music_service_provider.dart';
 import 'package:flumael/infrastructure/null_music_service.dart';
 import 'package:flumael/infrastructure/room/room_client.dart';
+import 'package:flumael/infrastructure/room/room_discovery.dart';
 import 'package:flumael/infrastructure/room/room_identity.dart';
 import 'package:flumael/infrastructure/room/room_protocol.dart';
 import 'package:flumael/player/audio/core/playback_service.dart';
@@ -18,6 +19,7 @@ import 'package:flumael/player/friends/friends_controller.dart';
 import 'package:flumael/player/room/room_host.dart';
 import 'package:flumael/player/room/room_settings.dart';
 import 'package:flumael/shared/providers/shared_preferences_provider.dart';
+import 'package:flumael/shared/services/network_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart';
@@ -139,18 +141,31 @@ extension on RoomState {
       members.firstWhere((m) => m.id == id).permissions;
 }
 
+/// As the real one: it ends at a change, not when it is let go.
+class _Network extends DeviceNetwork {
+  final changes = StreamController<void>.broadcast();
+  @override
+  Stream<void> get connections async* {
+    await for (final _ in changes.stream) {
+      yield null;
+    }
+  }
+}
+
 void main() {
   late ProviderContainer container;
   late _Playback playback;
   late _Controller controller;
   late _Library library;
   late RoomClient client;
+  late _Network network;
   var own = 'plex-1';
 
   setUp(() async {
     final hostId = await RoomIdentity.ephemeral();
     final guestId = await RoomIdentity.ephemeral();
     own = 'plex-1';
+    network = _Network();
     playback = _Playback();
     playback.queue.add([
       _playable(
@@ -168,6 +183,7 @@ void main() {
         friendsControllerProvider.overrideWith(FakeFriends.new),
         ownMusicServiceProvider.overrideWith((_) => library),
         ownServerIdProvider.overrideWith((_) => own),
+        deviceNetworkProvider.overrideWithValue(network),
       ],
     );
     await container.read(roomHostProvider.notifier).start(name: 'Serata');
@@ -224,6 +240,23 @@ void main() {
     expect(playback.normalSpeed, [true]);
     await container.read(roomHostProvider.notifier).end();
     expect(playback.normalSpeed, [true, false]);
+  });
+
+  test('the invite follows the network', () async {
+    final host = container.read(roomHostProvider.notifier);
+    await host.end();
+    var addresses = ['192.168.1.4'];
+    RoomHost.readAddresses = () async => addresses;
+    addTearDown(() => RoomHost.readAddresses = roomHostAddresses);
+    await host.start(name: 'Serata');
+    String link() => container.read(roomHostProvider)!.inviteLink;
+    await until(() => link().contains('192.168.1.4'));
+    addresses = ['10.0.0.7'];
+    network.changes.add(null);
+    await until(() => link().contains('10.0.0.7'));
+    expect(link(), isNot(contains('192.168.1.4')));
+    // Closing waits for no other change of the network.
+    await host.end().timeout(const Duration(seconds: 2));
   });
 
   test('guests are told which copy of a track plays', () async {

@@ -55,9 +55,34 @@ int queueDirection(
 bool _wentBack(WidgetRef ref, PlayableTrack? old) =>
     old != null && ref.read(leftBackwardsProvider) == old.id;
 
-/// Where a [TrackDeck] is, for another that takes its place.
-class DeckSlide {
+/// Which way the queue goes from [old] to [now], as it is.
+int wayOf(WidgetRef ref, PlayableTrack? old, PlayableTrack? now) =>
+    queueDirection(
+      ref.read(playerQueueProvider).value ?? const [],
+      ref.read(playerControllerProvider).value?.queueIndex ?? 0,
+      old,
+      now,
+      back: _wentBack(ref, old),
+    );
+
+/// Where a [TrackDeck] is, for another that takes its place, and for the words
+/// that go with it ([TrackWords]).
+class DeckSlide extends ChangeNotifier {
   _TrackDeckState? _deck;
+
+  /// The playing one, the one beside it and its side, and how many times
+  /// another queue began. Null while there is no deck.
+  ({PlayableTrack? here, PlayableTrack? there, int side, int fade})?
+  get tracks => switch (_deck) {
+    null => null,
+    final d => (here: d._here, there: d._there, side: d._side, fade: d._fade),
+  };
+
+  /// How far the playing one is from its place, in widths, and one of these.
+  double get x => _deck?._x.value ?? 0;
+  double get width => _deck?._width ?? 1;
+
+  void _moved() => notifyListeners();
 }
 
 /// The playing track, and the one it gives way to: the new one comes from the
@@ -216,8 +241,9 @@ class _TrackDeckState extends ConsumerState<TrackDeck>
     ),
   );
 
-  /// Says how far the covers are, once both their colours are known.
+  /// Says how far the covers are, and their colours once both are known.
   void _tell() {
+    if (_seen) widget.gives?._moved();
     final lean = _lean;
     if (lean == null) return;
     final (here, there) = (_here, _there);
@@ -276,6 +302,7 @@ class _TrackDeckState extends ConsumerState<TrackDeck>
       _caughtUp();
       // Only its details came.
       setState(() => _here = now);
+      _tell();
       return;
     }
     // The player is on its way through those a finger already left.
@@ -283,13 +310,7 @@ class _TrackDeckState extends ConsumerState<TrackDeck>
     // The one a finger uncovered is where it was: in a queue of two that
     // repeats, the same track is on both sides.
     final uncovered = _asked && _there?.id == now?.id;
-    _land(
-      old,
-      now,
-      uncovered
-          ? _side
-          : queueDirection(_queue, _index, old, now, back: _wentBack(ref, old)),
-    );
+    _land(old, now, uncovered ? _side : wayOf(ref, old, now));
   }
 
   /// The same track twice in a row is another play of it.
@@ -568,15 +589,7 @@ class _CoverTurnState extends ConsumerState<CoverTurn> {
   Widget build(BuildContext context) {
     final track = ref.watch(currentTrackProvider.select((s) => s.value));
     if (track?.id != _last?.id) {
-      _way = FlumaelMotion.reduced(context)
-          ? 0
-          : queueDirection(
-              ref.read(playerQueueProvider).value ?? const [],
-              ref.read(playerControllerProvider).value?.queueIndex ?? 0,
-              _last,
-              track,
-              back: _wentBack(ref, _last),
-            );
+      _way = FlumaelMotion.reduced(context) ? 0 : wayOf(ref, _last, track);
     }
     _last = track;
     final key = ValueKey(track?.id);

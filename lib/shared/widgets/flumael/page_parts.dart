@@ -51,6 +51,7 @@ class PageTitle extends StatelessWidget {
         Expanded(
           child: Semantics(header: true, child: TitleText(title, role: role)),
         ),
+        if (actions.isNotEmpty) const SizedBox(width: FlumaelTokens.controlGap),
         // The last word or glyph stands on the page's edge, and a button
         // that is filled ends there.
         OnEdge.button(

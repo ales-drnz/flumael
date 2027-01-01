@@ -13,9 +13,10 @@ colours here and run
 
     python3 tool/app_icon/make.py        (needs rsvg-convert and ImageMagick)
 
-  ios, macos  AppIcon.icon (Icon Composer: both looks in one bundle)
-  android     vector launcher icon, splash and notification glyph; the
-              splash takes its colours from the system's theme
+  ios, macos  AppIcon.icon (Icon Composer: both looks in one bundle), and the
+              widget's own in FlumaelWidget/Samples.xcassets
+  android     vector launcher icon, splash, the widget's icon and the
+              notifications' glyphs; splash and widget take their colours from the system's theme
   windows     app_icon.ico, app_icon_dark.ico (the runner picks one), the
               notifications' icon, and in store_dark/ what the Store's package
               shows on a dark taskbar (.github/workflows/build.yml)
@@ -69,6 +70,57 @@ def outlines(d):
                     tuple(sum(a * q[c] for a, q in zip(w, p)) for c in (0, 1))
                 )
     return shapes
+
+
+def silhouette():
+    """The note as one outline: what is cut out of a shape cannot be three that
+    overlap, or it comes back where they do."""
+    shapes = outlines(NOTE)
+
+    def within(shape, x, y):
+        inside = False
+        for (x1, y1), (x2, y2) in zip(shape, shape[1:] + shape[:1]):
+            if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+                inside = not inside
+        return inside
+
+    pieces = []
+    for shape in shapes:
+        others = [o for o in shapes if o is not shape]
+        for (x1, y1), (x2, y2) in zip(shape, shape[1:] + shape[:1]):
+            dx, dy = x2 - x1, y2 - y1
+            cuts = {0.0, 1.0}
+            for other in others:
+                for (x3, y3), (x4, y4) in zip(other, other[1:] + other[:1]):
+                    ex, ey = x4 - x3, y4 - y3
+                    d = dx * ey - dy * ex
+                    if d:
+                        t = ((x3 - x1) * ey - (y3 - y1) * ex) / d
+                        u = ((x3 - x1) * dy - (y3 - y1) * dx) / d
+                        if 0 < t < 1 and 0 <= u <= 1:
+                            cuts.add(t)
+            cuts = sorted(cuts)
+            for a, b in zip(cuts, cuts[1:]):
+                m = (a + b) / 2
+                if not any(within(o, x1 + m * dx, y1 + m * dy) for o in others):
+                    pieces.append(((x1 + a * dx, y1 + a * dy), (x1 + b * dx, y1 + b * dy)))
+    loops = []
+    while pieces:
+        loop = list(pieces.pop(0))
+        while pieces:
+            near = min(pieces, key=lambda p: math.dist(p[0], loop[-1]))
+            if math.dist(near[0], loop[-1]) > min(1, math.dist(loop[0], loop[-1])):
+                break
+            pieces.remove(near)
+            loop.append(near[1])
+        loops.append(loop)
+
+    def area(loop):
+        return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(loop, loop[1:] + loop[:1]))) / 2
+
+    whole = max(loops, key=area)
+    assert sum(area(o) for o in loops) < area(whole) * 1.01, "the note is not in one piece"
+    return "M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in whole) + "Z"
 
 
 def ring():
@@ -246,6 +298,24 @@ def apple():
             )
 
 
+def apple_widget():
+    """The icon in the widget's own words, where the system draws none."""
+    folder = "ios/FlumaelWidget/Samples.xcassets/app_icon.imageset"
+    line = '<circle cx="512" cy="512" r="504" fill="none" stroke="#E3E3E3" stroke-width="16"/>'
+    write(f"{folder}/light.svg", disc(LIGHT, edge=line))
+    write(f"{folder}/dark.svg", disc(DARK))
+    dark = {"appearances": [{"appearance": "luminosity", "value": "dark"}]}
+    contents = {
+        "images": [
+            {"filename": "light.svg", "idiom": "universal"},
+            {**dark, "filename": "dark.svg", "idiom": "universal"},
+        ],
+        "info": {"author": "xcode", "version": 1},
+        "properties": {"preserves-vector-representation": True},
+    }
+    write(f"{folder}/Contents.json", json.dumps(contents, indent=2) + "\n")
+
+
 def android():
     res = "android/app/src/main/res"
     head = f'<?xml version="1.0" encoding="utf-8"?>\n<!-- {NOTICE} -->\n'
@@ -281,16 +351,50 @@ def android():
     )
     # The splash masks its 288 dp icon to a 192 dp circle.
     write(f"{res}/drawable/splash_note.xml", vector(288, SCALE * 192 / 288, *both))
+    # From Android 12 the system draws a still icon small and enlarges it, soft at
+    # the edges. One that says it moves is drawn at its size: this one has nothing
+    # to move.
+    write(
+        f"{res}/drawable/splash_icon.xml",
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        "<!-- Written by tool/app_icon/make.py: change it there. -->\n"
+        '<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+        '    android:drawable="@drawable/splash_note" />\n',
+    )
     # Drawn by the system as a silhouette, in its own colour: at that size the
     # note alone.
     write(f"{res}/drawable/ic_stat_flumael.xml", vector(24, 1.24, (NOTE, "#FFFFFFFF")))
+    # The system's player shows this one larger, in one colour of its own: the
+    # icon whole, the note cut out of the circle and the ring lighter than it.
+    r = 512 / SCALE
+    circle = (
+        f"M{CX - r:.1f} {CY}A{r:.1f} {r:.1f} 0 1 1 {CX + r:.1f} {CY}"
+        f"A{r:.1f} {r:.1f} 0 1 1 {CX - r:.1f} {CY}Z"
+    )
+    cut = (circle + silhouette() + RING, "#FFFFFFFF")
+    whole = vector(24, SCALE * 22 / 24, cut, (RING, "#99FFFFFF"))
+    write(
+        f"{res}/drawable/ic_stat_playback.xml",
+        whole.replace('android:pathData="' + circle, 'android:fillType="evenOdd" android:pathData="' + circle),
+    )
+    # The widget's: in its own colours, the theme's, with an edge for a ground as
+    # white as it.
+    edge = 512 / SCALE - 9
+    line = (
+        f"M{CX - edge:.1f} {CY}A{edge:.1f} {edge:.1f} 0 1 0 {CX + edge:.1f} {CY}"
+        f"A{edge:.1f} {edge:.1f} 0 1 0 {CX - edge:.1f} {CY}Z"
+    )
+    write(
+        f"{res}/drawable/home_widget_icon.xml",
+        vector(24, SCALE, (circle, "@color/icon_edge"), (line, "@color/icon_ground"), *both),
+    )
     # The playback's notification is Media3's: it takes its icon by this name,
     # and would show a play button of its own.
     write(
         f"{res}/values/notification_icon.xml",
         head
         + "<resources>\n"
-        '    <drawable name="media3_notification_small_icon">@drawable/ic_stat_flumael</drawable>\n'
+        '    <drawable name="media3_notification_small_icon">@drawable/ic_stat_playback</drawable>\n'
         "</resources>\n",
     )
     write(
@@ -307,6 +411,8 @@ def android():
         rows = "".join(
             f'    <color name="icon_{k}">{v}</color>\n' for k, v in look.items()
         )
+        edge = "#E3E3E3" if look is LIGHT else look["ground"]
+        rows += f'    <color name="icon_edge">{edge}</color>\n'
         if folder == "values":
             rows += f'    <color name="launcher_ground">{LIGHT["ground"]}</color>\n'
         write(f"{res}/{folder}/colors.xml", f"{head}<resources>\n{rows}</resources>\n")
@@ -338,6 +444,7 @@ def app():
 
 def main():
     apple()
+    apple_widget()
     android()
     app()
     write("tool/app_icon/flumael.svg", disc(LIGHT))

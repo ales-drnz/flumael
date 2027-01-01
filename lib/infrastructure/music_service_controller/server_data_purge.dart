@@ -1,7 +1,8 @@
 import 'package:flumael/infrastructure/collection/collection_controller.dart';
 import 'package:flumael/infrastructure/favourites/favourites_place.dart';
+import 'package:flumael/infrastructure/music_service_controller/known_libraries.dart';
 import 'package:flumael/infrastructure/music_service_controller/server_purge_hooks.dart';
-import 'package:flumael/infrastructure/servers/local/ios_bookmark_service.dart';
+import 'package:flumael/infrastructure/servers/local/folder_bookmarks.dart';
 import 'package:flumael/infrastructure/servers/shared/artwork/artwork_cache_service.dart';
 import 'package:flumael/infrastructure/servers/shared/database/local_music_database.dart';
 import 'package:flumael/infrastructure/servers/shared/indexing/indexing_options.dart';
@@ -83,17 +84,22 @@ Future<void> purgeServerData(Ref ref, String id) async {
       )..where((t) => t.serverId.equals(id))).go(),
       (db.delete(db.collectionItems)..where((t) => t.serverId.equals(id))).go(),
       (db.delete(db.movedItems)..where((t) => t.serverId.equals(id))).go(),
+      (db.delete(db.removedTracks)..where((t) => t.serverId.equals(id))).go(),
       (db.delete(db.pins)..where((t) => t.serverId.equals(id))).go(),
-      // The downloads still to do, and the plays it was not told of.
+      (db.delete(db.recentFound)..where((t) => t.serverId.equals(id))).go(),
+      (db.delete(db.lyricShifts)..where((t) => t.serverId.equals(id))).go(),
+      // The downloads still to do, and what it was not told of.
       (db.delete(db.queuedDownloads)..where((t) => t.serverId.equals(id))).go(),
       (db.delete(db.unsentPlays)..where((t) => t.serverId.equals(id))).go(),
+      (db.delete(db.unsentHearts)..where((t) => t.serverId.equals(id))).go(),
     ]);
   } catch (e, s) {
     _report(e, s, id, 'database rows');
   }
 
   // 4. Whether its Library showed only what was chosen, where its favourites
-  //    were kept, since when they were, and how it was read.
+  //    were kept, since when they were, and how it was read,
+  //    and its libraries.
   try {
     final prefs = await SharedPreferences.getInstance();
     for (final key in const [
@@ -108,13 +114,14 @@ Future<void> purgeServerData(Ref ref, String id) async {
     await prefs.remove(FavoritesRepository.prefKeyOf(id));
     await prefs.remove(CollectionController.orderKeyOf(id));
     await forgetIndexingOptions(prefs, id);
+    await KnownLibraries.forgetIn(prefs, id);
   } catch (e, s) {
     _report(e, s, id, 'preferences');
   }
 
-  // 5. The way into its folder, on iOS.
+  // 5. The way into its folder, on iOS and macOS.
   try {
-    await IosBookmarkService.removeBookmark(id);
+    await FolderBookmarks.removeBookmark(id);
   } catch (e, s) {
     _report(e, s, id, 'folder bookmark');
   }

@@ -163,5 +163,5 @@ for lang in "${langs[@]}"; do
   done
 done
 while (( $(jobs -rp | wc -l) > 0 )); do wait -n || failed=1; done
-(( failed == 0 )) && find "$out" -type f -printf '%s %P\n' | sort -k2
+(( failed == 0 )) && find "$out" -type f -exec du -k {} + | sort -k2
 exit "$failed"

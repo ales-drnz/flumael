@@ -9,7 +9,17 @@ final waitsForNetworkProvider = StreamProvider.autoDispose<bool>(
   (ref) => ref.watch(playbackServiceProvider).waitsForNetwork,
 );
 
-/// The same, once there is a reason to say so: something should be playing,
+/// Whether the player gave up on the network and paused.
+final gaveUpOnNetworkProvider = StreamProvider<bool>(
+  (ref) => ref.watch(playbackServiceProvider).gaveUpOnNetwork,
+);
+
+/// Counts the times Play ended with nothing playing.
+final couldNotPlayProvider = StreamProvider<int>(
+  (ref) => ref.watch(playbackServiceProvider).couldNotPlay,
+);
+
+/// The wait, once there is a reason to say so: something should be playing,
 /// and the wait is no hiccup. The players say it where the artist or
 /// "Preparing next" stands.
 class NetworkWaitShown extends Notifier<bool> {

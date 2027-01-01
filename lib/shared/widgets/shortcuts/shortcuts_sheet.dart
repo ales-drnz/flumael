@@ -73,8 +73,27 @@ class _Shortcuts extends StatelessWidget {
       (
         l10n.navSearch,
         [
+          [command, const KeyCap('F')],
           [command, const KeyCap('K')],
           [const KeyCap('/')],
+        ],
+      ),
+      (
+        l10n.shortcutSections,
+        [
+          [
+            command,
+            const KeyCap('1'),
+            const KeyCap('2'),
+            const KeyCap('3'),
+            const KeyCap('4'),
+          ],
+        ],
+      ),
+      (
+        l10n.navSettings,
+        [
+          [command, const KeyCap(',')],
         ],
       ),
       (
@@ -96,6 +115,12 @@ class _Shortcuts extends StatelessWidget {
         [
           [const KeyCap('F5')],
           [command, const KeyCap('R')],
+        ],
+      ),
+      (
+        l10n.shortcutSelectAll,
+        [
+          [command, const KeyCap('A')],
         ],
       ),
       (

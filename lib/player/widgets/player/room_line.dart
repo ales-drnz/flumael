@@ -18,10 +18,10 @@ class RoomLine extends ConsumerWidget {
   const RoomLine.pill({super.key}) : _pill = true;
 
   /// Above and below the words, for the finger.
-  static const double _pad = 4;
+  static const double pad = 4;
 
   static double heightOf(BuildContext context) =>
-      MediaQuery.textScalerOf(context).scale(20) + 2 * _pad;
+      MediaQuery.textScalerOf(context).scale(20) + 2 * pad;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -81,7 +81,7 @@ class RoomLine extends ConsumerWidget {
           child: Pressable(
             onTap: () => requestPlayerView(PlayerView.room),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: _pad),
+              padding: const EdgeInsets.symmetric(vertical: pad),
               child: line,
             ),
           ),

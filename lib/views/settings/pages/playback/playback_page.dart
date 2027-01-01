@@ -1,5 +1,6 @@
 import 'package:flumael/infrastructure/music_service_controller/music_service_controller.dart';
 import 'package:flumael/l10n/app_localizations.dart';
+import 'package:flumael/navigation/open_page.dart';
 import 'package:flumael/player/audio/providers/output_device_provider.dart';
 import 'package:flumael/player/providers/lyrics_settings_provider.dart';
 import 'package:flumael/player/providers/playback_settings_provider.dart';
@@ -10,10 +11,10 @@ import 'package:flumael/shared/widgets/icons/icon_mark.dart';
 import 'package:flumael/shared/widgets/rows/setting_row.dart';
 import 'package:flumael/shared/widgets/rows/single_choice.dart';
 import 'package:flumael/views/settings/pages/playback/advanced_page.dart';
+import 'package:flumael/views/settings/pages/playback/audio_effects_page.dart';
 import 'package:flumael/views/settings/widgets/settings_page.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mpv_audio_kit/mpv_audio_kit.dart' show Device;
 
@@ -56,7 +57,6 @@ class _PlaybackPageState extends ConsumerState<PlaybackPage> {
     Widget quality(
       IconData icon,
       String title,
-      String description,
       AudioQuality value,
       ValueChanged<AudioQuality> onSelected, {
       Key? key,
@@ -70,7 +70,7 @@ class _PlaybackPageState extends ConsumerState<PlaybackPage> {
         key: key,
         leading: IconMark(icon),
         title: title,
-        description: '$description, ${qualityLabel(l10n, value)}',
+        description: qualityUse(l10n, value, s.transcodingBitrate),
         control: FlumaelSegmented<AudioQuality>(
           segments: steps,
           selected: value,
@@ -86,8 +86,9 @@ class _PlaybackPageState extends ConsumerState<PlaybackPage> {
       );
     }
 
+    final listed = SettingsRoot.isListed(context);
     return SettingsPage(
-      title: l10n.settingsPlaybackTitle,
+      title: listed ? l10n.settingsQualityTitle : l10n.settingsPlaybackTitle,
       focus: _keys[widget.section],
       sections: [
         SettingsColumns(
@@ -99,7 +100,6 @@ class _PlaybackPageState extends ConsumerState<PlaybackPage> {
                 quality(
                   AppIcons.wifi,
                   l10n.settingsPlaybackWifiTitle,
-                  l10n.settingsPlaybackWifiSubtitle,
                   s.wifiQuality,
                   n.setWifiQuality,
                 ),
@@ -109,7 +109,6 @@ class _PlaybackPageState extends ConsumerState<PlaybackPage> {
                   quality(
                     AppIcons.signal_cellular_alt,
                     l10n.settingsPlaybackMobileTitle,
-                    l10n.settingsPlaybackMobileSubtitle,
                     s.mobileQuality,
                     n.setMobileQuality,
                   ),
@@ -117,25 +116,24 @@ class _PlaybackPageState extends ConsumerState<PlaybackPage> {
                   key: _keys['downloads'],
                   AppIcons.download,
                   l10n.settingsPlaybackDownloadQualityTitle,
-                  l10n.settingsPlaybackDownloadSubtitle,
                   s.downloadQuality,
                   n.setDownloadQuality,
                 ),
               ],
-              footnote: l10n.settingsPlaybackOriginalFootnote,
             ),
             SettingsSection(
               title: l10n.settingsPlaybackSoundSection,
               rows: [
-                SettingRow(
-                  leading: const IconMark(AppIcons.equalizer),
-                  title: l10n.settingsEffectsCardTitle,
-                  description: l10n.settingsEffectsCardSummary(
-                    situationLabel(l10n, s.situation),
-                    activeEffectCount(s),
+                if (!listed)
+                  SettingRow(
+                    leading: const IconMark(AppIcons.equalizer),
+                    title: l10n.settingsEffectsCardTitle,
+                    description: l10n.settingsEffectsCardSummary(
+                      situationLabel(l10n, s.situation),
+                      activeEffectCount(s),
+                    ),
+                    onTap: () => openPage(context, const AudioEffectsPage()),
                   ),
-                  onTap: () => context.pushNamed('settings_audio_effects'),
-                ),
                 SettingRow(
                   leading: const IconMark(AppIcons.speaker),
                   title: l10n.settingsOutputTitle,
@@ -149,7 +147,7 @@ class _PlaybackPageState extends ConsumerState<PlaybackPage> {
                           outputs,
                         )
                       : sampleRateLabel(l10n, s.audioOutputSampleRate),
-                  onTap: () => context.pushNamed('settings_advanced'),
+                  onTap: () => openPage(context, const AdvancedPage()),
                 ),
               ],
             ),

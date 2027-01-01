@@ -3,7 +3,6 @@ import 'package:flumael/player/models/listening_situation.dart';
 import 'package:flumael/shared/utils/playback_labels.dart';
 import 'package:flumael/shared/widgets/flumael/fill_level.dart';
 import 'package:flumael/shared/widgets/flumael/pressable.dart';
-import 'package:flumael/shared/widgets/icons/app_icons.dart';
 import 'package:flumael/theme/flumael_shape.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
 import 'package:material_ui/material_ui.dart';
@@ -125,12 +124,3 @@ class _Tile extends StatelessWidget {
     );
   }
 }
-
-IconData situationIcon(ListeningSituation situation) => switch (situation) {
-  ListeningSituation.asRecorded => AppIcons.music_note,
-  ListeningSituation.headphones => AppIcons.headphones,
-  ListeningSituation.night => AppIcons.bedtime,
-  ListeningSituation.noise => AppIcons.directions_car,
-  ListeningSituation.smallSpeakers => AppIcons.speaker,
-  ListeningSituation.oneEar => AppIcons.hearing,
-};

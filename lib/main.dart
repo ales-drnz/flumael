@@ -6,6 +6,7 @@ import 'package:flumael/infrastructure/downloads/download_service.dart';
 import 'package:flumael/infrastructure/music_service_controller/music_service_controller.dart';
 import 'package:flumael/infrastructure/servers/shared/database/local_music_database.dart';
 import 'package:flumael/l10n/app_localizations.dart';
+import 'package:flumael/navigation/menu_bar.dart';
 import 'package:flumael/navigation/router.dart';
 import 'package:flumael/player/audio/core/playback_service.dart';
 import 'package:flumael/player/audio/providers/output_device_provider.dart';
@@ -14,15 +15,19 @@ import 'package:flumael/player/audio/providers/player_state_providers.dart';
 import 'package:flumael/player/audio/services/playback_reporter.dart';
 import 'package:flumael/player/audio/services/queue_persistence.dart';
 import 'package:flumael/player/friends/friends_controller.dart';
+import 'package:flumael/player/providers/network_wait_provider.dart';
+import 'package:flumael/player/room/room_guest.dart';
 import 'package:flumael/player/widgets/album_tint_scope.dart';
+import 'package:flumael/shared/providers/age_signal_provider.dart';
 import 'package:flumael/shared/providers/discord_presence.dart';
 import 'package:flumael/shared/providers/language_controller.dart';
 import 'package:flumael/shared/providers/retry_policy.dart';
 import 'package:flumael/shared/providers/shared_preferences_provider.dart';
 import 'package:flumael/shared/providers/theme_controller.dart';
-import 'package:flumael/shared/services/app_id_migration.dart';
+import 'package:flumael/shared/providers/unsent_hearts_sender.dart';
 import 'package:flumael/shared/services/app_licenses.dart';
 import 'package:flumael/shared/services/desktop_window.dart';
+import 'package:flumael/shared/services/device_name.dart';
 import 'package:flumael/shared/services/discord/discord_presence_service.dart';
 import 'package:flumael/shared/services/error_reporter.dart';
 import 'package:flumael/shared/services/local_data.dart';
@@ -48,12 +53,6 @@ void main() async {
     PaintingBinding.instance.imageCache.maximumSizeBytes = 200 << 20;
   }
 
-  // Desktop data written under an older application id moves to the new
-  // id's directories before anything asks path_provider for one (on Linux
-  // asking creates the new directory — even the error log below does), and
-  // before the preferences and the database are opened.
-  final migrationFailures = await AppIdMigration.runForPlatform();
-
   // Install the global error handlers first, so that anything failing during
   // the rest of startup is recorded rather than silently swallowed.
   await ErrorReporter.install();
@@ -61,14 +60,6 @@ void main() async {
   // These lines name servers, addresses and tracks: they are for whoever
   // works on the app, never for a device's log.
   if (kReleaseMode) debugPrint = (_, {wrapWidth}) {};
-  for (final f in migrationFailures) {
-    ErrorReporter.report(
-      f.error,
-      f.stack,
-      source: 'migration',
-      context: f.context,
-    );
-  }
 
   // Synchronous: initialise the MPV engine (must precede any playback).
   MpvAudioKit.ensureInitialized();
@@ -77,7 +68,10 @@ void main() async {
   // MpvAudioKit.ensureInitialized.
   AppLicenses.register();
 
-  final sharedPrefs = await SharedPreferences.getInstance();
+  final (sharedPrefs, deviceName) = await (
+    SharedPreferences.getInstance(),
+    readDeviceName(),
+  ).wait;
 
   // Configure UI and window per platform (size, position, overlays).
   _setupPlatform(sharedPrefs);
@@ -87,8 +81,11 @@ void main() async {
   registerFeatureDataCaches();
 
   final root = GlobalKey<FlumaelRootState>();
-  Future<AppSession> open() =>
-      _EngineSession.open(sharedPrefs, erase: () => root.currentState!.erase());
+  Future<AppSession> open() => _EngineSession.open(
+    sharedPrefs,
+    deviceName,
+    erase: () => root.currentState!.erase(),
+  );
   // ignore: riverpod_lint/missing_provider_scope -- each session has its own scope
   runApp(FlumaelRoot(key: root, first: await open(), reopen: open));
 }
@@ -185,7 +182,8 @@ class _EngineSession implements AppSession {
   final ProviderContainer _container;
 
   static Future<AppSession> open(
-    SharedPreferences prefs, {
+    SharedPreferences prefs,
+    DeviceName deviceName, {
     required Future<void> Function() erase,
   }) async {
     final playback = PlaybackService();
@@ -193,6 +191,7 @@ class _EngineSession implements AppSession {
       retry: appRetryPolicy,
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
+        deviceNameProvider.overrideWithValue(deviceName),
         playbackServiceProvider.overrideWithValue(playback),
         eraseLocalDataProvider.overrideWithValue(erase),
       ],
@@ -208,13 +207,11 @@ class _EngineSession implements AppSession {
     // Puts the last queue back (paused, at its position) and keeps saving it.
     container.read(queuePersistenceProvider);
 
+    // The favourites the server was not told of.
+    container.read(unsentHeartsSenderProvider);
+
     // Bound even when off, so switching it on in Settings works at once.
-    container
-        .read(discordPresenceServiceProvider)
-        .attach(
-          DiscordPlayerSource.of(playback),
-          enabled: container.read(discordSettingsControllerProvider).enabled,
-        );
+    startDiscordPresence(container, DiscordPlayerSource.of(playback));
     return _EngineSession(prefs, playback, container);
   }
 
@@ -334,6 +331,8 @@ class _FlumaelAppState extends ConsumerState<FlumaelApp> {
     // Friends section: friends see this device (and can ask to listen with
     // it) wherever the user is, and the history counts from the first track.
     ref.read(friendsControllerProvider);
+    // The law of some places wants it asked at launch, Discord or not.
+    ref.read(deviceAgeProvider);
   }
 
   // Order is load-bearing: dispose the service (which awaits the mpv Player's
@@ -410,7 +409,9 @@ class _FlumaelAppState extends ConsumerState<FlumaelApp> {
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       builder: (context, child) => _ReduceMotion(
-        child: AlbumTintScope(child: DownloadErrorListener(child: child!)),
+        child: MenuBarWords(
+          child: AlbumTintScope(child: DownloadErrorListener(child: child!)),
+        ),
       ),
     );
   }
@@ -582,6 +583,54 @@ class _DownloadErrorListenerState extends ConsumerState<DownloadErrorListener> {
             ScaffoldMessenger.maybeOf(page),
             AppLocalizations.of(page).outputDeviceGone,
           );
+        })
+        ..ensureVisualUpdate();
+    });
+    ref.listen(gaveUpOnNetworkProvider, (before, now) {
+      if (now.value != true || before?.value == true) return;
+      // A guest plays when the room does: Play there would be asked of the host.
+      if (ref.read(roomGuestProvider) != null) return;
+      // Out of sight it waits for the app, whose music may play again by then.
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) {
+          if (!mounted || ref.read(gaveUpOnNetworkProvider).value != true) {
+            return;
+          }
+          _open((page) {
+            final l10n = AppLocalizations.of(page);
+            return ErrorDialog.explained(
+              page,
+              title: l10n.playerGaveUpTitle,
+              message: l10n.playerGaveUpMessage,
+              details: l10n.playerGaveUpMessage,
+              onRetry: () => ref.read(playerControllerProvider.notifier).play(),
+            );
+          });
+        })
+        ..ensureVisualUpdate();
+    });
+    ref.listen(couldNotPlayProvider, (_, now) {
+      final failure = now.value;
+      if (failure == null) return;
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) {
+          // Out of sight more may have failed: only the last is said, and not
+          // over music that plays by then.
+          if (!mounted ||
+              ref.read(couldNotPlayProvider).value != failure ||
+              ref.read(playbackServiceProvider).playWhenReady) {
+            return;
+          }
+          _open((page) {
+            final l10n = AppLocalizations.of(page);
+            return ErrorDialog.explained(
+              page,
+              title: l10n.playerNotOpenedTitle,
+              message: l10n.playerNotOpenedMessage,
+              details: l10n.playerNotOpenedMessage,
+              onRetry: () => ref.read(playerControllerProvider.notifier).play(),
+            );
+          });
         })
         ..ensureVisualUpdate();
     });

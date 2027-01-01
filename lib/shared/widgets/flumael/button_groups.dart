@@ -21,8 +21,7 @@ class GroupItem<T> {
 }
 
 /// Buttons joined into one shape, of which one is chosen: a setting's few
-/// values, two views of a page. The chosen one is filled and squared, but
-/// for the group's own round ends.
+/// values, two views of a page. The chosen one is filled, and a pill.
 ///
 /// As wide as its content; where that does not fit, as wide as it may be
 /// with the values sharing it equally, so that all of them show; and where a
@@ -190,7 +189,7 @@ class _ConnectedButtonGroupState<T> extends State<ConnectedButtonGroup<T>> {
       semanticLabel: icon == null ? null : item.label,
       onTap: enabled ? () => widget.onSelected!(item.value) : null,
       shape: chosen
-          ? ControlShape.corners(corners(size.squared))
+          ? ControlShape.corners(corners(size.height / 2))
           : ControlShape.corners(corners(FlumaelShape.s)),
       pressedShape: ControlShape.corners(corners(FlumaelShape.xs)),
       fill: !enabled && chosen

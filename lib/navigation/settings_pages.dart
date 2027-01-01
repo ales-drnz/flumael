@@ -2,16 +2,16 @@ import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/navigation/transitions/flumael_page_route.dart';
 import 'package:flumael/shared/widgets/flumael/app_message.dart';
 import 'package:flumael/views/settings/pages/playback/advanced_page.dart';
+import 'package:flumael/views/settings/pages/playback/audio_effects_page.dart';
+import 'package:flumael/views/settings/pages/playback/playback_page.dart';
 import 'package:flumael/views/welcome/welcome_page.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Pushes the output and buffer settings (`AdvancedPage`) on [navigator].
-///
-/// It lives here, not with its caller (the conversions sheet in
-/// `lib/shared`), because `lib/shared` may not import `lib/views`: like
-/// `openPage`'s entity pages, the pages themselves are known to navigation.
-void pushAdvancedSettings(NavigatorState navigator) =>
-    navigator.push(FlumaelPageRoute<void>.page(const AdvancedPage()));
+/// The settings that are opened from what plays, for `openPage`: over the page
+/// one was on, where back finds it, and the player, again.
+Widget playbackSettings({String? section}) => PlaybackPage(section: section);
+Widget soundSettings({String? section}) => AudioEffectsPage(section: section);
+Widget outputSettings() => const AdvancedPage();
 
 /// The questions of the first run, asked again over all of the window: [root]
 /// is the app's own navigator. [messenger] says when they were answered.

@@ -33,7 +33,6 @@ import 'package:flumael/views/library/pages/downloaded_album_page.dart';
 import 'package:flumael/views/library/utils/picks_tracks.dart';
 import 'package:flumael/views/library/utils/pin_gone.dart';
 import 'package:flumael/views/library/utils/saved_copy.dart';
-import 'package:flumael/views/library/widgets/selection_actions.dart';
 import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart'
@@ -132,6 +131,10 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
     return _pager.refreshAndWait();
   }
 
+  @override
+  Future<Iterable<(int, MediaEntity)>> everySong() async =>
+      savedCopy ? const [] : _tracks.indexed;
+
   /// Who the album is by when it does not say: its tracks' artists.
   String? _artistsOfTracks(AppLocalizations l10n) {
     if (_tracks.isEmpty) return null;
@@ -194,7 +197,6 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
         : null;
     // A room host's album is only played.
     final host = watchHostLibrary(context, ref) != null;
-    final picking = watchPicking() && !host;
     final gone = watchPinGone(context, ref, entity, details);
 
     return DetailPage(
@@ -210,7 +212,7 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
         tracks: tracks?.length,
         duration: totalDuration(_tracks),
       ),
-      links: entity.genres.isEmpty ? null : DetailGenres(entity.genres),
+      genres: entity.genres,
       actions: [
         DetailPlayButton(tracks: tracks, entity: entity),
         DetailFavouriteButton(
@@ -225,8 +227,6 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
       ],
       menu: DetailMenuButton(entity: entity, currentPageId: widget.id),
       onRefresh: _refresh,
-      foot: picking ? const SelectionActions() : null,
-      aside: friends.isEmpty ? null : ListeningFriends(matches: friends),
       slivers: gone != null
           ? [gone]
           : [
@@ -257,7 +257,10 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
                   ),
                 ),
               ),
+              if (tracks != null && !friends.isEmpty)
+                DetailAside(child: ListeningFriends(matches: friends)),
               if (tracks != null) _ReleaseDate(album: entity),
+              if (tracks != null) SliverOtherAlbums(album: entity),
               if (tracks != null) SliverSimilar(entity: entity),
             ],
     );
@@ -322,7 +325,10 @@ class _AlbumPageState extends ConsumerState<AlbumPage>
                 onTap: onTap,
               );
               if (host) {
-                return row(chosen: false, onSelect: null, onTap: play);
+                return HostTrackDrag(
+                  track: track,
+                  child: row(chosen: false, onSelect: null, onTap: play),
+                );
               }
               return SelectableTrackRow(
                 key: ValueKey(track.id),

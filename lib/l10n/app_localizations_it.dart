@@ -214,6 +214,87 @@ class AppLocalizationsIt extends AppLocalizations {
   String get settingsAppearanceTitle => 'Aspetto';
 
   @override
+  String get settingsGroupListening => 'Ascolto';
+
+  @override
+  String get settingsGroupSpace => 'Spazio e amici';
+
+  @override
+  String get settingsGroupApp => 'App';
+
+  @override
+  String get settingsQualityTitle => 'Qualità e testi';
+
+  @override
+  String settingsQualityNow(String wifi, String mobile) {
+    return '$wifi su Wi-Fi, $mobile su rete mobile';
+  }
+
+  @override
+  String get settingsLookTitle => 'Aspetto e lingua';
+
+  @override
+  String settingsLookNow(String theme, String language) {
+    String _temp0 = intl.Intl.selectLogic(theme, {
+      'light': 'Tema chiaro',
+      'dark': 'Tema scuro',
+      'other': 'Tema di sistema',
+    });
+    return '$_temp0, $language';
+  }
+
+  @override
+  String settingsStorageNow(String size) {
+    return '$size usati';
+  }
+
+  @override
+  String settingsHomeNow(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sezioni',
+      one: '1 sezione',
+      zero: 'Nessuna sezione',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String settingsFriendsNow(String on) {
+    String _temp0 = intl.Intl.selectLogic(on, {
+      'yes': 'Amici attivi',
+      'other': 'Amici spenti',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String settingsDiscordNow(String on) {
+    String _temp0 = intl.Intl.selectLogic(on, {
+      'yes': 'Discord attivo',
+      'other': 'Discord spento',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String settingsNotificationsNow(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'on': 'Attive',
+      'missing': 'Il sistema non le ha consentite',
+      'other': 'Spente',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get settingsAboutNow => 'Versione, guida e privacy';
+
+  @override
+  String get settingsNoServerNow => 'Nessuno in uso';
+
+  @override
   String get settingsPlaybackTitle => 'Riproduzione';
 
   @override
@@ -337,11 +418,10 @@ class AppLocalizationsIt extends AppLocalizations {
   String get settingsInfoPageFailed => 'Non è stato possibile aprire la pagina';
 
   @override
-  String get privacyNothing => 'Niente raccolta dati';
+  String get privacyNothing => 'Nulla va all\'autore';
 
   @override
-  String get privacyNothingHint =>
-      'Nessun account, nessuna statistica, nessuna pubblicità';
+  String get privacyNothingHint => 'Nessun account Flumael, nessuna pubblicità';
 
   @override
   String get privacyKeys => 'Le password restano qui';
@@ -366,6 +446,9 @@ class AppLocalizationsIt extends AppLocalizations {
   String get privacyFull => 'Informativa completa';
 
   @override
+  String get privacyOnline => 'Informativa sul web';
+
+  @override
   String get settingsInfoCopyright => 'Copyright © 2026 Alessandro Di Ronza';
 
   @override
@@ -383,6 +466,24 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get homeLoadFailedMessage =>
       'Il server non risponde. Controlla la connessione e riprova.';
+
+  @override
+  String get homeNoMusicTitle => 'Qui non c\'è ancora musica';
+
+  @override
+  String get homeNoMusicMessage => 'Quando ci sarà, la troverai qui';
+
+  @override
+  String get homeChangeLibrary => 'Cambia libreria';
+
+  @override
+  String get homeAllHiddenTitle => 'Hai nascosto tutte le sezioni';
+
+  @override
+  String get homeNothingTitle => 'Ancora niente da mostrare';
+
+  @override
+  String get homeChooseSections => 'Scegli cosa mostrare';
 
   @override
   String get searchFailedTitle => 'Ricerca non riuscita';
@@ -405,6 +506,9 @@ class AppLocalizationsIt extends AppLocalizations {
   String searchNoResultsMessage(String query) {
     return 'Nessun risultato per “$query”';
   }
+
+  @override
+  String get searchNoResultsHint => 'Controlla come è scritto';
 
   @override
   String get searchBestMatch => 'Risultato migliore';
@@ -486,12 +590,29 @@ class AppLocalizationsIt extends AppLocalizations {
   String get libraryCreatePlaylist => 'Crea playlist';
 
   @override
+  String get libraryNoPlaylists => 'Nessuna playlist';
+
+  @override
+  String get libraryNoPlaylistsMessage => 'Creane una con i brani che vuoi';
+
+  @override
+  String get libraryNewPlaylist => 'Nuova playlist';
+
+  @override
   String get libraryPlaylistNameHint => 'Nome della playlist';
 
   @override
   String libraryDiscNumber(int number) {
     return 'Disco $number';
   }
+
+  @override
+  String settingsQualityUse(String quality, String size) {
+    return '$quality, fino a $size all\'ora';
+  }
+
+  @override
+  String get settingsQualityAsIs => 'Il file com\'è, senza conversioni';
 
   @override
   String get settingsPlaybackDownloadQualityTitle => 'Qualità dei download';
@@ -539,6 +660,23 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get settingsPlaybackLyricsTranslationSubtitle =>
       'Per i testi che contengono una traduzione';
+
+  @override
+  String get lyricsShiftTitle => 'Sposta il testo';
+
+  @override
+  String get lyricsShiftEarlier => 'Prima';
+
+  @override
+  String get lyricsShiftLater => 'Dopo';
+
+  @override
+  String lyricsShiftBy(String seconds) {
+    return '$seconds s';
+  }
+
+  @override
+  String get lyricsShiftNote => 'Vale per questo brano, su questo dispositivo';
 
   @override
   String get lyricsTranslationHidden => 'Nascosta';
@@ -860,10 +998,28 @@ class AppLocalizationsIt extends AppLocalizations {
   String get menuSortRandom => 'Casuale';
 
   @override
-  String get menuOrderAscending => 'Crescente';
+  String get menuOrderFromA => 'Dalla A alla Z';
 
   @override
-  String get menuOrderDescending => 'Decrescente';
+  String get menuOrderFromZ => 'Dalla Z alla A';
+
+  @override
+  String get menuOrderNewest => 'Dal più recente';
+
+  @override
+  String get menuOrderOldest => 'Dal meno recente';
+
+  @override
+  String get menuOrderMostPlayed => 'Dal più ascoltato';
+
+  @override
+  String get menuOrderLeastPlayed => 'Dal meno ascoltato';
+
+  @override
+  String get menuOrderLastPlayed => 'Dall\'ultimo ascolto';
+
+  @override
+  String get menuOrderLongUnplayed => 'Dal più lontano';
 
   @override
   String menuMoreOptionsFor(String name) {
@@ -1001,6 +1157,45 @@ class AppLocalizationsIt extends AppLocalizations {
   }
 
   @override
+  String removeDownloadNoneGoes(String name) {
+    return '“$name” non sarà più tra i download.';
+  }
+
+  @override
+  String removeDownloadKept(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count brani restano qui',
+      one: '1 brano resta qui',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String removeDownloadMissing(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Spariranno anche dagli altri download',
+      one: 'Sparirà anche dagli altri download',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String removeDownloadAlsoIn(int others, String name) {
+    String _temp0 = intl.Intl.pluralLogic(
+      others,
+      locale: localeName,
+      other: 'Anche in “$name” e in altri $others download',
+      one: 'Anche in “$name” e in un altro download',
+      zero: 'Anche in “$name”',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String removeDownloadSong(String name) {
     return '“$name” verrà tolto da questo dispositivo.';
   }
@@ -1112,34 +1307,6 @@ class AppLocalizationsIt extends AppLocalizations {
   String get commonComposer => 'Compositore';
 
   @override
-  String get dialogConversionsTitle => 'Conversioni';
-
-  @override
-  String get dialogConversionsIntro =>
-      'Il suono può essere convertito in base al dispositivo o alle impostazioni.';
-
-  @override
-  String get dialogConversionApplied => 'Applicata';
-
-  @override
-  String get dialogConversionAppliedDesc =>
-      'È in uso il valore scelto nelle impostazioni.';
-
-  @override
-  String get dialogConversionAutoConverted => 'Convertita automaticamente';
-
-  @override
-  String get dialogConversionAutoConvertedDesc =>
-      'Il suono è stato adattato a quello che il dispositivo supporta.';
-
-  @override
-  String get dialogConversionNotSupported => 'Non supportata';
-
-  @override
-  String get dialogConversionNotSupportedDesc =>
-      'Il dispositivo non supporta il valore scelto nelle impostazioni.';
-
-  @override
   String get dialogAdvancedSettings => 'Impostazioni dell\'uscita';
 
   @override
@@ -1189,6 +1356,20 @@ class AppLocalizationsIt extends AppLocalizations {
   String get playerWaitingForNetwork => 'In attesa della rete…';
 
   @override
+  String get playerGaveUpTitle => 'La musica si è fermata';
+
+  @override
+  String get playerGaveUpMessage =>
+      'Il server non ha risposto per cinque minuti. Controlla la rete, poi riprova.';
+
+  @override
+  String get playerNotOpenedTitle => 'Impossibile riprodurre il brano';
+
+  @override
+  String get playerNotOpenedMessage =>
+      'Il brano non si è aperto. Se è in una cartella di questo dispositivo, controlla in Server, nelle impostazioni, se la cartella va scelta di nuovo.';
+
+  @override
   String get queueReplaced => 'La tua coda è stata sostituita';
 
   @override
@@ -1215,7 +1396,7 @@ class AppLocalizationsIt extends AppLocalizations {
   String get trackInfoTrackSection => 'Brano';
 
   @override
-  String get trackInfoAboutConversions => 'Cosa sono le conversioni';
+  String get trackInfoAboutConversions => 'Perché il suono cambia';
 
   @override
   String get trackInfoNothingPlaying =>
@@ -1229,6 +1410,34 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get trackInfoPlaybackGroup => 'Riproduzione';
+
+  @override
+  String get conversionTitle => 'Dal file all\'uscita';
+
+  @override
+  String get conversionFile => 'File';
+
+  @override
+  String conversionRefused(String value) {
+    return '$value non è supportato';
+  }
+
+  @override
+  String conversionRefusedWhy(String value) {
+    return 'Lo hai scelto nelle impostazioni, ma questo dispositivo usa $value.';
+  }
+
+  @override
+  String get conversionServerWhy =>
+      'Il file supera la qualità che hai scelto, così il server ne manda una versione più leggera.';
+
+  @override
+  String get conversionOutputWhy =>
+      'Flumael ha adattato il suono a quello che questa uscita riceve. Non devi fare niente.';
+
+  @override
+  String get conversionSetWhy =>
+      'Lo hai chiesto tu, nelle impostazioni dell\'uscita.';
 
   @override
   String get trackInfoFileGroup => 'File';
@@ -1376,7 +1585,7 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get settingsServersNoneInUse =>
-      'Nessun server in uso. Scegline uno qui sotto con “Usa”, o aggiungine uno nuovo.';
+      'Nessuna musica in uso. Scegline una qui.';
 
   @override
   String get settingsServersNoServersYet =>
@@ -1408,10 +1617,55 @@ class AppLocalizationsIt extends AppLocalizations {
   String get settingsServersRecheck => 'Ricontrolla';
 
   @override
-  String get settingsServersReachable => 'Raggiungibile';
+  String get listenFrom => 'Ascolta da';
 
   @override
-  String get settingsServersUnreachable => 'Non raggiungibile';
+  String get listenMeanwhile => 'Intanto ascolta da';
+
+  @override
+  String get listenAway => 'Non rispondono';
+
+  @override
+  String listenDownloaded(String songs) {
+    return '$songs, sempre qui';
+  }
+
+  @override
+  String listenSettingsOf(String name) {
+    return 'Impostazioni di $name';
+  }
+
+  @override
+  String settingsServersAway(String name) {
+    return '$name non risponde';
+  }
+
+  @override
+  String get settingsServersAwayBody =>
+      'Forse è spento, o ha un altro indirizzo.';
+
+  @override
+  String get settingsServersAwayFolder => 'La sua cartella ora non c\'è.';
+
+  @override
+  String get settingsServersNewAddress => 'Nuovo indirizzo';
+
+  @override
+  String get settingsServersReadToday => 'Letta oggi';
+
+  @override
+  String get settingsServersReadYesterday => 'Letta ieri';
+
+  @override
+  String settingsServersReadAt(String time) {
+    return 'Alle $time';
+  }
+
+  @override
+  String get settingsServersReachable => 'Risponde';
+
+  @override
+  String get settingsServersUnreachable => 'Non risponde';
 
   @override
   String get settingsServersChecking => 'Controllo…';
@@ -1437,7 +1691,7 @@ class AppLocalizationsIt extends AppLocalizations {
   }
 
   @override
-  String get settingsServersIndexedUnknown => 'Già letta';
+  String get settingsServersReadInPart => 'Non ancora letta tutta';
 
   @override
   String get settingsServersScanning => 'Ricerca dei file…';
@@ -1447,7 +1701,7 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String settingsServersSongsRead(String read, String total) {
-    return '$read brani letti su $total';
+    return '$read di $total brani';
   }
 
   @override
@@ -1457,39 +1711,6 @@ class AppLocalizationsIt extends AppLocalizations {
       locale: localeName,
       other: '$count trovati',
       one: '1 trovato',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String figureAlbums(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'album',
-      one: 'album',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String figureArtists(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'artisti',
-      one: 'artista',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String figureSongs(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'brani',
-      one: 'brano',
     );
     return '$_temp0';
   }
@@ -1642,25 +1863,10 @@ class AppLocalizationsIt extends AppLocalizations {
   String get settingsPlaybackWifiTitle => 'Su Wi-Fi o via cavo';
 
   @override
-  String get settingsPlaybackWifiSubtitle => 'La qualità massima in streaming';
-
-  @override
   String get settingsPlaybackMobileTitle => 'Su rete mobile';
 
   @override
-  String get settingsPlaybackMobileSubtitle =>
-      'Una qualità più bassa consuma meno dati';
-
-  @override
-  String get settingsPlaybackDownloadSubtitle =>
-      'Per i brani salvati sul dispositivo';
-
-  @override
   String get qualityMax => 'Max';
-
-  @override
-  String get settingsPlaybackOriginalFootnote =>
-      'Con “Max” il file resta com\'è sul server, senza conversioni';
 
   @override
   String settingsPlaybackTranscodingNote(String name) {
@@ -2035,6 +2241,18 @@ class AppLocalizationsIt extends AppLocalizations {
   }
 
   @override
+  String get songOrderOwn => 'Ordine della playlist';
+
+  @override
+  String get songOrderLastAdded => 'Ultimi aggiunti';
+
+  @override
+  String get songOrderAddedLast => 'Aggiunti per ultimi';
+
+  @override
+  String get songOrderTitle => 'Titolo';
+
+  @override
   String playlistFind(String name) {
     return 'Cerca in “$name”';
   }
@@ -2120,9 +2338,6 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get roomRefusedCode => 'Codice sbagliato.';
-
-  @override
-  String get roomRefusedBanned => 'L\'host ha bloccato questo dispositivo.';
 
   @override
   String get roomRefusedTooMany => 'Troppi tentativi. Riprova tra un minuto.';
@@ -2266,9 +2481,6 @@ class AppLocalizationsIt extends AppLocalizations {
   String get roomPeopleTitle => 'Persone';
 
   @override
-  String get roomNobodyYet => 'Ancora nessuno.';
-
-  @override
   String roomYou(String name) {
     return '$name (tu)';
   }
@@ -2291,9 +2503,6 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get roomRemove => 'Fai uscire';
-
-  @override
-  String get roomRemoveAndBlock => 'Blocca per questa stanza';
 
   @override
   String get roomReconnecting => 'Connessione persa, riconnessione…';
@@ -2397,6 +2606,19 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String roomNoticeDropped(String room) {
     return 'Non è stato possibile ricollegarsi a “$room”. La tua coda è tornata com\'era.';
+  }
+
+  @override
+  String get roomNoticeSilentTitle => 'Nessun suono dalla stanza';
+
+  @override
+  String roomNoticeTrackRefused(String host) {
+    return 'Questo brano non si apre dal dispositivo di $host. Chiedi a $host di metterne un altro.';
+  }
+
+  @override
+  String roomNoticeTrackLate(String host) {
+    return 'Il brano ci mette troppo ad arrivare dal dispositivo di $host. Controlla che entrambi i dispositivi abbiano un buon segnale Wi-Fi.';
   }
 
   @override
@@ -2641,6 +2863,15 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get friendsCopyMyLink => 'Copia il tuo link';
+
+  @override
+  String get friendsShare => 'Condividi';
+
+  @override
+  String get friendsShareMyLink => 'Condividi il tuo link';
+
+  @override
+  String get friendsQr => 'Codice QR del tuo link';
 
   @override
   String get friendsAlreadyFriend => 'Amico';
@@ -3001,6 +3232,48 @@ class AppLocalizationsIt extends AppLocalizations {
   String get discordRepoButton => 'Flumael su GitHub';
 
   @override
+  String get wheelNotChosen => 'Non scelto';
+
+  @override
+  String get discordAboutTitle => 'Attivare Discord?';
+
+  @override
+  String get discordAboutBody => 'Sul tuo profilo si vedrà quello che ascolti.';
+
+  @override
+  String get discordAboutGets => 'Che cosa riceve Discord';
+
+  @override
+  String get discordAboutGetsBody =>
+      'Brano, artista, album, il tipo di libreria e statistiche sull\'uso del suo software.';
+
+  @override
+  String get discordAboutBirth => 'Prima serve la data di nascita';
+
+  @override
+  String get discordAboutTurnOn => 'Attiva';
+
+  @override
+  String get discordBirthTitle => 'Qual è la tua data di nascita?';
+
+  @override
+  String get discordBirthBody =>
+      'È controllata su questo dispositivo e non viene conservata.';
+
+  @override
+  String get discordBirthMonth => 'Mese';
+
+  @override
+  String get discordBirthYear => 'Anno';
+
+  @override
+  String get discordTooYoungTitle => 'Discord non si può attivare';
+
+  @override
+  String get discordTooYoungBody =>
+      'In Flumael, Discord è riservato a chi ha almeno 16 anni. Tutto il resto funziona.';
+
+  @override
   String get settingsTabNotifications => 'Notifiche';
 
   @override
@@ -3017,9 +3290,6 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get notifyPermissionUnknown => 'Non ancora chiesto';
-
-  @override
-  String get notifyPermissionAsk => 'Consenti';
 
   @override
   String get notifyTest => 'Prova';
@@ -3048,15 +3318,7 @@ class AppLocalizationsIt extends AppLocalizations {
       'La risposta dell\'host, e quando la stanza chiude o si perde la connessione';
 
   @override
-  String get notifyAskTitle => 'Attivare le notifiche?';
-
-  @override
-  String get notifyAskBody =>
-      'Flumael ti avvisa quando qualcuno vuole ascoltare con te o chiede di entrare nella tua stanza, anche mentre è in secondo piano.';
-
-  @override
-  String get notifyAskDownloads =>
-      'Flumael mostra a che punto sono i download mentre fai altro, con un tasto per fermarli. Ti avvisa anche quando qualcuno vuole ascoltare con te.';
+  String get notifyAskTitle => 'Le notifiche di Flumael';
 
   @override
   String get notifyAskLater => 'Non ora';
@@ -3086,9 +3348,6 @@ class AppLocalizationsIt extends AppLocalizations {
   String profileDeviceLine(String device) {
     return '$device, questo dispositivo';
   }
-
-  @override
-  String get profileCopyLink => 'Copia il tuo link';
 
   @override
   String get profilePictureChoose => 'Scegli immagine';
@@ -3121,16 +3380,6 @@ class AppLocalizationsIt extends AppLocalizations {
   }
 
   @override
-  String roomRemoveAndBlockConfirmTitle(String name) {
-    return 'Bloccare $name?';
-  }
-
-  @override
-  String roomRemoveAndBlockConfirmBody(String name) {
-    return '$name smette di ascoltare e non può rientrare finché la stanza è aperta.';
-  }
-
-  @override
   String get roomHostLibrary => 'Libreria dell\'host';
 
   @override
@@ -3147,6 +3396,15 @@ class AppLocalizationsIt extends AppLocalizations {
   String searchRecentRemove(String query) {
     return 'Rimuovi “$query” dalle ricerche recenti';
   }
+
+  @override
+  String get searchForgetFound => 'Rimuovi dalle ricerche recenti';
+
+  @override
+  String get kindPlaylist => 'Playlist';
+
+  @override
+  String get kindSong => 'Brano';
 
   @override
   String get searchSuggestions => 'Suggerimenti';
@@ -3221,7 +3479,12 @@ class AppLocalizationsIt extends AppLocalizations {
       'Non è stato possibile aprire questa cartella. Controlla che esista ancora.';
 
   @override
-  String get settingsServersOtherSources => 'Altre sorgenti';
+  String get settingsServersChooseAgain => 'Cartella da scegliere di nuovo';
+
+  @override
+  String settingsServersOtherFolder(String name, String path) {
+    return '$name è in $path. Per usare un\'altra cartella, cambiala nella sua pagina.';
+  }
 
   @override
   String get settingsAppearanceInterfaceSection => 'Interfaccia';
@@ -3334,6 +3597,21 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get roomHeldHere => 'in pausa su questo dispositivo';
+
+  @override
+  String get inviteShowQr => 'Mostra il codice QR';
+
+  @override
+  String get roomShareInvite => 'Condividi l\'invito';
+
+  @override
+  String get roomCopyLink => 'Copia link';
+
+  @override
+  String get roomQr => 'Codice QR dell\'invito';
+
+  @override
+  String get roomQrHint => 'Inquadralo con la fotocamera dell\'altro telefono';
 
   @override
   String get roomCopyInviteLink => 'Copia link d\'invito';
@@ -3648,6 +3926,15 @@ class AppLocalizationsIt extends AppLocalizations {
   }
 
   @override
+  String get recentListensTitle => 'Ultimi ascolti';
+
+  @override
+  String get recentListensToday => 'Oggi';
+
+  @override
+  String get recentListensYesterday => 'Ieri';
+
+  @override
   String get profileTopArtists => 'Artisti più ascoltati';
 
   @override
@@ -3781,7 +4068,7 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get privacyBody =>
-      'Flumael non raccoglie dati e non invia nulla al suo autore: niente account, statistiche o pubblicità.\n\nSi collega ai server che aggiungi con le credenziali che inserisci, conservate nel portachiavi di questo dispositivo. L\'accesso a Plex passa da plex.tv. Quando aggiungi una cartella di rete o un server Jellyfin, l\'app chiede alla rete locale quali ci sono, senza dire nulla di te. Cronologia, libreria, playlist e download restano su questo dispositivo; anche il tuo server sa cosa ascolti. Il backup che fai di un iPhone, un iPad o un Mac contiene anche cronologia, playlist e impostazioni.\n\nAmici e stanze collegano i dispositivi direttamente tra loro, e solo se li attivi. Quando Amici è attivo, o una stanza che ospiti è aperta, il tuo nome è visibile sulla rete locale. Gli amici vedono cosa ascolti e cosa hai ascoltato, tranne in una sessione privata. Discord mostra cosa ascolti solo se lo attivi, tramite la sua app su questo dispositivo o un account che colleghi, le cui credenziali restano anch\'esse nel portachiavi. In una stanza Discord riceve anche il numero di chi ascolta, o i nomi se lo scegli.\n\nSe rimuovi un server, l\'app cancella tutti i dati che lo riguardano. “Cancella tutti i dati”, nelle impostazioni, cancella tutto.';
+      'Flumael non invia nulla al suo autore. Non ha un account proprio né pubblicità. Alcuni dati vanno ai servizi che scegli tu, come spiegato qui.\n\nSi collega ai server che aggiungi con le credenziali che inserisci, conservate nel portachiavi di questo dispositivo. Plex e Jellyfin ricevono anche la versione dell\'app, il nome o il modello di questo dispositivo e un identificativo creato per questa installazione. Ciò che va a un indirizzo che inizia con http:// non è cifrato, credenziali comprese. L\'accesso a Plex passa da plex.tv. Quando aggiungi una cartella di rete o un server Jellyfin, l\'app chiede alla rete locale quali ci sono, senza dire nulla di te. Cronologia, ricerche recenti, libreria, playlist e download restano su questo dispositivo; anche il tuo server sa cosa ascolti. Il backup che fai di un iPhone, un iPad o un Mac contiene anche cronologia, playlist e impostazioni.\n\nAmici e stanze collegano i dispositivi direttamente tra loro, e solo se li attivi. Quando Amici è attivo, o una stanza che ospiti è aperta, il tuo nome, all\'inizio quello di questo dispositivo, è visibile sulla rete locale. L\'audio e le immagini di una stanza viaggiano sulla rete senza cifratura. Gli amici vedono cosa ascolti e cosa hai ascoltato, tranne in una sessione privata. Chi blocchi resta scritto solo su questo dispositivo, e nessuno viene avvisato. Discord mostra cosa ascolti solo se lo attivi, tramite la sua app su questo dispositivo o un account che colleghi, le cui credenziali restano anch\'esse nel portachiavi. In una stanza Discord riceve anche il numero di chi ascolta, o i nomi se lo scegli. Quando è attivo, il suo software può inviare a Discord anche statistiche sul proprio uso. L\'autore non le riceve. Discord è riservato a chi ha almeno 16 anni: la data di nascita che può esserti chiesta viene controllata su questo dispositivo e non è conservata.\n\nDove la legge obbliga ogni app a chiederla, l\'app legge la fascia d\'età condivisa dal tuo account Apple o Google. Serve solo a tenere spento Discord a chi ha meno di 16 anni, e non viene conservata né inviata a nessuno.\n\nSe rimuovi un server, l\'app cancella tutti i dati che lo riguardano. “Cancella tutti i dati”, nelle impostazioni, cancella tutto.';
 
   @override
   String commonAddedToPlaylists(int count) {
@@ -3798,6 +4085,101 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get menuFavoriteRemoved => 'Rimosso dai preferiti';
+
+  @override
+  String get menuFavoriteAddedLater =>
+      'Aggiunto ai preferiti. Il server lo saprà appena risponde';
+
+  @override
+  String get menuFavoriteRemovedLater =>
+      'Rimosso dai preferiti. Il server lo saprà appena risponde';
+
+  @override
+  String menuBarAbout(String app) {
+    return 'Informazioni su $app';
+  }
+
+  @override
+  String get menuBarSettings => 'Impostazioni…';
+
+  @override
+  String get menuBarServices => 'Servizi';
+
+  @override
+  String menuBarHide(String app) {
+    return 'Nascondi $app';
+  }
+
+  @override
+  String get menuBarHideOthers => 'Nascondi altre';
+
+  @override
+  String get menuBarShowAll => 'Mostra tutte';
+
+  @override
+  String menuBarQuit(String app) {
+    return 'Esci da $app';
+  }
+
+  @override
+  String get menuBarEdit => 'Composizione';
+
+  @override
+  String get menuBarRedo => 'Ripristina';
+
+  @override
+  String get menuBarForward => 'Avanti di 10 secondi';
+
+  @override
+  String get menuBarBack => 'Indietro di 10 secondi';
+
+  @override
+  String get menuBarLouder => 'Alza il volume';
+
+  @override
+  String get menuBarQuieter => 'Abbassa il volume';
+
+  @override
+  String get playerRepeatAll => 'Ripeti tutti';
+
+  @override
+  String get playerRepeatOne => 'Ripeti il brano';
+
+  @override
+  String get menuBarRepeat => 'Ripeti';
+
+  @override
+  String get menuBarRepeatOff => 'No';
+
+  @override
+  String get menuBarRepeatAll => 'Tutti';
+
+  @override
+  String get menuBarRepeatOne => 'Uno';
+
+  @override
+  String get menuBarView => 'Vista';
+
+  @override
+  String get menuBarPlayer => 'Player a tutta finestra';
+
+  @override
+  String get menuBarFullScreen => 'Attiva modalità a tutto schermo';
+
+  @override
+  String get menuBarWindow => 'Finestra';
+
+  @override
+  String get menuBarMinimise => 'Contrai';
+
+  @override
+  String get menuBarZoom => 'Ridimensiona';
+
+  @override
+  String get menuBarFront => 'Porta tutto in primo piano';
+
+  @override
+  String get menuBarHelp => 'Aiuto';
 
   @override
   String get shortcutsTitle => 'Scorciatoie da tastiera';
@@ -3825,6 +4207,12 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get shortcutRefresh => 'Aggiorna la pagina';
+
+  @override
+  String get shortcutSections => 'Le sezioni';
+
+  @override
+  String get shortcutSelectAll => 'Seleziona tutti i brani della lista';
 
   @override
   String get shortcutMenu => 'Menu dell\'elemento selezionato';
@@ -3907,6 +4295,9 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get libraryLetters => 'Lettere';
+
+  @override
+  String get librarySelectAllFailed => 'Impossibile selezionare tutta la lista';
 
   @override
   String get librarySelectionClear => 'Annulla selezione';
@@ -4116,6 +4507,19 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String collectionBecausePlayed(String name) {
     return 'Perché ascolti $name';
+  }
+
+  @override
+  String albumOthersOf(String name) {
+    return 'Altri album di $name';
+  }
+
+  @override
+  String get artistSingles => 'Singoli ed EP';
+
+  @override
+  String artistSinglesTitle(String name) {
+    return 'Singoli ed EP di $name';
   }
 
   @override
@@ -4373,6 +4777,74 @@ class AppLocalizationsIt extends AppLocalizations {
   String get downloadsWaitSpace => 'In attesa di spazio sul dispositivo';
 
   @override
+  String get sleepTitle => 'Ferma la musica';
+
+  @override
+  String sleepIn(int minutes) {
+    return 'Fra $minutes minuti';
+  }
+
+  @override
+  String get sleepInHour => 'Fra un\'ora';
+
+  @override
+  String get sleepAtEnd => 'Alla fine del brano';
+
+  @override
+  String get sleepOff => 'Non fermarla';
+
+  @override
+  String sleepStopsIn(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: 'Si ferma fra $minutes minuti',
+      one: 'Si ferma fra un minuto',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get sleepStopsAtEnd => 'Si ferma alla fine del brano';
+
+  @override
+  String sleepAndSpeed(String stops, String speed) {
+    return '$stops, velocità $speed';
+  }
+
+  @override
+  String get speedTitle => 'Velocità';
+
+  @override
+  String speedNow(String speed) {
+    return 'Velocità $speed';
+  }
+
+  @override
+  String get speedInRoom => 'In una stanza la velocità è normale';
+
+  @override
+  String get situationMenu => 'Come stai ascoltando';
+
+  @override
+  String get situationAll => 'Tutte le regolazioni';
+
+  @override
+  String get similarMusic => 'Continua con musica simile';
+
+  @override
+  String get similarMusicWhen => 'Quando la coda finisce';
+
+  @override
+  String get similarMusicRepeat => 'La coda si ripete';
+
+  @override
+  String get similarMusicRepeatOne => 'Il brano si ripete';
+
+  @override
+  String get similarMusicTitle => 'Musica simile';
+
+  @override
   String get situationQuestion => 'Come stai ascoltando?';
 
   @override
@@ -4558,6 +5030,15 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get settingsStorageHeardNone => 'No';
+
+  @override
+  String get settingsStorageFigureDownloaded => 'scaricati';
+
+  @override
+  String get settingsStorageFigureHeard => 'ascoltati';
+
+  @override
+  String get settingsStorageFigureCovers => 'copertine';
 
   @override
   String get settingsStorageCounting => 'Conteggio in corso';
@@ -4748,4 +5229,277 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get settingsAddCodeTaken => 'Codice accettato';
+
+  @override
+  String get carOffline =>
+      'Sei offline. Si possono ascoltare solo i brani scaricati.';
+
+  @override
+  String get carServerAway => 'Al momento il server non è raggiungibile.';
+
+  @override
+  String get carNoServer => 'Non è ancora stata aggiunta nessuna musica.';
+
+  @override
+  String get carInRoom =>
+      'Stai ascoltando in una stanza: non si può mettere altra musica.';
+
+  @override
+  String get carSignIn => 'La sessione è scaduta: il server non si può usare.';
+
+  @override
+  String get carNotPlayed => 'Ora non è possibile ascoltarlo.';
+
+  @override
+  String get blockPerson => 'Blocca';
+
+  @override
+  String get blockUndo => 'Sblocca';
+
+  @override
+  String blockConfirmTitle(String name) {
+    return 'Bloccare $name?';
+  }
+
+  @override
+  String get blockEndsFriendship =>
+      'Non sarete più amici e la cronologia che ha condiviso con te viene cancellata.';
+
+  @override
+  String blockEndsRoom(String name) {
+    return '$name esce dalla stanza.';
+  }
+
+  @override
+  String blockEndsBoth(String name) {
+    return '$name esce dalla stanza. Non sarete più amici e la cronologia che ha condiviso con te viene cancellata.';
+  }
+
+  @override
+  String get blockLeavesRoom => 'Uscirai dalla sua stanza.';
+
+  @override
+  String blockConfirmBody(String name) {
+    return 'Il suo dispositivo non potrà mandarti richieste né entrare nelle tue stanze. Flumael non avvisa $name, ma potrebbe accorgersene.';
+  }
+
+  @override
+  String get blockedPeople => 'Persone bloccate';
+
+  @override
+  String get blockedPeopleHelp =>
+      'Il blocco vale per un dispositivo. Da un altro, o dopo aver cancellato i dati di Flumael, la stessa persona può ripresentarsi. Sbloccare qualcuno non vi fa tornare amici.';
+
+  @override
+  String get blockedNobody => 'Nessuno è bloccato';
+
+  @override
+  String get blockedNoLonger => 'Il blocco è stato tolto';
+
+  @override
+  String get blockedByYou => 'Hai bloccato questa persona';
+
+  @override
+  String get rulesTitle => 'Regole della condivisione';
+
+  @override
+  String get rulesWhere => 'Valgono per Amici e per le stanze.';
+
+  @override
+  String get rulesContent => 'Nomi e immagini';
+
+  @override
+  String get rulesContentBody =>
+      'Niente di sessuale, violento, d\'odio o illegale.';
+
+  @override
+  String get rulesOthers => 'La tua identità';
+
+  @override
+  String get rulesOthersBody =>
+      'Non usare il nome o l\'immagine di un\'altra persona.';
+
+  @override
+  String get rulesHarassment => 'Rispetto';
+
+  @override
+  String get rulesHarassmentBody => 'Non molestare né minacciare nessuno.';
+
+  @override
+  String get rulesBlock => 'Bloccare qualcuno';
+
+  @override
+  String get rulesBlockBody =>
+      'Puoi bloccare gli amici, chi ti manda una richiesta e chi è nella tua stanza.';
+
+  @override
+  String get rulesAccept => 'Accetta e continua';
+
+  @override
+  String get carNotFound => 'Non è nella tua musica.';
+
+  @override
+  String get permissionNetworkTitle => 'Il tuo server è sulla rete di casa';
+
+  @override
+  String permissionNetworkLine(String server, String device) {
+    String _temp0 = intl.Intl.selectLogic(device, {
+      'mac': 'Il Mac',
+      'ipad': 'iPad',
+      'other': 'iPhone',
+    });
+    return 'Per raggiungere $server, Flumael usa la rete locale. $_temp0 ti chiederà se va bene.';
+  }
+
+  @override
+  String get permissionNetworkSearchTitle => 'Flumael cerca sulla rete di casa';
+
+  @override
+  String permissionNetworkSearchLine(String device) {
+    String _temp0 = intl.Intl.selectLogic(device, {
+      'mac': 'Il Mac',
+      'ipad': 'iPad',
+      'other': 'iPhone',
+    });
+    return 'Per trovare i tuoi server, Flumael usa la rete locale. $_temp0 ti chiederà se va bene.';
+  }
+
+  @override
+  String permissionNetworkOpen(String server) {
+    return 'Collegamento a $server';
+  }
+
+  @override
+  String get permissionNetworkRefusedTitle =>
+      'Flumael non può usare la rete locale';
+
+  @override
+  String permissionNetworkRefusedLine(String server) {
+    return 'In Impostazioni attiva “Rete locale”, poi torna qui: Flumael si collega da solo a $server.';
+  }
+
+  @override
+  String get permissionNetworkError =>
+      'Flumael non può usare la rete locale. Attivala per Flumael nelle impostazioni del dispositivo.';
+
+  @override
+  String get permissionNetworkOff => 'Rete locale non consentita';
+
+  @override
+  String permissionNetworkOffServer(String server) {
+    return '$server è sulla rete di casa, e Flumael non può usarla.';
+  }
+
+  @override
+  String get permissionNetworkOffPeople =>
+      'Senza, Flumael non trova chi è vicino a te';
+
+  @override
+  String get permissionNetworkOffServers =>
+      'Senza, Flumael non trova i tuoi server';
+
+  @override
+  String get permissionFromInternet => 'Prova da internet';
+
+  @override
+  String get permissionOtherAddress => 'Cambia indirizzo';
+
+  @override
+  String get permissionOpenSettings => 'Apri Impostazioni';
+
+  @override
+  String get permissionAskAgain => 'Chiedi di nuovo';
+
+  @override
+  String get permissionMusicTitle => 'La musica su questo dispositivo';
+
+  @override
+  String get permissionMusicLine =>
+      'Android ti chiederà l\'accesso a musica e audio. Flumael legge solo quelli: niente foto né documenti.';
+
+  @override
+  String get permissionMusicRefusedTitle =>
+      'Flumael non può leggere la tua musica';
+
+  @override
+  String get permissionMusicRefusedLine =>
+      'Senza questo permesso, la cartella sembra vuota.';
+
+  @override
+  String get permissionMusicBlockedLine =>
+      'In Impostazioni apri Autorizzazioni, poi “Musica e audio”, e scegli “Consenti”. Quando torni, Flumael continua da solo.';
+
+  @override
+  String get permissionUseServer => 'Usa un server';
+
+  @override
+  String get permissionsTitle => 'Permessi';
+
+  @override
+  String permissionsWhere(String device) {
+    String _temp0 = intl.Intl.selectLogic(device, {
+      'mac': 'Su questo Mac',
+      'ipad': 'Su questo iPad',
+      'other': 'Su questo telefono',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String permissionsNow(int missing) {
+    String _temp0 = intl.Intl.pluralLogic(
+      missing,
+      locale: localeName,
+      other: '$missing da concedere',
+      one: 'Uno da concedere',
+      zero: 'Tutti concessi',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get permissionsNetwork => 'Rete locale';
+
+  @override
+  String get permissionsNetworkDesc =>
+      'Per i tuoi server, gli amici e le stanze vicine';
+
+  @override
+  String get permissionsMusic => 'Musica e audio';
+
+  @override
+  String get permissionsMusicDesc => 'Per leggere le cartelle del dispositivo';
+
+  @override
+  String get permissionsNotificationsDesc => 'Per chi vuole ascoltare con te';
+
+  @override
+  String get permissionGiven => 'Concesso';
+
+  @override
+  String get permissionGive => 'Attiva';
+
+  @override
+  String notifyAskLine(String device) {
+    String _temp0 = intl.Intl.selectLogic(device, {
+      'mac': 'Il Mac',
+      'ipad': 'iPad',
+      'android': 'Android',
+      'other': 'iPhone',
+    });
+    return '$_temp0 ti chiederà se Flumael può mandarti notifiche.';
+  }
+
+  @override
+  String get notifyAskFriends => 'Quando qualcuno vuole ascoltare con te';
+
+  @override
+  String get notifyAskRoom => 'Quando qualcuno chiede di entrare';
+
+  @override
+  String get notifyAskDownloadsRow => 'Download';
+
+  @override
+  String get notifyAskDownloadsLine =>
+      'A che punto sono, con un tasto per fermarli';
 }

@@ -38,7 +38,12 @@ class FoundSong extends ConsumerWidget {
       onSelect: onSelect,
       onTap: onTap,
     );
-    if (watchHostLibrary(context, ref) != null) return row(onTap: onPlay);
+    if (watchHostLibrary(context, ref) != null) {
+      return HostTrackDrag(
+        track: track,
+        child: row(onTap: onPlay),
+      );
+    }
     return SelectableTrackRow(
       track: track,
       index: index,

@@ -4,6 +4,7 @@ import 'package:flumael/infrastructure/servers/shared/artwork/artwork_ref.dart';
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/shared/widgets/detail/cover_journey.dart';
 import 'package:flumael/shared/widgets/flumael/cover_scope.dart';
+import 'package:flumael/shared/widgets/flumael/head_bar.dart';
 import 'package:flumael/shared/widgets/flumael/page_inset.dart';
 import 'package:flumael/shared/widgets/flumael/page_parts.dart';
 import 'package:flumael/shared/widgets/flumael/page_pull.dart';
@@ -97,12 +98,23 @@ class PageHead {
   final ArtworkRef? cover;
   final Widget child;
 
-  const PageHead({required this.cover, required this.child});
+  /// What the way back to the top holds once the header is gone; null for the
+  /// arrow alone. The header then ends with its main button.
+  final HeadBrief? brief;
+
+  const PageHead({required this.cover, required this.child, this.brief});
 
   /// The sheet's corners go round those of a list, which stands on the page's
   /// line and as far from the sheet's top: concentric.
   static double cornerOf(BuildContext context) =>
       FlumaelShape.l + PageInset.of(context);
+}
+
+/// Asks the page on screen to go back to its top, as its arrow does.
+abstract final class PageTop {
+  static final ValueNotifier<int> _asked = ValueNotifier(0);
+
+  static void ask() => _asked.value++;
 }
 
 /// The scroll view of a page: the bar, the page's [slivers], the room at its
@@ -154,7 +166,22 @@ class _PageScrollState extends State<PageScroll> {
   final ValueNotifier<bool> _onHead = ValueNotifier(true);
 
   @override
+  void initState() {
+    super.initState();
+    PageTop._asked.addListener(_onAsked);
+  }
+
+  /// Every page there is hears of it; the one in sight answers.
+  void _onAsked() {
+    if (TickerMode.valuesOf(context).enabled &&
+        ModalRoute.of(context)?.isCurrent != false) {
+      _toTop();
+    }
+  }
+
+  @override
   void dispose() {
+    PageTop._asked.removeListener(_onAsked);
     _away.dispose();
     _onHead.dispose();
     super.dispose();
@@ -172,22 +199,28 @@ class _PageScrollState extends State<PageScroll> {
       final context? => Scrollable.maybeOf(context)?.position,
       null => null,
     };
-    _away.value =
-        n.metrics.pixels >
-        (_away.value
-            ? _near
-            : math.min(n.metrics.viewportDimension * _far, _farthest));
-    if (_headKey.currentContext?.size case final head?) {
-      _onHead.value =
-          head.height - PageInset.of(context) - n.metrics.pixels >
-          MediaQuery.paddingOf(context).top;
-    }
+    final head = _headKey.currentContext?.size;
+    // How far the sheet is from the system's clock.
+    final sheet = head == null
+        ? null
+        : head.height -
+              PageInset.of(context) -
+              n.metrics.pixels -
+              MediaQuery.paddingOf(context).top;
+    if (sheet != null) _onHead.value = sheet > 0;
+    _away.value = sheet != null && widget.head?.brief != null
+        // The header's last line is gone.
+        ? sheet < PageInset.of(context)
+        : n.metrics.pixels >
+              (_away.value
+                  ? _near
+                  : math.min(n.metrics.viewportDimension * _far, _farthest));
     return false;
   }
 
   void _toTop() {
     final position = _position;
-    if (position == null) return;
+    if (position == null || position.pixels <= 0) return;
     final duration = FlumaelMotion.move(context, FlumaelMotion.surfaceIn);
     if (duration == Duration.zero) {
       position.jumpTo(0);
@@ -317,7 +350,7 @@ class _PageScrollState extends State<PageScroll> {
                   ? ColoredBox(
                       color: FlumaelTokens.of(
                         context,
-                      ).ground.withValues(alpha: _clockOpacity),
+                      ).ground.withValues(alpha: clockOpacity),
                     )
                   : FadeTransition(
                       opacity: journey?.head ?? kAlwaysCompleteAnimation,
@@ -333,23 +366,26 @@ class _PageScrollState extends State<PageScroll> {
             ),
           ),
         Positioned(
-          top: top + FlumaelTokens.inlineGap,
+          top: top,
           left: 0,
           right: 0,
-          child: Center(
-            child: ValueListenableBuilder(
-              valueListenable: _away,
-              builder: (context, away, _) => _ToTop(shown: away, onTap: _toTop),
-            ),
+          child: ValueListenableBuilder(
+            valueListenable: _away,
+            builder: (context, away, _) => switch (head?.brief) {
+              null => Padding(
+                padding: const EdgeInsets.only(top: FlumaelTokens.inlineGap),
+                child: Center(
+                  child: _ToTop(shown: away, onTap: _toTop),
+                ),
+              ),
+              final brief => HeadBar(brief: brief, shown: away, onTap: _toTop),
+            },
           ),
         ),
       ],
     );
   }
 }
-
-/// How much of the page's ground stands between the clock and the page.
-const double _clockOpacity = 0.92;
 
 /// The clock's ground on a page with a header: it goes from the header's colour
 /// to the page's as the one scrolls away. Only that is animated: the colours
@@ -368,7 +404,7 @@ class _HeadClock extends StatelessWidget {
       tween: Tween(end: onHead ? 1 : 0),
       duration: FlumaelMotion.swap(context, FlumaelMotion.state),
       builder: (context, share, _) => ColoredBox(
-        color: Color.lerp(page, head, share)!.withValues(alpha: _clockOpacity),
+        color: Color.lerp(page, head, share)!.withValues(alpha: clockOpacity),
       ),
     );
   }

@@ -71,6 +71,9 @@ Future<SearchRig> pumpSearch(
   List<MediaEntity> artists = const [],
   List<Suggestions> nearby = const [],
   bool collecting = false,
+
+  /// The user's own server: what is found is remembered for one alone.
+  String? own,
   Widget page = const SizedBox(),
   double width = 900,
   double textScale = 1,
@@ -93,7 +96,7 @@ Future<SearchRig> pumpSearch(
       catalogueServiceProvider.overrideWith((ref) => ref.watch(_browsed).$2),
       ownMusicServiceProvider.overrideWithValue(library),
       currentServerIdProvider.overrideWith((ref) => ref.watch(_browsed).$1),
-      ownServerIdProvider.overrideWithValue(null),
+      ownServerIdProvider.overrideWithValue(own),
       currentTrackProvider.overrideWith(
         (ref) => Stream<PlayableTrack?>.value(null),
       ),

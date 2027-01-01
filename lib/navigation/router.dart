@@ -27,6 +27,8 @@ import 'package:flumael/views/settings/pages/appearance/appearance_settings_page
 import 'package:flumael/views/settings/pages/home/home_settings_page.dart';
 import 'package:flumael/views/settings/pages/info/about_page.dart';
 import 'package:flumael/views/settings/pages/info/licenses_page.dart';
+import 'package:flumael/views/settings/pages/notifications/notifications_settings.dart';
+import 'package:flumael/views/settings/pages/permissions/permissions_page.dart';
 import 'package:flumael/views/settings/pages/playback/advanced_page.dart';
 import 'package:flumael/views/settings/pages/playback/audio_effects_page.dart';
 import 'package:flumael/views/settings/pages/playback/playback_page.dart';
@@ -458,6 +460,25 @@ GoRouter router(Ref ref) {
                         ),
                       ),
                     ],
+                  ),
+                  GoRoute(
+                    path: 'sharing',
+                    name: 'settings_sharing',
+                    pageBuilder: _page((context, state) => const SharingPage()),
+                  ),
+                  GoRoute(
+                    path: 'notifications',
+                    name: 'settings_notifications',
+                    pageBuilder: _page(
+                      (context, state) => const NotificationsPage(),
+                    ),
+                  ),
+                  GoRoute(
+                    path: 'permissions',
+                    name: 'settings_permissions',
+                    pageBuilder: _page(
+                      (context, state) => const PermissionsPage(),
+                    ),
                   ),
                   // Listening together is in the sharing.
                   GoRoute(

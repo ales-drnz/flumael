@@ -3,6 +3,7 @@ import 'package:dart_plex/dart_plex.dart';
 import 'package:dart_smb2/dart_smb2.dart';
 import 'package:flumael/infrastructure/music_service_controller/sign_in_required.dart';
 import 'package:flumael/l10n/app_localizations.dart';
+import 'package:flumael/shared/providers/permissions.dart';
 import 'package:flumael/shared/providers/retry_policy.dart';
 import 'package:flumael/shared/services/error_reporter.dart';
 
@@ -19,9 +20,14 @@ String serverErrorText(
   final auth = switch (error) {
     PlexException(:final isAuthError) => isAuthError,
     JellyfinException(:final isAuthError) => isAuthError,
+    // Some of them answer a wrong name so. Of a folder it says only that it
+    // may not be read, and its caller does not say 'samba'.
+    Smb2Exception(type: Smb2ErrorType.accessDenied) when type == 'samba' =>
+      true,
     Smb2Exception(:final isAuthError) => isAuthError,
     _ => false,
   };
+  if (error is LocalNetworkRefused) return l10n.permissionNetworkError;
   if (error is SignInRequired) return l10n.settingsServersSignInRequired;
   if (auth) return l10n.settingsServersSmbAuthFailed;
   if (isNetworkFailure(error)) return l10n.settingsServersSmbUnreachable;
@@ -54,6 +60,9 @@ enum SignInErrorPlace { address, user, password, form }
           JellyfinErrorType.parse,
     ):
       return (SignInErrorPlace.address, l10n.settingsServersNotJellyfin);
+  }
+  if (error is LocalNetworkRefused) {
+    return (SignInErrorPlace.form, l10n.permissionNetworkError);
   }
   if (isNetworkFailure(error)) {
     return type == 'plex'

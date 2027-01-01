@@ -599,14 +599,14 @@ class _WelcomePageState extends ConsumerState<WelcomePage>
             TasteDock.height + 120;
   }
 
-  bool get _byPassword =>
-      _step == _Step.source &&
-      (_ask.step == SourceStep.plex || _ask.step == SourceStep.servers);
+  /// Another way than the one button's, under the tiles.
+  (String, VoidCallback)? get _other =>
+      _step == _Step.source ? _ask.other : null;
 
-  Widget _passwordButton(BuildContext context) => FlumaelButton(
-    label: AppLocalizations.of(context).welcomeByPassword,
+  Widget _otherButton((String, VoidCallback) other) => FlumaelButton(
+    label: other.$1,
     style: FlumaelButtonStyle.soft,
-    onTap: _ask.busy ? null : _ask.byPassword,
+    onTap: _ask.busy ? null : other.$2,
   );
 
   /// From the wall's first row to the button.
@@ -859,9 +859,9 @@ class _WelcomePageState extends ConsumerState<WelcomePage>
             (step != _Step.source || _ask.action != null);
     // Little height: under the code there is only the button's own line.
     final beside =
-        _byPassword &&
-        _ask.action != null &&
-        WallGrid.isLow(MediaQuery.sizeOf(context));
+        _ask.action != null && WallGrid.isLow(MediaQuery.sizeOf(context))
+        ? _other
+        : null;
     // Behind the tiles until there are covers, then over the genres, which
     // come out from under it.
     final over = step.index > _Step.wall.index;
@@ -955,7 +955,7 @@ class _WelcomePageState extends ConsumerState<WelcomePage>
                     mainAxisAlignment: MainAxisAlignment.center,
                     spacing: FlumaelTokens.itemGap,
                     children: [
-                      if (beside) _passwordButton(context),
+                      if (beside != null) _otherButton(beside),
                       Flexible(
                         key: const ValueKey('dock'),
                         child: ConstrainedBox(
@@ -1003,9 +1003,9 @@ class _WelcomePageState extends ConsumerState<WelcomePage>
     final room = _room(context, grid);
     final places = SourceTiles.placesOf(context, grid, _ask, room).nonNulls;
     final end = places.map((r) => r.bottom).fold(0.0, math.max);
-    final byPassword = _byPassword && !(grid.low && _ask.action != null);
+    final other = grid.low && _ask.action != null ? null : _other;
     final keyboard = _keyboardOf(context);
-    final quiet = byPassword
+    final quiet = other != null
         ? FlumaelTokens.controlGap + FlumaelTokens.controlM
         : 0.0;
     return Padding(
@@ -1056,12 +1056,12 @@ class _WelcomePageState extends ConsumerState<WelcomePage>
               Positioned.fill(
                 child: SourceTiles(grid: grid, ask: _ask, room: room),
               ),
-              if (byPassword)
+              if (other != null)
                 Positioned(
                   top: end + FlumaelTokens.controlGap,
                   left: 0,
                   right: 0,
-                  child: Center(child: _passwordButton(context)),
+                  child: Center(child: _otherButton(other)),
                 ),
             ],
           ),

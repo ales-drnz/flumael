@@ -11,6 +11,8 @@ import 'package:flumael/player/widgets/player/player_dock.dart';
 import 'package:flumael/player/widgets/player/player_pages.dart';
 import 'package:flumael/player/widgets/player/player_progress.dart';
 import 'package:flumael/player/widgets/player/player_track.dart';
+import 'package:flumael/player/widgets/player/playing_choices.dart';
+import 'package:flumael/player/widgets/player/queue_drop.dart';
 import 'package:flumael/player/widgets/player/queue_from.dart';
 import 'package:flumael/player/widgets/player/queue_row.dart';
 import 'package:flumael/player/widgets/player/room_line.dart';
@@ -96,80 +98,91 @@ class PlayerColumn extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final inRoom = ref.watch(roomControlsProvider.select((c) => c.inRoom));
+    final under = ref.watch(underNamesProvider);
+    // Where what comes next is out of sight, its button says it is taken.
+    final dropping =
+        view != PlayerView.cover &&
+        ref.watch(queueDropProvider.select((p) => p != null));
     final scale = MediaQuery.textScalerOf(context).scale(1);
     // Its menu leads to the album of the cover it shows.
     return CoverBeside(
-      child: Padding(
-        padding: const EdgeInsets.only(top: padding, bottom: _barGap),
-        child: LayoutBuilder(
-          builder: (context, c) {
-            final width = c.maxWidth - padding * 2;
-            // The cover gives way first: everything under it stays reachable
-            // in the shortest window.
-            final cover = math.max(
-              0.0,
-              math.min(
-                width,
-                c.maxHeight -
-                    _controls -
-                    (_names + _next) * math.max(1, scale) -
-                    (inRoom ? RoomLine.heightOf(context) : 0),
-              ),
-            );
-            final paged = view != PlayerView.cover;
-            PlayerDockPage page(PlayerView page, IconData icon, String name) =>
-                (
-                  icon: icon,
-                  place: DockPlace(
-                    name: name,
-                    toggles: true,
-                    selected: page == view,
-                    onTap: () => _turn(page),
-                    glyph: (ink) => Icon(icon, size: 24, color: ink),
-                  ),
-                );
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: _Turning(
-                    view: view,
-                    cover: cover,
-                    width: width,
-                    onCover: () =>
-                        paged ? _turn(view) : onOpen(PlayerView.cover),
-                    onOpen: () => onOpen(view),
-                  ),
+      child: QueueDrop(
+        child: Padding(
+          padding: const EdgeInsets.only(top: padding, bottom: _barGap),
+          child: LayoutBuilder(
+            builder: (context, c) {
+              final width = c.maxWidth - padding * 2;
+              // The cover gives way first: everything under it stays reachable
+              // in the shortest window.
+              final cover = math.max(
+                0.0,
+                math.min(
+                  width,
+                  c.maxHeight -
+                      _controls -
+                      (_names + _next) * math.max(1, scale) -
+                      (under ? RoomLine.heightOf(context) : 0),
                 ),
-                const SizedBox(height: FlumaelTokens.inlineGap),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: _barGap),
-                  child: PlayerDock(
-                    selected: paged ? _pages.indexOf(view) : null,
-                    onDrag: (i) => _turn(_pages[i]),
-                    pages: [
-                      page(
-                        PlayerView.lyrics,
-                        AppIcons.lyrics,
-                        l10n.playerLyrics,
-                      ),
-                      page(
-                        PlayerView.queue,
-                        AppIcons.queue_music,
-                        l10n.playerQueue,
-                      ),
-                      page(PlayerView.info, AppIcons.info, l10n.playerInfo),
-                      page(
-                        PlayerView.room,
-                        AppIcons.group,
-                        inRoom ? l10n.roomOpen : l10n.roomListenTogether,
-                      ),
-                    ],
-                  ),
+              );
+              final paged = view != PlayerView.cover;
+              PlayerDockPage page(
+                PlayerView page,
+                IconData icon,
+                String name,
+              ) => (
+                icon: icon,
+                place: DockPlace(
+                  name: name,
+                  toggles: true,
+                  selected:
+                      page == view || dropping && page == PlayerView.queue,
+                  onTap: () => _turn(page),
+                  glyph: (ink) => Icon(icon, size: 24, color: ink),
                 ),
-              ],
-            );
-          },
+              );
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _Turning(
+                      view: view,
+                      cover: cover,
+                      width: width,
+                      onCover: () =>
+                          paged ? _turn(view) : onOpen(PlayerView.cover),
+                      onOpen: () => onOpen(view),
+                    ),
+                  ),
+                  const SizedBox(height: FlumaelTokens.inlineGap),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: _barGap),
+                    child: PlayerDock(
+                      selected: paged ? _pages.indexOf(view) : null,
+                      onDrag: (i) => _turn(_pages[i]),
+                      pages: [
+                        page(
+                          PlayerView.lyrics,
+                          AppIcons.lyrics,
+                          l10n.playerLyrics,
+                        ),
+                        page(
+                          PlayerView.queue,
+                          AppIcons.queue_music,
+                          l10n.playerQueue,
+                        ),
+                        page(PlayerView.info, AppIcons.info, l10n.playerInfo),
+                        page(
+                          PlayerView.room,
+                          AppIcons.group,
+                          inRoom ? l10n.roomOpen : l10n.roomListenTogether,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -182,48 +195,93 @@ class _UpNext extends ConsumerWidget {
 
   static const int _max = 5;
 
+  /// How far it lights up round its rows, under what is held over it.
+  static const double _light = 8;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final queue = ref.watch(playerQueueProvider.select((s) => s.value));
+    final queue =
+        ref.watch(playerQueueProvider.select((s) => s.value)) ?? const [];
     final index = ref.watch(
       playerControllerProvider.select((s) => s.value?.queueIndex ?? 0),
     );
-    if (queue == null || index + 1 >= queue.length) return const SizedBox();
+    final dropping = ref.watch(queueDropProvider.select((p) => p != null));
+    if (index + 1 >= queue.length && !dropping) return const SizedBox.expand();
     final from = watchQueueSource(ref);
     final canJump = ref.watch(roomControlsProvider.select((c) => c.canControl));
     final notifier = ref.read(playerControllerProvider.notifier);
+    final l10n = AppLocalizations.of(context);
     return LayoutBuilder(
       builder: (context, c) {
         final scaler = MediaQuery.textScalerOf(context);
         final heading = scaler.scale(16) * 1.5 + 1 + 4;
         final row = QueueRow.heightOf(context, c.maxWidth);
-        final fit = ((c.maxHeight - heading) / row).floor().clamp(0, _max);
+        // The last rows give the gap its room.
+        final room = c.maxHeight - heading - (dropping ? QueueSlot.gap : 0);
+        final fit = (room / row).floor().clamp(0, _max);
         final next = queue.skip(index + 1).take(fit).toList();
-        if (next.isEmpty) return const SizedBox();
-        return TrackFade(
-          track: queue[index].id,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SectionHeader(
-                AppLocalizations.of(context).playerUpNext,
-                role: TitleRole.group,
-                trailing: from == null ? null : QueueFrom(from),
-              ),
-              const SizedBox(height: 4),
-              for (final (i, track) in next.indexed)
-                SizedBox(
-                  height: row,
-                  child: QueueRow(
-                    track: track,
-                    duration: false,
-                    onTap: canJump
-                        ? () => notifier.skipToQueueItem(index + 1 + i)
-                        : null,
+        if (next.isEmpty && !dropping) return const SizedBox.expand();
+        return Stack(
+          clipBehavior: Clip.none,
+          fit: StackFit.expand,
+          children: [
+            Positioned(
+              left: -_light,
+              right: -_light,
+              top: -_light,
+              bottom: 0,
+              child: AnimatedOpacity(
+                opacity: dropping ? 1 : 0,
+                duration: FlumaelMotion.micro,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: FlumaelTokens.of(context).secondaryContainer,
+                    borderRadius: BorderRadius.circular(FlumaelShape.xl),
                   ),
                 ),
-            ],
-          ),
+              ),
+            ),
+            // A gap that closes is still as tall as the row that comes back.
+            ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.topCenter,
+                maxHeight: double.infinity,
+                child: TrackFade.words(
+                  track: queue.elementAtOrNull(index)?.id,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SectionHeader(
+                        dropping ? l10n.menuPlayLast : l10n.playerUpNext,
+                        role: TitleRole.group,
+                        trailing: from == null || dropping
+                            ? null
+                            : QueueFrom(from),
+                      ),
+                      const SizedBox(height: 4),
+                      for (final (i, track) in next.indexed)
+                        QueueSlot(
+                          place: i,
+                          child: SizedBox(
+                            height: row,
+                            child: QueueRow(
+                              track: track,
+                              duration: false,
+                              onTap: canJump
+                                  ? () =>
+                                        notifier.skipToQueueItem(index + 1 + i)
+                                  : null,
+                            ),
+                          ),
+                        ),
+                      QueueSlot(place: next.length),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
         );
       },
     );
@@ -398,7 +456,7 @@ class _TurningState extends State<_Turning>
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [_names(centred: false), const RoomLine()],
+                      children: [_names(centred: false), const UnderNames()],
                     ),
                   ),
                 ),
@@ -410,7 +468,7 @@ class _TurningState extends State<_Turning>
                 reachable: !_paged,
                 child: FadeTransition(
                   opacity: _faceOut,
-                  child: const _UpNext(),
+                  child: const QueueDrop(child: _UpNext()),
                 ),
               ),
             ),

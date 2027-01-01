@@ -7,10 +7,12 @@ import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/navigation/open_page.dart';
 import 'package:flumael/player/audio/models/playable_track.dart';
 import 'package:flumael/player/audio/providers/player_state_providers.dart';
+import 'package:flumael/player/room/room_controls.dart';
 import 'package:flumael/player/room/room_library.dart';
 import 'package:flumael/player/widgets/player/cover_flight.dart';
+import 'package:flumael/player/widgets/player/playing_choices.dart';
 import 'package:flumael/player/widgets/player/track_deck.dart';
-import 'package:flumael/player/widgets/player/track_fade.dart';
+import 'package:flumael/player/widgets/player/track_words.dart';
 import 'package:flumael/shared/widgets/app_menu/app_menu.dart';
 import 'package:flumael/shared/widgets/app_menu/entity_menu.dart';
 import 'package:flumael/shared/widgets/app_menu/entity_menu_button.dart';
@@ -117,8 +119,9 @@ class PlayingCover extends StatelessWidget {
   }
 }
 
-/// The ⋯ of the playing track: inert with nothing playing, absent for a track
-/// whose id is not of the server in use, a room's or one of another server.
+/// The ⋯ of the playing track: inert with nothing playing, and only with what
+/// is about the player for a track whose id is not of the server in use, a
+/// room's or one of another server.
 class PlayingMenu extends ConsumerWidget {
   final double size;
 
@@ -146,10 +149,22 @@ class PlayingMenu extends ConsumerWidget {
         tooltip: AppLocalizations.of(context).menuMoreOptions,
       );
     }
+    List<Widget> choices(BuildContext context) =>
+        playingChoices(context, inRoom: ref.read(roomControlsProvider).inRoom);
     if (!track.isFromOwnServer(ref.watch(ownServerIdProvider))) {
-      return const SizedBox.shrink();
+      return MenuDrop(
+        builder: (context, toggle) => FlumaelIconButton(
+          icon: AppIcons.more_horiz,
+          size: size,
+          style: style,
+          tooltip: AppLocalizations.of(context).menuMoreOptions,
+          onTap: toggle,
+        ),
+        menuBuilder: choices,
+      );
     }
     return EntityMenuButton(
+      after: choices,
       entity: track.track,
       size: size,
       style: style,
@@ -167,8 +182,9 @@ class PlayingMenu extends ConsumerWidget {
 /// The playing track's name over its artist, in a zone whose height never
 /// changes with the title: nothing around it moves on a track change. A
 /// title too long for one line at [size] takes two, a step smaller.
-class PlayingTitle extends ConsumerWidget {
+class PlayingTitle extends StatelessWidget {
   final double size;
+  final double artistSize;
 
   /// The album beside the artist.
   final bool album;
@@ -177,14 +193,18 @@ class PlayingTitle extends ConsumerWidget {
   /// tall as they are, so a short title is not low in it.
   final bool centred;
 
+  /// The deck of covers it goes with.
+  final DeckSlide? slide;
+
   const PlayingTitle({
     super.key,
     this.size = 22,
+    this.artistSize = 16,
     this.album = false,
     this.centred = false,
+    this.slide,
   });
 
-  static const double _artistSize = 16;
   static const double _lineHeight = 1.15;
 
   /// Large titles follow the text's size only so far.
@@ -195,14 +215,18 @@ class PlayingTitle extends ConsumerWidget {
   static double leastHeight(BuildContext context) =>
       (_scalerOf(context).scale(22) * _lineHeight).ceilToDouble() +
       2 +
-      (MediaQuery.textScalerOf(context).scale(_artistSize) * 1.3)
-          .ceilToDouble() +
+      (MediaQuery.textScalerOf(context).scale(16) * 1.3).ceilToDouble() +
       1;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) => TrackWords(
+    slide: slide,
+    alignment: Alignment.centerLeft,
+    builder: (context, track, _) => _names(context, track),
+  );
+
+  Widget _names(BuildContext context, PlayableTrack? track) {
     final t = FlumaelTokens.of(context);
-    final track = ref.watch(currentTrackProvider.select((s) => s.value));
     final title =
         track?.title ?? AppLocalizations.of(context).playerNoTrackPlaying;
     final scaler = _scalerOf(context);
@@ -220,7 +244,7 @@ class PlayingTitle extends ConsumerWidget {
       height: _lineHeight,
     );
     final artistStyle = FlumaelTokens.text(
-      _artistSize,
+      artistSize,
       color: t.inkMuted,
       height: 1.3,
     );
@@ -229,7 +253,7 @@ class PlayingTitle extends ConsumerWidget {
       final two =
           scaler.scale(size * 0.78) * _lineHeight * 2 +
               2 +
-              MediaQuery.textScalerOf(context).scale(_artistSize) * 1.3 <=
+              MediaQuery.textScalerOf(context).scale(artistSize) * 1.3 <=
           room;
       return LayoutBuilder(
         builder: (context, c) {
@@ -249,19 +273,15 @@ class PlayingTitle extends ConsumerWidget {
         ? const SizedBox.shrink()
         : TrackByline(track: track, style: artistStyle, album: album);
     if (centred) {
-      return TrackFade(
-        track: track?.id,
-        alignment: Alignment.centerLeft,
-        child: LayoutBuilder(
-          builder: (context, c) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              name(room: c.maxHeight),
-              const SizedBox(height: 2),
-              byline,
-            ],
-          ),
+      return LayoutBuilder(
+        builder: (context, c) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            name(room: c.maxHeight),
+            const SizedBox(height: 2),
+            byline,
+          ],
         ),
       );
     }
@@ -271,16 +291,12 @@ class PlayingTitle extends ConsumerWidget {
       children: [
         SizedBox(
           height: scaler.scale(size * 0.78) * _lineHeight * 2 + 1,
-          child: TrackFade(
-            track: track?.id,
-            alignment: Alignment.bottomLeft,
-            child: Align(alignment: Alignment.bottomLeft, child: name()),
-          ),
+          child: Align(alignment: Alignment.bottomLeft, child: name()),
         ),
         const SizedBox(height: 2),
         SizedBox(
-          height: MediaQuery.textScalerOf(context).scale(_artistSize) * 1.3 + 1,
-          child: TrackFade(track: track?.id, child: byline),
+          height: MediaQuery.textScalerOf(context).scale(artistSize) * 1.3 + 1,
+          child: Align(alignment: Alignment.topLeft, child: byline),
         ),
       ],
     );

@@ -43,7 +43,6 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
     final s = ref.watch(playbackSettingsControllerProvider);
     final n = ref.read(playbackSettingsControllerProvider.notifier);
     String sgn(num v) => '${v > 0 ? '+' : ''}$v';
-    String one(double v) => v.toStringAsFixed(1);
 
     final own = s.situation.effects;
     bool shown(SoundEffect e) => own.contains(e) || effectOn(s, e);
@@ -124,8 +123,8 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
                   value: s.playbackRate,
                   min: 0.5,
                   max: 2,
-                  divisions: 15,
-                  format: (v) => '${one(v)}×',
+                  divisions: 30,
+                  format: (v) => speedLabel(l10n.localeName, v),
                   onChangeEnd: n.setPlaybackRate,
                 ),
                 SliderRow(
@@ -201,7 +200,7 @@ class _AudioEffectsPageState extends ConsumerState<AudioEffectsPage> {
     SoundEffect effect,
   ) {
     String sgn(num v) => '${v > 0 ? '+' : ''}$v';
-    String one(double v) => v.toStringAsFixed(1);
+    String one(double v) => decimalLabel(l10n.localeName, v);
     final strengths = [l10n.effectLight, l10n.effectMedium, l10n.effectStrong];
 
     /// The three steps of an effect from the figures of each.

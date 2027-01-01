@@ -40,6 +40,9 @@ class ShortcutsSection extends ConsumerWidget {
 
   static const double _gap = 8;
 
+  /// How many there are one under the other: more would be the whole page.
+  static const int _alone = 4;
+
   /// A tile's cover, and the room around it.
   static double _coverOf(BuildContext context) => context.isWide ? 64 : 48;
   static const double _pad = 8;
@@ -53,11 +56,15 @@ class ShortcutsSection extends ConsumerWidget {
     final beside = this.beside;
     if (beside != null) return _column(context, items, beside);
     final cover = _coverOf(context);
-    // Large text needs the room of a third.
-    final columns =
-        context.isWide && MediaQuery.textScalerOf(context).scale(16) < 24
-        ? 3
+    // Large text needs the room of a third, and on a phone of the second.
+    final large = MediaQuery.textScalerOf(context).scale(16) >= 24;
+    final columns = context.isWide
+        ? (large ? 2 : 3)
+        : large
+        ? 1
         : 2;
+    final all = items?.length ?? shortcutCount;
+    final count = columns == 1 ? math.min(all, _alone) : all;
     // Two lines of a name, at the text scale.
     final height = math.max(
       cover + 2 * _pad,
@@ -69,7 +76,7 @@ class ShortcutsSection extends ConsumerWidget {
         count: columns,
         gap: _gap,
         children: [
-          for (var i = 0; i < (items?.length ?? shortcutCount); i++)
+          for (var i = 0; i < count; i++)
             SizedBox(
               height: height,
               child: items == null

@@ -1,4 +1,5 @@
-// The arrow back to the top of a page: when it comes, and how long it stays.
+// The way back to the top of a page: its arrow, when it comes and how long it
+// stays, and what asks for the same.
 
 import 'package:flumael/l10n/app_localizations.dart';
 import 'package:flumael/shared/widgets/flumael/page_scroll.dart';
@@ -52,5 +53,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(position.pixels, 0);
     expect(arrow, findsNothing);
+
+    // As pressing the section it is in does.
+    await at(300);
+    PageTop.ask();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(position.pixels, inExclusiveRange(0, 300));
+    await tester.pumpAndSettle();
+    expect(position.pixels, 0);
+
+    // A page under another one is left where it was.
+    await at(300);
+    Navigator.of(
+      tester.element(find.byType(PageScroll)),
+    ).push(MaterialPageRoute<void>(builder: (_) => const Scaffold()));
+    await tester.pumpAndSettle();
+    PageTop.ask();
+    await tester.pumpAndSettle();
+    expect(position.pixels, 300);
   });
 }

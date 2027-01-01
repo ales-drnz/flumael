@@ -114,30 +114,31 @@ void main() {
         ],
       );
 
-  testWidgets('the host sees the pictures of its members and of a request', (
-    tester,
-  ) async {
-    await _pump(
-      tester,
-      host: hostState(),
-      onDisk: {_hostKey: _hostPicture, _giuliaKey: _giuliaPicture},
-    );
-    expect(tester.takeException(), isNull);
-    final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)));
-    expect(_drawsPicture(tester, _avatarOf('Giulia')), isTrue);
-    expect(_drawsPicture(tester, _avatarOf(l10n.roomYou('Alex'))), isTrue);
-    // No picture announced: the initial.
-    expect(_drawsPicture(tester, _avatarOf('Sara')), isFalse);
-    expect(find.text(l10n.roomWantsToJoin('Marco')), findsOneWidget);
-    // The request carries its bytes (a stranger's: never on disk).
-    expect(
-      _drawsPicture(
+  testWidgets(
+    'the host sees the pictures of its members, not of a stranger who asks',
+    (tester) async {
+      await _pump(
         tester,
-        find.byWidgetPredicate((w) => w is RoomAvatar && w.name == 'Marco'),
-      ),
-      isTrue,
-    );
-  });
+        host: hostState(),
+        onDisk: {_hostKey: _hostPicture, _giuliaKey: _giuliaPicture},
+      );
+      expect(tester.takeException(), isNull);
+      final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)));
+      expect(_drawsPicture(tester, _avatarOf('Giulia')), isTrue);
+      expect(_drawsPicture(tester, _avatarOf(l10n.roomYou('Alex'))), isTrue);
+      // No picture announced: the initial.
+      expect(_drawsPicture(tester, _avatarOf('Sara')), isFalse);
+      expect(find.text(l10n.roomWantsToJoin('Marco')), findsOneWidget);
+      // The request carries its picture, which waits until they are let in.
+      expect(
+        _drawsPicture(
+          tester,
+          find.byWidgetPredicate((w) => w is RoomAvatar && w.name == 'Marco'),
+        ),
+        isFalse,
+      );
+    },
+  );
 
   testWidgets('a picture arriving takes the initial\'s place, same circle', (
     tester,

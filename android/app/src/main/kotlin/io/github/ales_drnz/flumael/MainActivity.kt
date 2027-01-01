@@ -1,11 +1,14 @@
 package io.github.ales_drnz.flumael
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -96,6 +99,65 @@ class MainActivity : FlutterActivity() {
             // Dart asked before there was an activity.
             if (started && link != null) invokeMethod("link", null)
         }
+        // lib/shared/services/age_signal.dart
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flumael/age_range")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "read") {
+                    AgeRange.read(this, result::success)
+                } else {
+                    result.notImplemented()
+                }
+            }
+        // lib/shared/services/share_text.dart
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flumael/share")
+            .setMethodCallHandler { call, result ->
+                val text = call.argument<String>("text")
+                if (call.method == "text" && text != null) {
+                    val send = Intent(Intent.ACTION_SEND)
+                        .setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, text)
+                    startActivity(Intent.createChooser(send, null))
+                    result.success(null)
+                } else {
+                    result.notImplemented()
+                }
+            }
+        // lib/shared/services/permissions/permission_backend.dart
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flumael/permissions")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    // Refused once, the system may be asked once more; refused
+                    // twice, it shows nothing.
+                    "maySayWhy" -> result.success(
+                        shouldShowRequestPermissionRationale(
+                            when (call.arguments) {
+                                "audio" -> AppChannels.audioPermission
+                                else -> "android.permission.POST_NOTIFICATIONS"
+                            }
+                        )
+                    )
+                    "openSettings" -> {
+                        val page = if (call.arguments == "notifications") {
+                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                        } else {
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", packageName, null),
+                            )
+                        }
+                        result.success(
+                            try {
+                                startActivity(page)
+                                true
+                            } catch (_: ActivityNotFoundException) {
+                                false
+                            }
+                        )
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         // lib/infrastructure/storage/audio_access.dart
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "flumael/audio_access")
             .setMethodCallHandler { call, result ->

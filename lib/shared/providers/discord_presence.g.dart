@@ -156,7 +156,7 @@ final class DiscordSettingsControllerProvider
 }
 
 String _$discordSettingsControllerHash() =>
-    r'1f8cd25f2d0046a3f3f55f009513cc6367bfcb66';
+    r'e6adb4f0ea2e21d077876148808bf7dc8914dff4';
 
 /// The two Discord switches in Settings → Sharing, over SharedPreferences.
 

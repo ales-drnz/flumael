@@ -1,22 +1,30 @@
 import 'dart:async';
 
+import 'package:flumael/infrastructure/friends/friend_store.dart';
 import 'package:flumael/infrastructure/room/room_client.dart';
 import 'package:flumael/infrastructure/room/room_discovery.dart';
 import 'package:flumael/infrastructure/room/room_identity.dart';
 import 'package:flumael/infrastructure/room/room_protocol.dart';
 import 'package:flumael/l10n/app_localizations.dart';
+import 'package:flumael/player/friends/friends_controller.dart';
 import 'package:flumael/player/room/room_guest.dart';
 import 'package:flumael/player/room/room_host.dart';
 import 'package:flumael/player/room/room_notices.dart';
 import 'package:flumael/player/room/room_settings.dart';
+import 'package:flumael/shared/providers/permissions.dart';
 import 'package:flumael/shared/services/error_reporter.dart';
+import 'package:flumael/shared/services/permissions/permission_backend.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_text_field.dart';
 import 'package:flumael/shared/widgets/flumael/height_follow.dart';
+import 'package:flumael/shared/widgets/flumael/section_change.dart';
 import 'package:flumael/shared/widgets/people/fingerprint.dart';
 import 'package:flumael/shared/widgets/people/room_widgets.dart';
+import 'package:flumael/shared/widgets/permissions/network_refused_row.dart';
 import 'package:flumael/shared/widgets/rows/setting_row.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
+import 'package:flumael/views/room/room_page.dart';
+import 'package:flumael/views/settings/pages/sharing/sharing_rules_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -35,7 +43,7 @@ typedef _Target = ({String name, List<RoomAddress> addresses, String? hostId});
 
 /// "Listen together" outside a room: making one, the rooms on the network,
 /// and one field for a code or an invite link. In a room, the room's own page
-/// takes its place.
+/// takes its place. Knocking at one is a step of its own.
 class RoomJoinView extends ConsumerStatefulWidget {
   const RoomJoinView({super.key});
 
@@ -131,6 +139,11 @@ class _RoomJoinViewState extends ConsumerState<RoomJoinView> {
   }
 
   Future<void> _startDiscovery() async {
+    final may = await ref
+        .read(permissionsProvider.notifier)
+        .ask(SystemPermission.localNetwork);
+    // Given later, it begins then.
+    if (!mounted || !_looking || _browser != null || !may.allowed) return;
     _searching = true;
     _searchTimer = Timer(searchTime, () => setState(() => _searching = false));
     final identity = await ref.read(roomIdentityProvider.future);
@@ -150,6 +163,12 @@ class _RoomJoinViewState extends ConsumerState<RoomJoinView> {
     }
   }
 
+  /// Those of who is blocked are not offered.
+  List<DiscoveredRoom> _offered(FriendData friends) => [
+    for (final r in _rooms)
+      if (!friends.isBlocked(r.info.hostId)) r,
+  ];
+
   void _stopDiscovery() {
     _searchTimer?.cancel();
     unawaited(_sub?.cancel());
@@ -168,7 +187,6 @@ class _RoomJoinViewState extends ConsumerState<RoomJoinView> {
 
   String _refusal(AppLocalizations l10n, RoomJoinOutcome o) => switch (o) {
     RoomRefused(reason: RoomRejection.code) => l10n.roomRefusedCode,
-    RoomRefused(reason: RoomRejection.banned) => l10n.roomRefusedBanned,
     RoomRefused(reason: RoomRejection.tooMany) => l10n.roomRefusedTooMany,
     RoomRefused(reason: RoomRejection.version) => l10n.roomRefusedVersion,
     RoomRefused(reason: RoomRejection.ended) => l10n.roomNoticeEndedTitle,
@@ -178,12 +196,17 @@ class _RoomJoinViewState extends ConsumerState<RoomJoinView> {
     RoomJoined() => '',
   };
 
-  void _fail(_Place at, String text) =>
-      setState(() => _error = (at: at, text: text));
+  void _fail(_Place at, String text) {
+    setState(() => _error = (at: at, text: text));
+    // The field went away while knocking, and the keyboard with it.
+    if (at == _Place.field) _inputFocus.requestFocus();
+  }
 
   /// Knocks at [target]. In, the room's page takes the place of this one; null
   /// then, or when the user gave up: nothing is left to say.
   Future<RoomJoinOutcome?> _knock(_Target target, {String? code}) async {
+    // A knock already says who one is.
+    if (!await acceptSharingRules(context, ref) || !mounted) return null;
     _cancelled = false;
     final outcome = await ref
         .read(roomGuestProvider.notifier)
@@ -267,9 +290,10 @@ class _RoomJoinViewState extends ConsumerState<RoomJoinView> {
   Future<void> _joinWithCode(String code) async {
     final l10n = AppLocalizations.of(context);
     final picked = _codeFor;
+    final rooms = _offered(ref.read(friendsControllerProvider).data);
     final candidates = [
       ?picked,
-      for (final r in _rooms)
+      for (final r in rooms)
         if (r.info.visibility == RoomVisibility.codeOnly &&
             !(picked?.addresses.contains(r.address) ?? false))
           _targetOf(r),
@@ -288,6 +312,7 @@ class _RoomJoinViewState extends ConsumerState<RoomJoinView> {
 
   Future<void> _create() async {
     final l10n = AppLocalizations.of(context);
+    if (!await acceptSharingRules(context, ref) || !mounted) return;
     setState(() {
       _creating = true;
       _error = null;
@@ -314,6 +339,11 @@ class _RoomJoinViewState extends ConsumerState<RoomJoinView> {
     ref.listen(roomRejoinProvider, (_, way) {
       if (way != null) unawaited(_goBack());
     });
+    ref.listen(permissionProvider(SystemPermission.localNetwork), (was, now) {
+      if (now.allowed && !(was ?? now).allowed && _looking) {
+        unawaited(_startDiscovery());
+      }
+    });
     ref.listen(roomLinkProvider, (_, link) {
       if (link != null) _fillLink();
     });
@@ -323,18 +353,30 @@ class _RoomJoinViewState extends ConsumerState<RoomJoinView> {
         (guest.phase == RoomGuestPhase.connecting ||
             guest.phase == RoomGuestPhase.waiting);
 
-    if (waiting) {
-      return _Waiting(
-        phase: guest.phase,
-        onCancel: () {
-          _cancelled = true;
-          ref.read(roomGuestProvider.notifier).cancel();
-        },
-      );
-    }
+    return SectionChange(
+      of: waiting,
+      place: waiting ? 1 : 0,
+      child: RoomPage(
+        child: waiting
+            ? _Waiting(
+                phase: guest.phase,
+                onCancel: () {
+                  _cancelled = true;
+                  ref.read(roomGuestProvider.notifier).cancel();
+                },
+              )
+            : _ways(l10n),
+      ),
+    );
+  }
 
+  Widget _ways(AppLocalizations l10n) {
     final t = FlumaelTokens.of(context);
     final codeFor = _codeFor;
+    final refused = ref.watch(localNetworkRefusedProvider);
+    final rooms = _offered(
+      ref.watch(friendsControllerProvider.select((s) => s.data)),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -376,7 +418,9 @@ class _RoomJoinViewState extends ConsumerState<RoomJoinView> {
         HeightFollow(
           child: RowGroup(
             children: [
-              if (_rooms.isEmpty)
+              if (refused)
+                const NetworkRefusedRow()
+              else if (rooms.isEmpty)
                 // As tall as a room, which takes its place.
                 HoverRow(
                   minHeight: 64,
@@ -390,7 +434,7 @@ class _RoomJoinViewState extends ConsumerState<RoomJoinView> {
                   ),
                 )
               else
-                for (final room in _rooms)
+                for (final room in rooms)
                   _NearbyRow(
                     key: ValueKey(room.address),
                     room: room,
@@ -493,7 +537,8 @@ class _NearbyRow extends StatelessWidget {
   }
 }
 
-/// Knocking: reaching the host, then waiting for it to decide.
+/// Knocking: reaching the host, then waiting for it to decide. One page, in
+/// which the words change.
 class _Waiting extends ConsumerWidget {
   final RoomGuestPhase phase;
   final VoidCallback onCancel;
@@ -509,20 +554,37 @@ class _Waiting extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Title(waiting ? l10n.roomWaitingTitle : l10n.roomConnecting),
-        const SizedBox(height: FlumaelTokens.subtitleGap),
-        Text(
-          waiting ? l10n.roomWaitingBody : l10n.roomConnectingBody,
-          style: FlumaelTokens.body(color: t.inkMuted),
-        ),
-        if (waiting && identity != null) ...[
-          const SizedBox(height: FlumaelTokens.titleGap),
-          FingerprintNote(
-            title: l10n.roomYourFingerprint,
-            publicKey: identity.publicKey,
-            help: l10n.roomYourFingerprintHelp,
+        HeightFollow(
+          child: SectionChange(
+            of: waiting,
+            child: Semantics(
+              liveRegion: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _Title(waiting ? l10n.roomWaitingTitle : l10n.roomConnecting),
+                  const SizedBox(height: FlumaelTokens.subtitleGap),
+                  Text(
+                    waiting ? l10n.roomWaitingBody : l10n.roomConnectingBody,
+                    style: FlumaelTokens.body(color: t.inkMuted),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ],
+        ),
+        HeightFollow(
+          child: waiting && identity != null
+              ? Padding(
+                  padding: const EdgeInsets.only(top: FlumaelTokens.titleGap),
+                  child: FingerprintNote(
+                    title: l10n.roomYourFingerprint,
+                    publicKey: identity.publicKey,
+                    help: l10n.roomYourFingerprintHelp,
+                  ),
+                )
+              : null,
+        ),
         const SizedBox(height: FlumaelTokens.titleGap),
         Row(
           children: [

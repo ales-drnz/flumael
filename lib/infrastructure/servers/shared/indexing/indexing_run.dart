@@ -27,6 +27,8 @@ import 'package:flumael/shared/services/error_reporter.dart';
 ///   are removed, then the albums, artists and genres left without tracks. Not
 ///   those under a folder that could not be listed, and never after a
 ///   cancelled or failed walk.
+/// - **A song that comes back**, there or in another place, is the one it was
+///   ([_back]): a disk that was away for a run takes nothing along.
 /// - **A rebuild keeps the user's data**: nothing is cleared up front, and each
 ///   file is written over its own row.
 class IndexingRun {
@@ -62,6 +64,12 @@ class IndexingRun {
   Map<String, List<IndexedFileState>> _lost = const {};
   List<IndexedFileState> _gone = const [];
 
+  /// By id, the songs that went in an earlier run, and those of them that are
+  /// here again.
+  Map<String, IndexedFileState> _removed = const {};
+  Map<String, IndexedFileState> _removedAt = const {};
+  final Set<String> _returned = {};
+
   /// Files that may be one of [_lost]: which one is known when all are read.
   final List<(String mark, IndexedTrack track)> _held = [];
 
@@ -72,6 +80,12 @@ class IndexingRun {
   final Set<String> _waiting = {};
   final Set<String> _toReadAgain = {};
   int _read = 0;
+
+  /// The albums and artists of the files that changed, for their covers.
+  final Set<String> _covers = {};
+
+  /// Not all of it could be read or written: the run does not count as one.
+  bool failed = false;
 
   IndexingRun({
     required this.db,
@@ -88,12 +102,25 @@ class IndexingRun {
   Future<void> start() async {
     _indexed = await IndexingDbWriter.loadIndexedFiles(db, serverId);
     _taken.addAll(_indexed.values.map((f) => f.id));
+    _removed = {
+      for (final file in await IndexingDbWriter.loadRemoved(db, serverId))
+        // One cut short before `takeBack` has its row already.
+        if (_taken.add(file.id)) file.id: file,
+    };
+    _removedAt = {for (final file in _removed.values) file.path: file};
   }
 
   /// The id of the file at [path]: the one its row has. A new file has a hash
   /// of its server and path, and another one where a file that was there before
   /// took that along to its new place.
-  String idOf(String path) => _ids[path] ??= _indexed[path]?.id ?? _newId(path);
+  String idOf(String path) =>
+      _ids[path] ??= _indexed[path]?.id ?? _back(path) ?? _newId(path);
+
+  /// The id of the song that was at [path] once, unless it is elsewhere now.
+  String? _back(String path) {
+    final id = _removedAt[path]?.id;
+    return id != null && _returned.add(id) ? id : null;
+  }
 
   String _newId(String path) {
     var id = IndexingDbWriter.makeId(serverId + path);
@@ -138,6 +165,13 @@ class IndexingRun {
     ]) {
       if (file.mark case final mark?) (_lost[mark] ??= []).add(file);
     }
+    final before = <String, List<IndexedFileState>>{};
+    for (final file in _removed.values) {
+      if (file.mark case final mark? when !_lost.containsKey(mark)) {
+        (before[mark] ??= []).add(file);
+      }
+    }
+    _lost.addAll(before);
   }
 
   /// Takes a file that was read, or that could not be ([IndexedTrack.unread]):
@@ -160,6 +194,20 @@ class IndexingRun {
       }
     }
     _read++;
+    if (stored != null &&
+        !track.unread &&
+        (reReadAll || _changed.contains(track.filePath))) {
+      _covers.addAll([track.albumId, track.artistId]);
+    }
+    if (stored == null) {
+      final was = _removedAt[track.filePath];
+      if (was != null && _isAnother(was, track)) {
+        _ids[track.filePath] = _newId(track.filePath);
+      } else if (was != null && was.mark == track.fingerprint) {
+        writer.add(_row(track));
+        return;
+      }
+    }
     final mark = [
       track.fingerprint,
       track.mark,
@@ -201,6 +249,16 @@ class IndexingRun {
     );
   }
 
+  /// Writes the pending tracks when a batch is full.
+  Future<void> flushIfFull() async {
+    try {
+      await writer.flushIfFull();
+    } catch (e, s) {
+      failed = true;
+      errors.add(e, s, 'writing a batch');
+    }
+  }
+
   /// Ends the run. With [complete] (the walk reached its end, and nothing was
   /// cancelled or failed) tracks not seen are deleted. With [follow] (it was
   /// not cancelled) favourites and the like go to the new ids of the artists
@@ -213,14 +271,14 @@ class IndexingRun {
     TrackImages Function(String path)? imagesOf,
   }) async {
     var removed = 0;
-    var covers = const <String>{};
     var moved = false;
     var lists = false;
     try {
       await writer.flush();
       await _forgetTimes();
       if (complete) await _settleMoved();
-      if (complete && imagesOf != null) covers = await _updateImages(imagesOf);
+      await IndexingDbWriter.takeBack(db, serverId);
+      if (complete && imagesOf != null) await _updateImages(imagesOf);
       // A walk that found nothing at all is far more likely an unmounted
       // drive or an unreachable share than a library emptied on purpose.
       if (complete && _seen.isNotEmpty) {
@@ -231,7 +289,11 @@ class IndexingRun {
           ..._waiting,
         });
         lists = await playlists.write(
-          idOf: {for (final path in _seen) path: idOf(path)},
+          idOf: {
+            for (final file in _indexed.values)
+              if (isUnder(file.path, _unlisted)) file.path: file.id,
+            for (final path in _seen) path: idOf(path),
+          },
           unlisted: _unlisted,
         );
       } else if (complete || follow) {
@@ -246,6 +308,7 @@ class IndexingRun {
       await IndexingDbWriter.settleNames(db, serverId);
       await IndexingDbWriter.updateCounts(db, serverId);
     } catch (e, s) {
+      failed = true;
       ErrorReporter.report(
         e,
         s,
@@ -257,9 +320,10 @@ class IndexingRun {
     return IndexingOutcome(
       read: _read,
       removed: removed,
-      covers: covers,
+      covers: _covers,
       moved: moved,
       playlists: lists,
+      failed: failed,
     );
   }
 
@@ -287,10 +351,11 @@ class IndexingRun {
           tracks.single.filePath: _lost[mark]!.single,
     };
     // Two files that changed places vouch for each other.
-    bool isFree(IndexedFileState file) =>
-        !_seen.contains(file.path) ||
-        _replaced.contains(file.path) ||
-        moves.containsKey(file.path);
+    bool isFree(IndexedFileState file) => _removed.containsKey(file.id)
+        ? !_returned.contains(file.id)
+        : !_seen.contains(file.path) ||
+              _replaced.contains(file.path) ||
+              moves.containsKey(file.path);
     while (true) {
       final before = moves.length;
       moves.removeWhere((_, file) => !isFree(file));
@@ -300,7 +365,9 @@ class IndexingRun {
     final held = {for (final (_, track) in _held) track.filePath};
     final left = [
       for (final file in moves.values)
-        if (_seen.contains(file.path) && !moves.containsKey(file.path))
+        if (!_removed.containsKey(file.id) &&
+            _seen.contains(file.path) &&
+            !moves.containsKey(file.path))
           file.path,
     ];
     final taken = <String>[];
@@ -310,6 +377,7 @@ class IndexingRun {
     }
     for (final MapEntry(key: path, value: file) in moves.entries) {
       _ids[path] = file.id;
+      _returned.add(file.id);
     }
     await db.transaction(() async {
       for (final path in taken) {
@@ -367,12 +435,9 @@ class IndexingRun {
     }
   }
 
-  /// Writes the images that are not the ones the index holds. Returns the
+  /// Writes the images that are not the ones the index holds, and notes the
   /// albums and artists whose cover comes from one of them.
-  Future<Set<String>> _updateImages(
-    TrackImages Function(String path) imagesOf,
-  ) async {
-    final covers = <String>{};
+  Future<void> _updateImages(TrackImages Function(String path) imagesOf) async {
     final changed = <String, TrackImages>{};
     for (final path in _seen) {
       final stored = _indexed[path];
@@ -380,12 +445,12 @@ class IndexingRun {
       final now = imagesOf(path);
       if (now == stored.images) continue;
       changed[idOf(path)] = now;
-      covers.addAll([
+      _covers.addAll([
         if (now.folder != stored.images.folder) ?stored.albumId,
         ?stored.artistId,
       ]);
     }
-    if (changed.isEmpty) return covers;
+    if (changed.isEmpty) return;
     await db.batch((b) {
       for (final MapEntry(key: id, value: images) in changed.entries) {
         b.update(
@@ -398,6 +463,5 @@ class IndexingRun {
         );
       }
     });
-    return covers;
   }
 }

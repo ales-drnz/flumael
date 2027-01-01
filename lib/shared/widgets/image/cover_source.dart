@@ -13,6 +13,10 @@ class CoverSource extends SingleChildRenderObjectWidget {
 }
 
 class RenderCoverSource extends RenderProxyBox {
+  /// Who stands for covers now, asked as each is painted: a list that changed
+  /// in this very frame has another one in the place of the one that is away.
+  static bool Function(RenderCoverSource cover)? standIn;
+
   bool _hidden = false;
   bool get hidden => _hidden;
   set hidden(bool value) {
@@ -35,7 +39,7 @@ class RenderCoverSource extends RenderProxyBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    if (!_hidden) super.paint(context, offset);
+    if (!(standIn?.call(this) ?? _hidden)) super.paint(context, offset);
   }
 }
 

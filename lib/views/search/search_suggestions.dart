@@ -1,12 +1,16 @@
+import 'dart:async';
+
 import 'package:flumael/infrastructure/models/media_entity.dart';
 import 'package:flumael/infrastructure/music_service_controller/providers/music_service_provider.dart';
 import 'package:flumael/l10n/app_localizations.dart';
+import 'package:flumael/player/audio/providers/player_controller_provider.dart';
 import 'package:flumael/shared/providers/suggestions.dart';
 import 'package:flumael/shared/utils/breakpoints.dart';
 import 'package:flumael/shared/utils/library_lists.dart';
 import 'package:flumael/shared/widgets/app_menu/app_menu_region.dart';
 import 'package:flumael/shared/widgets/app_menu/menu_items.dart';
 import 'package:flumael/shared/widgets/collection/collection_sign.dart';
+import 'package:flumael/shared/widgets/flumael/flumael_buttons.dart';
 import 'package:flumael/shared/widgets/flumael/flumael_chips.dart';
 import 'package:flumael/shared/widgets/flumael/page_inset.dart';
 import 'package:flumael/shared/widgets/flumael/page_scroll.dart';
@@ -17,11 +21,13 @@ import 'package:flumael/shared/widgets/library/cover_grid.dart';
 import 'package:flumael/shared/widgets/library/genre_tiles.dart';
 import 'package:flumael/shared/widgets/library/loading.dart';
 import 'package:flumael/shared/widgets/library/section_frame.dart';
+import 'package:flumael/shared/widgets/room/own_library_scope.dart';
 import 'package:flumael/theme/flumael_tokens.dart';
 import 'package:flumael/views/home/for_you/for_you_providers.dart';
 import 'package:flumael/views/search/arrivals.dart';
 import 'package:flumael/views/search/catalogue_providers.dart';
 import 'package:flumael/views/search/global_search.dart';
+import 'package:flumael/views/search/recent_found.dart';
 import 'package:flumael/views/search/recent_searches.dart';
 import 'package:flumael/views/search/suggestion_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -43,6 +49,7 @@ class SearchSuggestions extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final recent = ref.watch(recentSearchesProvider);
+    final found = ref.watch(recentFoundProvider).value ?? const [];
     final collecting = ref.watch(collectingProvider);
     final arrivals = collecting ? ref.watch(arrivalsProvider) : null;
     final nearby = ref.watch(nearbyProvider).value ?? const <Suggestions>[];
@@ -58,13 +65,25 @@ class SearchSuggestions extends ConsumerWidget {
         ? FlumaelTokens.sectionGap
         : FlumaelTokens.sectionGapDense;
     final sections = [
-      if (recent.isNotEmpty)
+      if (recent.isNotEmpty || found.isNotEmpty)
         _Section(
           l10n.searchRecent,
           action: l10n.commonClear,
-          onAction: ref.read(recentSearchesProvider.notifier).clear,
+          onAction: () {
+            ref.read(recentSearchesProvider.notifier).clear();
+            if (ref.read(recentFoundStoreProvider) case final store?) {
+              unawaited(changeFound(store.clear));
+            }
+          },
           toEdges: true,
-          child: _Recent(recent),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: FlumaelTokens.itemGap,
+            children: [
+              if (recent.isNotEmpty) RecentLine(recent),
+              if (found.isNotEmpty) _Found(found),
+            ],
+          ),
         ),
       if (genres.isLoading || byTaste.isNotEmpty)
         _Section(
@@ -192,37 +211,83 @@ class _Section extends StatelessWidget {
   }
 }
 
-/// The last searches on one line, so that what is under them is in sight. One
-/// is forgotten from its menu.
-class _Recent extends ConsumerWidget {
-  final List<String> queries;
+/// What was opened or played from the searches, on one line.
+class _Found extends ConsumerWidget {
+  final List<MediaEntity> items;
 
-  const _Recent(this.queries);
+  const _Found(this.items);
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => SingleChildScrollView(
-    scrollDirection: Axis.horizontal,
-    padding: EdgeInsets.symmetric(horizontal: PageInset.of(context)),
-    child: Row(
-      spacing: FlumaelTokens.inlineGap,
-      children: [
-        for (final q in queries)
-          AppMenuRegion(
-            key: ValueKey('recent_$q'),
-            contextMenuBuilder: (context) => [
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    const side = SearchSuggestions._artist;
+    return Rail(
+      itemCount: items.length,
+      itemExtent: side,
+      height: side + CoverMetrics.textExtent(MediaQuery.textScalerOf(context)),
+      itemBuilder: (context, i) {
+        final item = items[i];
+        return OwnLibraryScope(
+          key: ValueKey(item.id),
+          child: CoverCard(
+            entity: item,
+            note: switch (item.type) {
+              MediaItemType.artist => l10n.commonArtist,
+              MediaItemType.playlist => l10n.kindPlaylist,
+              MediaItemType.song => l10n.kindSong,
+              _ => l10n.commonAlbum,
+            },
+            onTap: item.type == MediaItemType.song
+                ? () => ref
+                      .read(playerControllerProvider.notifier)
+                      .playTrack(item, own: true)
+                : null,
+            after: (_) => [
               AppMenuItem(
                 icon: AppIcons.close,
-                label: AppLocalizations.of(context).searchRecentRemove(q),
-                onPressed: () =>
-                    ref.read(recentSearchesProvider.notifier).remove(q),
+                label: l10n.searchForgetFound,
+                onPressed: () {
+                  if (ref.read(recentFoundStoreProvider) case final store?) {
+                    unawaited(changeFound(() => store.remove(item.id)));
+                  }
+                },
               ),
             ],
-            child: FlumaelChip(
-              label: q,
-              onTap: () => ref.read(globalSearchProvider.notifier).setQuery(q),
-            ),
           ),
-      ],
-    ),
+        );
+      },
+    );
+  }
+}
+
+/// The last searches on one line, so that what is under them is in sight. One
+/// is forgotten from its menu.
+class RecentLine extends ConsumerWidget {
+  final List<String> queries;
+
+  const RecentLine(this.queries, {super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ChipLine(
+    children: [
+      for (final q in queries)
+        AppMenuRegion(
+          key: ValueKey('recent_$q'),
+          contextMenuBuilder: (context) => [
+            AppMenuItem(
+              icon: AppIcons.close,
+              label: AppLocalizations.of(context).searchRecentRemove(q),
+              onPressed: () =>
+                  ref.read(recentSearchesProvider.notifier).remove(q),
+            ),
+          ],
+          child: FlumaelButton(
+            label: q,
+            style: FlumaelButtonStyle.soft,
+            size: ControlSize.s,
+            onTap: () => ref.read(globalSearchProvider.notifier).setQuery(q),
+          ),
+        ),
+    ],
   );
 }

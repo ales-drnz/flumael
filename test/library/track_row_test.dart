@@ -158,6 +158,34 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('a favourite has a heart after its name, whole beside a name '
+      'that is not', (tester) async {
+    await tester.runAsync(loadRealFonts);
+    final loved = _track.copyWith(isFavorite: true, name: 'Undertow ' * 20);
+    await pumpLibrary(
+      tester,
+      Column(
+        children: [
+          TrackRow(track: loved, onTap: () {}),
+          TrackRow(
+            track: _track.copyWith(id: 't2'),
+            onTap: () {},
+          ),
+          TrackRow(
+            track: loved.copyWith(id: 't3'),
+            heart: false,
+            onTap: () {},
+          ),
+        ],
+      ),
+    );
+    final heart = find.byIcon(AppIcons.favorite);
+    expect(heart, findsOneWidget);
+    expect(tester.getSize(heart), const Size.square(14));
+    final name = tester.getRect(find.textContaining('Undertow').first);
+    expect(tester.getRect(heart).left, closeTo(name.right + 4, 0.01));
+  });
+
   testWidgets("an album's own artist is left out, another one is not", (
     tester,
   ) async {

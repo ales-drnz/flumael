@@ -1,4 +1,5 @@
 import 'package:flumael/infrastructure/collection/collection_controller.dart';
+import 'package:flumael/infrastructure/domain/sort_field.dart';
 import 'package:flumael/infrastructure/for_you/day_draw.dart';
 import 'package:flumael/infrastructure/models/media_entity.dart';
 import 'package:flumael/infrastructure/music_service_controller/providers/music_service_provider.dart';
@@ -35,6 +36,37 @@ final similarProvider = FutureProvider.autoDispose
             source: 'library',
             key: 'similar',
             context: 'what goes with an item',
+          );
+        }
+        return const [];
+      }
+    });
+
+/// The first page of an artist's albums, from the newest where the server can
+/// say it. Empty where it did not answer, as [similarProvider].
+// ignore: specify_nonobvious_property_types
+final albumsByArtistProvider = FutureProvider.autoDispose
+    .family<List<MediaEntity>, String>((ref, artistId) async {
+      keepAliveFor(ref, const Duration(minutes: 30));
+      final service = ref.watch(catalogueServiceProvider);
+      final byYear = service.capabilities.sortsBy(
+        SortScope.artistAlbums,
+        SortField.year,
+      );
+      try {
+        return await service.getArtistAlbums(
+          artistId,
+          sortBy: byYear ? SortField.year : SortField.name,
+          descending: byYear,
+        );
+      } catch (e, s) {
+        if (!isRequestCancelled(e) && !isNetworkFailure(e)) {
+          ErrorReporter.reportOnce(
+            e,
+            s,
+            source: 'library',
+            key: 'others-by-artist',
+            context: "an artist's other albums",
           );
         }
         return const [];

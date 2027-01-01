@@ -83,7 +83,8 @@ typedef DiscordOpen = Future<DiscordClient> Function(int applicationId);
 /// Shows on Discord what is playing, once the user turned it on.
 ///
 /// It goes to the Discord open on this device, or through the linked [account]
-/// when there is one. On an iPhone or iPad only the account can.
+/// when there is one. On an iPhone, an iPad or a Mac only the account can: the
+/// sandbox does not let the app reach Discord's own.
 class DiscordPresenceService {
   DiscordPresenceService({
     required this.account,
@@ -100,7 +101,7 @@ class DiscordPresenceService {
     this.debounce = const Duration(milliseconds: 300),
   }) : _open = open ?? DiscordSdkClient.open,
        _supported = supported,
-       needsAccount = needsAccount ?? Platform.isIOS;
+       needsAccount = needsAccount ?? (Platform.isIOS || Platform.isMacOS);
 
   /// SharedPreferences key for the user's opt-in.
   ///
@@ -112,6 +113,14 @@ class DiscordPresenceService {
 
   /// Default when the user has never touched the setting.
   static const bool enabledByDefault = false;
+
+  /// Whether the user is old enough for Discord (`AgeSignal.minimum`). Without
+  /// it the presence never starts. The date they gave is not kept.
+  static const String agePrefKey = 'discord_old_enough';
+
+  /// When the date they gave said they are not, in milliseconds: it is not
+  /// asked again at once, or anyone would try another one.
+  static const String ageRefusedPrefKey = 'discord_age_refused_at';
 
   /// SharedPreferences key: name the people in the room on Discord, instead
   /// of only counting them. Off by default: the names are visible to anyone
@@ -235,8 +244,19 @@ class DiscordPresenceService {
 
   Future<void> cancelLink() async => (await _client)?.cancelLink();
 
+  /// Works with the presence off too: a linked account can always be taken
+  /// away.
   Future<void> unlink() async {
-    if (!_enabled) return;
+    if (!_enabled) {
+      if (account.state.value != DiscordLink.linked) return;
+      final client = await _open(_applicationId);
+      try {
+        await account.unlink(client);
+      } finally {
+        client.close();
+      }
+      return;
+    }
     await account.unlink(await _opened());
     _shown = null;
     _schedule();

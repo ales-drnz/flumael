@@ -103,6 +103,7 @@ class _Transcodes implements PlexTranscodeSessionManager {
   final String at;
   final known = <String>{};
   final pinged = <String>[];
+  Set<String>? inUse;
 
   @override
   Future<String?> resolve(String url, {bool isRetry = false}) async {
@@ -114,7 +115,10 @@ class _Transcodes implements PlexTranscodeSessionManager {
   void retainOnly(Set<String> sessions, {DateTime? now}) =>
       known.retainAll(sessions);
   @override
-  Future<void> ping(String session) async => pinged.add(session);
+  Future<void> ping(String session, {DateTime? now}) async =>
+      pinged.add(session);
+  @override
+  void stopLeft(Set<String> sessions, {DateTime? now}) => inUse = sessions;
   @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
@@ -266,6 +270,21 @@ void main() {
       playback.load(const []);
       streams.retainQueued();
       expect(plex.transcodes.known, isEmpty);
+    });
+
+    test('sessions in use are the track playing and the next, round', () async {
+      final plex = _Plex('srv');
+      streams = over(plex);
+      final queue = [
+        for (final id in ['a', 'b', 'c'])
+          _track(id, url: 'plex-transcode://s-$id', bitrate: 128000),
+      ];
+      playback.load(queue);
+      streams.stopLeft();
+      expect(plex.transcodes.inUse, {'s-a', 's-b'});
+      playback.current.add(queue.last);
+      streams.stopLeft();
+      expect(plex.transcodes.inUse, {'s-c', 's-a'});
     });
 
     test('a session nobody knows any more is asked for again', () async {
