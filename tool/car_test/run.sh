@@ -28,6 +28,16 @@ song "Blue Hour" blue 2 "Evening Ferry" 494
 song "Red Road" red 1 "Long Bridge" 550
 song "Red Road" red 2 "Short Tunnel" 587
 
+# Xcode finds no simulator to build for until one is there.
+runtime=$(xcrun simctl list runtimes -j | python3 -c '
+import json, sys
+all = [r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["platform"] == "iOS"]
+print(max(all, key=lambda r: [int(n) for n in r["version"].split(".")])["identifier"])')
+phone=$(xcrun simctl create car "iPhone 17" "$runtime")
+echo "phone $phone, $runtime"
+xcrun simctl bootstatus "$phone" -b > /dev/null
+xcodebuild -project ios/Runner.xcodeproj -scheme Runner -showdestinations 2>&1 | grep platform: | head -20
+
 if ! flutter build ios -v --simulator --debug -t integration_test/car_app.dart \
   --dart-define=CAR_MUSIC="$music" > "$out/build.txt" 2>&1; then
   grep -nE "error:|rror |xcodebuild" "$out/build.txt" | cut -c1-400 | tail -40
@@ -39,13 +49,6 @@ codesign -d --entitlements - "$app" > "$out/entitlements.txt" 2>&1
 otool -s __TEXT __entitlements "$app/Runner" | wc -l >> "$out/entitlements.txt"
 
 limit() { perl -e 'alarm shift; exec @ARGV' "$@"; } # macOS has no timeout(1)
-runtime=$(xcrun simctl list runtimes -j | python3 -c '
-import json, sys
-all = [r for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and r["platform"] == "iOS"]
-print(max(all, key=lambda r: [int(n) for n in r["version"].split(".")])["identifier"])')
-phone=$(xcrun simctl create car "iPhone 17" "$runtime")
-echo "phone $phone, $runtime"
-xcrun simctl bootstatus "$phone" -b > /dev/null
 xcrun simctl install "$phone" "$app"
 xcrun simctl spawn "$phone" log stream --style compact \
   --predicate 'process == "Runner"' > "$out/log.txt" 2>&1 &
