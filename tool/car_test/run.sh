@@ -67,11 +67,13 @@ xcrun simctl io "$phone" screenshot "$out/00-phone.png"
 [ -f "$added" ] || { echo "The music was not added"; exit 1; }
 sleep 10
 
-open -a "$(xcode-select -p)/Applications/Simulator.app" --args -CurrentDeviceUDID "$phone"
-sleep 15
-osascript -e 'tell application "Simulator" to activate' \
-  -e 'tell application "System Events" to tell process "Simulator" to click menu item "CarPlay" of menu 1 of menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1' || exit 1
-sleep 15
+open_car() {
+  open -a "$(xcode-select -p)/Applications/Simulator.app" --args -CurrentDeviceUDID "$phone"
+  sleep 15
+  osascript -e 'tell application "Simulator" to activate' \
+    -e 'tell application "System Events" to tell process "Simulator" to click menu item "CarPlay" of menu 1 of menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1' || return 1
+  sleep 15
+}
 
 n=0 failed=0
 now="$out/now.png"
@@ -110,13 +112,13 @@ sees() { # words, seconds
   return 1
 }
 # Touches the words, until others are seen: a slow Mac loses touches.
-go() { # name, words to touch, words to wait for
-  local at
+go() { # name, words to touch, words to wait for, and the way down from them
+  local at x y
   for _ in 1 2 3 4 5; do
     look
     if at=$("$out/car" find "$now" "$2"); then
-      # shellcheck disable=SC2086
-      touch_car $at
+      read -r x y <<< "$at"
+      touch_car "$x" "$(perl -e "print $y + ${4:-0}")"
       if sees "$3" 14; then sleep 3; look; keep "$1"; return 0; fi
     fi
     sleep 2
@@ -126,8 +128,8 @@ go() { # name, words to touch, words to wait for
   failed=$((failed + 1))
   return 1
 }
+app() { go "$1" "Flumael" "Library" -0.16; } # the icon, over its name
 walk() { # prefix
-  go "$1-app" "Flumael" "Library" || return
   go "$1-playlists" "Playlists" "Favourite" || true
   go "$1-library" "Library" "Albums" || return
   go "$1-albums" "Albums" "Blue Hour" || return
@@ -136,13 +138,26 @@ walk() { # prefix
   # Play and pause is in the middle, under the words.
   sleep 5; look; keep "$1-plays"
 }
-look; keep home
+# The car's screen can take no touch at all: then the phone starts again.
+opened=''
+for round in 1 2 3; do
+  open_car && look && keep "home-$round" && app warm-app && opened=1 && break
+  echo "round $round: no touch went through"
+  osascript -e 'tell application "Simulator" to quit'
+  xcrun simctl shutdown "$phone"
+  sleep 5
+  xcrun simctl bootstatus "$phone" -b > /dev/null
+  xcrun simctl launch "$phone" "$id"
+  sleep 10
+done
+[ -n "$opened" ] || { echo "The car's screen never opened the app"; exit 1; }
+failed=0
 walk warm
 
 # The app gone, its phone dark: the car starts it, with no window.
 xcrun simctl terminate "$phone" "$id"
 sleep 5; look; keep gone
-walk cold
+app cold-app && walk cold
 
 crashes=$(find ~/Library/Logs/DiagnosticReports -name 'Runner*' -newer "$out/car" 2>/dev/null)
 [ -z "$crashes" ] || { echo "CRASHED"; cp $crashes "$out/"; failed=$((failed + 1)); }
